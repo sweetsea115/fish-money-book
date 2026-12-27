@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<meta name="description" content="Fish Money Book — 行事曆記帳、多帳本多幣別、帳戶、預算、圖表、週期收支，Google Drive 自動同步。" />
+<meta name="description" content="Fish Money Book — 行事曆記帳、多帳本多幣別、帳戶、預算、圖表、週期收支、微縮小屋收集遊戲，Google Drive 自動同步。" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%90%9F%3C/text%3E%3C/svg%3E" />
 <title>Fish Money Book</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -157,7 +157,7 @@ a{color:var(--teal)}
 
 /* ---------- bottom bar / fab ---------- */
 .bottombar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--line);
-  display:grid;grid-template-columns:repeat(5,1fr);padding:6px 8px calc(6px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  display:grid;grid-template-columns:repeat(6,1fr);padding:6px 4px calc(6px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 .bnav{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:12px;color:var(--muted);font-size:.7rem;font-weight:700;min-height:52px}
 .bnav svg{width:23px;height:23px}
 .bnav.on{color:var(--teal)}
@@ -259,23 +259,79 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:7px;p
 .imp-sample .row:last-child{border-bottom:0}
 .imp-warn{background:var(--amber-soft);border:1px solid var(--line);border-radius:13px;padding:10px 13px;font-size:.84rem;line-height:1.65;margin:12px 0}
 
-/* ---------- 芋圓小鎮（成長型） ---------- */
-.town{overflow:hidden;position:relative;background:linear-gradient(180deg,#e6dcfb 0%,#f6eefc 62%,#e9f6e4 62.2%,#dff0d2 100%);border:1px solid var(--line)}
-@media(prefers-color-scheme:dark){.town{background:linear-gradient(180deg,#33255c 0%,#3a2a63 62%,#27402c 62.2%,#1f3524 100%)}}
-.town-head{display:flex;align-items:center;gap:9px;position:relative;z-index:2}
-.town-head h2{margin:0}
-.lvpill{background:linear-gradient(135deg,#9b7ede,#6a4bb5);color:#fff;font-weight:900;border-radius:999px;padding:4px 12px;font-size:.8rem;box-shadow:var(--shadow-sm)}
-.town-sky{display:flex;align-items:flex-end;gap:5px;height:118px;margin-top:8px;padding:0 2px;position:relative}
-.town-sky .cat{flex:none;width:82px;margin-right:-6px;z-index:2;filter:drop-shadow(0 4px 6px rgba(93,63,163,.25))}
-.bld{flex:1;min-width:0;height:var(--h);background-color:var(--c);border-radius:7px 7px 0 0;position:relative;
-  background-image:radial-gradient(circle at 50% 50%,rgba(255,255,255,.95) 2.6px,transparent 3.2px);background-size:13px 16px;background-position:center 12px}
-.bld::before{content:"";position:absolute;left:50%;top:-11px;transform:translateX(-50%);border-left:13px solid transparent;border-right:13px solid transparent;border-bottom:12px solid var(--r,#8a6fd1)}
-.bld.locked{filter:grayscale(1);opacity:.32}
-.bld.locked::after{content:"🔒";position:absolute;inset:auto 0 4px;text-align:center;font-size:11px}
-.town-foot{position:relative;z-index:2;margin-top:10px}
+/* ---------- 我的微縮世界（小屋遊戲） ---------- */
 .speech{background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:8px 12px;font-size:.86rem;font-weight:700;box-shadow:var(--shadow-sm)}
 .pawbar{height:12px;border-radius:99px;background:color-mix(in srgb,var(--surface) 75%,transparent);border:1px solid var(--line);overflow:hidden;margin-top:9px}
 .pawbar>i{display:block;height:100%;border-radius:99px;background:repeating-linear-gradient(45deg,#9b7ede 0 10px,#ef6a8a 10px 20px);transition:width .4s}
+.lvpill{background:linear-gradient(135deg,#9b7ede,#6a4bb5);color:#fff;font-weight:900;border-radius:999px;padding:4px 12px;font-size:.8rem;box-shadow:var(--shadow-sm)}
+.game-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 12px}
+.game-head h1{font-size:1.18rem;font-weight:900;margin:0}
+.curpill{display:inline-flex;align-items:center;gap:5px;background:var(--surface);border:1px solid var(--line);
+  border-radius:999px;padding:5px 10px;font-weight:900;font-size:.84rem;box-shadow:var(--shadow-sm)}
+.curpill .num{font-size:1rem}
+.game-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:var(--surface2);border:1px solid var(--line);
+  padding:5px;border-radius:15px;margin-bottom:14px}
+.game-tabs button{border-radius:11px;font-weight:900;padding:10px 4px;color:var(--muted);min-height:44px;position:relative;font-size:.95rem}
+.game-tabs button.on{background:var(--teal);color:#fff}
+.game-tabs .dotbadge{position:absolute;top:7px;right:12px;width:9px;height:9px;border-radius:50%;background:var(--coral);border:2px solid var(--surface)}
+.room-card{padding:12px 12px 14px;overflow:hidden}
+.room-switch{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.room-switch .chip .lock{font-size:.78rem}
+.room-switch .chip{padding:7px 11px;font-size:.88rem;min-height:38px}
+.room-wrap{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);
+  background:linear-gradient(180deg,#f3ecfd,#e9defa)}
+@media(prefers-color-scheme:dark){.room-wrap{background:linear-gradient(180deg,#33255c,#251b42)}}
+.room-wrap svg{display:block;width:100%;height:auto;touch-action:none}
+.room-wrap .placed{cursor:grab}
+.room-wrap .placed:active{cursor:grabbing}
+.room-speech{margin-bottom:10px;display:flex;gap:9px;align-items:flex-start}
+.room-speech .mini-cat{width:46px;flex:none}
+.room-speech .speech{flex:1}
+.selbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:11px;background:var(--surface2);
+  border:1.5px solid var(--line);border-radius:14px;padding:9px 11px}
+.selbar .sname{font-weight:900;margin-right:2px}
+.selbar .iconbtn{width:40px;height:40px;font-size:1rem}
+.tray{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:9px}
+.tray-item{display:flex;flex-direction:column;align-items:center;gap:2px;background:var(--surface2);border:1.5px solid var(--line);
+  border-radius:14px;padding:7px 4px 6px;font-size:.72rem;font-weight:700;min-height:86px}
+.tray-item svg{width:52px;height:46px}
+.tray-item:active{border-color:var(--teal)}
+.tray-item .cnt{color:var(--muted);font-size:.68rem}
+.filter-row{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px}
+.filter-row .chip{padding:6px 11px;min-height:36px;font-size:.82rem}
+.shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:11px}
+@media(max-width:430px){.shop-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:9px}}
+.item-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-sm);
+  padding:9px;text-align:left;display:flex;flex-direction:column;gap:3px;min-height:0;width:100%}
+.item-card .thumb{border-radius:12px;height:86px;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}
+.item-card .thumb svg{width:88px;height:80px}
+.item-card .iname{font-weight:900;font-size:.86rem;line-height:1.3}
+.item-card .imeta{font-size:.72rem;color:var(--muted);font-weight:700}
+.item-card .iprice{margin-top:auto;font-weight:900;color:var(--amber);font-size:.92rem}
+.item-card .ownbadge{position:absolute;top:6px;right:6px;background:var(--teal);color:#fff;border-radius:999px;
+  padding:2px 8px;font-size:.68rem;font-weight:900}
+.item-card .lockbadge{position:absolute;top:6px;left:6px;background:rgba(51,37,77,.72);color:#fff;border-radius:999px;
+  padding:2px 8px;font-size:.68rem;font-weight:900}
+.item-card.silhouette .thumb svg{filter:brightness(0) opacity(.22)}
+.stars{color:var(--amber);letter-spacing:1px;font-size:.74rem}
+.gacha{display:flex;gap:12px;align-items:center;background:linear-gradient(135deg,#9b7ede,#ef6a8a);color:#fff;border:0}
+.gacha h2{color:#fff}
+.gacha .btn{background:#fff;color:#8a3d63;flex:none}
+.task-row{display:flex;align-items:center;gap:11px;padding:11px 2px;border-bottom:1px dashed var(--line)}
+.task-row:last-child{border-bottom:0}
+.task-row .tic{width:42px;height:42px;flex:none;border-radius:13px;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:20px}
+.task-row .tname{font-weight:900}
+.task-row .tdesc{font-size:.78rem;color:var(--muted)}
+.task-row .treward{font-size:.78rem;font-weight:900;color:var(--amber)}
+.theme-prog{display:grid;grid-template-columns:minmax(92px,1.1fr) 2fr auto;gap:10px;align-items:center;width:100%;text-align:left;
+  padding:8px 2px;border-bottom:1px dashed var(--line);font-size:.9rem;min-height:44px}
+.theme-prog:last-child{border-bottom:0}
+.theme-prog .rname{font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item-modal-thumb{border-radius:16px;height:190px;display:flex;align-items:center;justify-content:center;margin-bottom:12px;overflow:hidden}
+.item-modal-thumb svg{width:190px;height:175px}
+.heart-pop{position:absolute;font-size:22px;pointer-events:none;animation:heartUp 1.1s ease-out forwards;z-index:5}
+@keyframes heartUp{0%{transform:translateY(0) scale(.7);opacity:0}25%{opacity:1}100%{transform:translateY(-64px) scale(1.25);opacity:0}}
+@media(prefers-reduced-motion:reduce){.heart-pop{animation:none;opacity:0}}
 
 /* ---------- 記一筆：單畫面 ---------- */
 .sheet.txsheet{display:flex;flex-direction:column;overflow:hidden}
@@ -358,7 +414,7 @@ button.yt-row:hover{background:var(--surface2)}
 <body>
 <div class="shell">
   <aside class="sidebar" aria-label="主選單">
-    <div class="brand"><span class="fish" aria-hidden="true">🐟</span><div><b>Fish Money Book</b><span>芋圓記帳小鎮 🐾</span></div></div>
+    <div class="brand"><span class="fish" aria-hidden="true">🐟</span><div><b>Fish Money Book</b><span>芋圓的微縮世界 🐾</span></div></div>
     <nav id="sideNav"></nav>
     <div class="spacer"></div>
     <button class="addbtn-side" data-action="add-tx">＋ 記一筆</button>
@@ -515,7 +571,7 @@ function seedState(){
       {id:uid("acc"),name:"信用卡",type:"credit",currency:"TWD",opening:0,icon:"💳",color:"#7c6bd9",archived:false,includeInAssets:true},
       {id:uid("acc"),name:"電子錢包",type:"ewallet",currency:"TWD",opening:0,icon:"👛",color:"#e8930c",archived:false,includeInAssets:true}
     ],
-    categories:cats,transactions:[],budgets:[],recurring:[],rates:rates,
+    categories:cats,transactions:[],budgets:[],recurring:[],rates:rates,game:freshGame(0),
     settings:{
       activeLedgerId:ledgerId,syncMode:"auto",intervalMin:5,
       clientId:DEFAULT_GOOGLE_CLIENT_ID||"",driveFileId:"",
@@ -538,6 +594,7 @@ function loadState(){
         if(migrateCategories(s)){
           try{localStorage.setItem(LS_KEY,JSON.stringify(s))}catch(e){}
         }
+        ensureGame(s);
         return s;
       }
     }
@@ -793,7 +850,9 @@ var ui={
   selectedDate:todayStr(),
   search:"",listType:"all",listMonth:"all",
   chartMonth:monthKey(todayStr()),chartKind:"expense",chartMode:"month",chartYear:new Date().getFullYear(),
-  chartLevel:"parent",chartDrill:null
+  chartLevel:"parent",chartDrill:null,
+  gameTab:"room",gameRoom:"main",gameTheme:-1,gameCat:"all",gameSearch:"",
+  gameShopLimit:60,gameCatalogTheme:0,gameSel:null,gameSpeech:null
 };
 var ICONS={
   calendar:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
@@ -804,13 +863,15 @@ var ICONS={
   repeat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3l4 4-4 4"/><path d="M21 7H8a4 4 0 0 0-4 4M7 21l-4-4 4-4"/><path d="M3 17h13a4 4 0 0 0 4-4"/></svg>',
   book:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5v13z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>',
   cloud:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19a4.5 4.5 0 0 0 .4-8.97A7 7 0 0 0 4.2 12 4 4 0 0 0 5 19h12.5z"/></svg>',
-  grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>'
+  grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>',
+  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>'
 };
 var NAV=[
   {view:"calendar",label:"行事曆",icon:"calendar"},
   {view:"list",label:"明細",icon:"list"},
   {view:"charts",label:"圖表",icon:"chart"},
   {view:"accounts",label:"帳戶",icon:"wallet"},
+  {view:"game",label:"我的微縮世界",icon:"home"},
   {view:"budgets",label:"預算",icon:"target"},
   {view:"recurring",label:"週期收支",icon:"repeat"},
   {view:"manage",label:"帳本與分類",icon:"book"},
@@ -820,6 +881,7 @@ var BOTTOM_NAV=[
   {view:"calendar",label:"行事曆",icon:"calendar"},
   {view:"list",label:"明細",icon:"list"},
   {view:"charts",label:"圖表",icon:"chart"},
+  {view:"game",label:"小屋",icon:"home"},
   {view:"accounts",label:"帳戶",icon:"wallet"},
   {view:"more",label:"更多",icon:"grid"}
 ];
@@ -836,13 +898,15 @@ function renderChrome(){
     var on=ui.view===n.view||(n.view==="more"&&["more","budgets","recurring","manage","sync"].indexOf(ui.view)>=0);
     return '<button class="bnav'+(on?" on":"")+'" data-action="goto" data-view="'+n.view+'">'+ICONS[n.icon]+"<span>"+esc(n.label)+"</span></button>";
   }).join("");
+  var fab=document.querySelector(".fab");
+  if(fab)fab.style.display=ui.view==="game"?"none":"";
   updateSyncPill();
 }
 function render(){
   renderChrome();
   var app=$("#app");
   var views={calendar:viewCalendar,list:viewList,charts:viewCharts,accounts:viewAccounts,
-    budgets:viewBudgets,recurring:viewRecurring,manage:viewManage,sync:viewSync,more:viewMore};
+    budgets:viewBudgets,recurring:viewRecurring,manage:viewManage,sync:viewSync,more:viewMore,game:viewGame};
   app.innerHTML=(views[ui.view]||viewCalendar)();
   window.scrollTo(0,0);
 }
@@ -888,7 +952,7 @@ function sortedTx(list){
 }
 
 
-/* ---------------- 芋圓 & 成長小鎮 ---------------- */
+/* ---------------- 芋圓 & 我的微縮世界 ---------------- */
 function yuyuanSVG(cls){
   return '<svg class="'+(cls||"")+'" viewBox="0 0 120 112" role="img" aria-label="芋圓，白色長毛布偶貓" xmlns="http://www.w3.org/2000/svg">'+
   '<path d="M96 92 Q116 84 110 62 Q106 48 94 52 Q104 66 96 78 Z" fill="#fff" stroke="#d9c8f2" stroke-width="2.5"/>'+
@@ -909,45 +973,1476 @@ function yuyuanSVG(cls){
   '<circle cx="58" cy="90" r="6" fill="#9b7ede"/><path d="M55 90 q3 -3 6 0 q-3 3 -6 0Z" fill="#fff"/>'+
   '</svg>';
 }
-var TOWN_BUILDINGS=[
-  {at:1,name:"芋圓小窩",h:46,c:"#f6c9d8",r:"#ef6a8a"},
-  {at:5,name:"魚乾雜貨店",h:60,c:"#cdbcf2",r:"#7c5cbf"},
-  {at:10,name:"珍珠奶茶舖",h:52,c:"#f9dcb8",r:"#e8930c"},
-  {at:20,name:"貓草花園",h:40,c:"#bfe3c6",r:"#2ea87c"},
-  {at:35,name:"小魚市場",h:68,c:"#bcd9f2",r:"#4a90d9"},
-  {at:50,name:"芋圓圖書館",h:76,c:"#e3c8f2",r:"#9b7ede"},
-  {at:75,name:"星空觀景台",h:86,c:"#c9c2f5",r:"#5d3fa3"},
-  {at:100,name:"彩虹車站",h:64,c:"#f6c9c9",r:"#ef6a8a"},
-  {at:150,name:"雲朵城堡",h:96,c:"#d8ccff",r:"#7c5cbf"},
-  {at:220,name:"芋圓大城堡",h:108,c:"#b79ced",r:"#5d3fa3"}
+/* ============================================================
+   我的微縮世界 — 等角小房間收集遊戲（原創設計）
+   10 大主題 × 100 件 = 1,000 件家具，造型與配色由程式生成，
+   記帳賺金幣與裝潢券，存錢達標擴建閣樓與庭院。
+   ============================================================ */
+var GAME_ROOMS=[
+  {id:"main",name:"主房間",icon:"🛋️",cap:26,assetsGoal:0,coinCost:0},
+  {id:"attic",name:"二樓閣樓",icon:"🪟",cap:30,assetsGoal:30000,coinCost:3000},
+  {id:"garden",name:"戶外庭院",icon:"🌳",cap:34,assetsGoal:100000,coinCost:8000}
 ];
-function townCard(ledger){
-  var txs=ledgerTx(ledger.id),count=txs.length;
-  var unlocked=TOWN_BUILDINGS.filter(function(b){return count>=b.at});
-  var level=unlocked.length;
-  var next=TOWN_BUILDINGS[level]||null;
-  var prevAt=level?TOWN_BUILDINGS[level-1].at:0;
-  var pct=next?Math.min(100,Math.round((count-prevAt)/(next.at-prevAt)*100)):100;
-  var todayCount=txs.filter(function(t){return t.date===todayStr()}).length;
-  var speech=!count?"喵～記下第一筆，芋圓的小窩就會蓋起來喔！"
-    :todayCount?"今天已記 "+todayCount+" 筆，好棒！小鎮又長大一點了 🐾"
-    :"今天還沒記帳，芋圓坐在窗邊等你喔～";
-  var blds=TOWN_BUILDINGS.map(function(b){
-    var on=count>=b.at;
-    return '<div class="bld'+(on?"":" locked")+'" style="--h:'+b.h+'px;--c:'+b.c+';--r:'+b.r+'" title="'+esc(b.name)+(on?"":"（記滿 "+b.at+" 筆解鎖）")+'"></div>';
-  }).join("");
-  return '<section class="card town" aria-label="芋圓小鎮成長進度">'+
-    '<div class="town-head"><h2>🏘️ 芋圓小鎮</h2><span class="lvpill">Lv.'+level+'</span>'+
-    '<span class="small muted grow" style="text-align:right">累計記帳 '+count+' 筆</span></div>'+
-    '<div class="town-sky">'+yuyuanSVG("cat")+blds+'</div>'+
-    '<div class="town-foot"><div class="speech">🐾 '+esc(speech)+'</div>'+
-    '<div class="pawbar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div>'+
-    '<p class="small" style="margin:7px 2px 0;font-weight:700">'+
-    (next?("再記 "+(next.at-count)+" 筆，解鎖「"+esc(next.name)+"」")
-         :"小鎮全部蓋好了，芋圓大城堡完成！🎉")+
-    (level?'　<span class="muted">最新建築：'+esc(TOWN_BUILDINGS[level-1].name)+"</span>":"")+
-    '</p></div></section>';
+var GAME_THEMES=[
+  {name:"北歐暖木",short:"北歐",desc:"奶油白與原木色，打造雜誌感陽光客廳。",wish:"我想要暖暖的陽光感，木頭色的那種喵～",
+   pal:["#d9b48f","#f3e7d7","#a8c3a0","#8a6a4a","#fff8ee"]},
+  {name:"日式侘寂",short:"侘寂",desc:"榻榻米、紙拉門與枯山水，享受寧靜時光。",wish:"我想要安安靜靜、可以發呆的角落喵。",
+   pal:["#cbb99a","#efe6d4","#8a9a7b","#6b5d4f","#f7f1e3"]},
+  {name:"復古昭和",short:"昭和",desc:"磨石子地板、布丁聖代燈與老式收音機，重返懷舊喫茶店。",wish:"我想要喫茶店的味道，布丁那種喵！",
+   pal:["#e0a458","#f6e3c5","#7fb3a3","#8a5a3b","#fdf3e0"]},
+  {name:"森林小木屋",short:"森林",desc:"壁爐、編織地毯與滿滿植栽，把森林搬進家裡。",wish:"我想要很多很多植物，像住在森林裡喵。",
+   pal:["#7a9a5b","#e8ddc4","#c47b4a","#4a5d3a","#f2ecd8"]},
+  {name:"夢幻甜點屋",short:"甜點",desc:"馬卡龍色系、草莓蛋糕床，滿足少女心。",wish:"我想要甜甜的房間，草莓蛋糕那種喵～",
+   pal:["#f6b8d0","#fff0f5","#a8d8f0","#c96a92","#fff7fa"]},
+  {name:"賽博電競房",short:"賽博",desc:"霓虹燈管、雙螢幕與升降桌，打造專屬秘密基地。",wish:"我想要會發光的房間，秘密基地喵！",
+   pal:["#4a4f7d","#2a2e4a","#37e0d8","#ff5da2","#3a3f6b"]},
+  {name:"海洋渡假風",short:"海洋",desc:"藤編吊椅、貝殼燈與藍色浪花地毯，天天都像在海島。",wish:"我想要海邊的感覺，涼涼的喵～",
+   pal:["#7fc4c9","#fdf6e9","#f2c879","#3a7d8c","#eefaf8"]},
+  {name:"法式優雅",short:"法式",desc:"雕花壁爐、絲絨沙發與水晶吊燈，質感滿分。",wish:"我想要優雅一點，像貴婦貓那樣喵。",
+   pal:["#d8c2e0","#f7f0ea","#c9a86a","#7a5d8c","#fbf6f2"]},
+  {name:"美式工業",short:"工業",desc:"紅磚牆、鐵件書架與黑膠唱片機，帥氣有個性的閣樓。",wish:"我想要帥帥的閣樓風喵。",
+   pal:["#9a6a52","#e8ddd2","#b5543c","#4a4a52","#f2ece4"]},
+  {name:"神秘魔法屋",short:"魔法",desc:"漂浮書本、水晶球與魔藥架，屬於夜貓子的奇幻空間。",wish:"我想要有魔法的房間，夜貓子專屬喵✨",
+   pal:["#6b5b9e","#3a3260","#f2c879","#2e2a4a","#8a7cc0"]}
+];
+/* [key, 名稱, 分類, 每主題件數, 寬, 深, 基礎價, 款式名] */
+var GAME_ARCH=[
+  ["bed","床","big",3,2,1,620,["原木","雲朵","星空"]],
+  ["sofa","沙發","big",3,2,1,560,["布面","奶油","格紋"]],
+  ["armchair","單人椅","med",2,1,1,300,["圓背","方格"]],
+  ["table","桌子","big",3,2,1,380,["原木","圓桌","桌巾"]],
+  ["desk","書桌","big",2,2,1,420,["簡約","抽屜"]],
+  ["chair","椅子","med",3,1,1,170,["木椅","軟墊","藤編"]],
+  ["shelf","書架","big",3,2,1,460,["滿書","植栽","展示"]],
+  ["wardrobe","衣櫃","big",2,2,1,540,["雙門","開放"]],
+  ["dresser","斗櫃","med",2,1,1,320,["三抽","鏡面"]],
+  ["lamp","落地燈","med",3,1,1,220,["布罩","弧形","紙燈"]],
+  ["plant","盆栽","med",3,1,1,150,["綠葉","仙人掌","開花"]],
+  ["rug","地毯","med",3,2,2,260,["素色","圖騰","圓點"]],
+  ["tv","電視櫃","big",2,2,1,520,["大螢幕","復古"]],
+  ["mirror","鏡子","wall",2,0,0,200,["圓鏡","拱門"]],
+  ["painting","掛畫","wall",4,0,0,180,["風景","貓咪","花束","星空"]],
+  ["clock","掛鐘","wall",2,0,0,160,["圓鐘","布穀"]],
+  ["window","窗戶","wall",2,0,0,300,["方窗","拱窗"]],
+  ["sign","裝飾燈牌","wall",2,0,0,240,["愛心","星星"]],
+  ["wallshelf","壁架","wall",2,0,0,170,["小書","小植栽"]],
+  ["chandelier","吊燈","wall",1,0,0,420,["水晶"]],
+  ["plush","絨毛玩偶","small",3,1,1,90,["貓咪","小熊","兔兔"]],
+  ["vase","花瓶","small",2,1,1,110,["鮮花","乾燥花"]],
+  ["books","書本堆","small",2,1,1,70,["精裝","漫畫"]],
+  ["candle","蠟燭","small",2,1,1,60,["香氛","燭台"]],
+  ["cushion","抱枕","small",2,1,1,80,["方枕","圓枕"]],
+  ["stool","小凳子","small",2,1,1,120,["圓凳","方凳"]],
+  ["bench","長椅","med",2,2,1,280,["木 bench","軟墊"]],
+  ["screen","屏風","med",2,2,1,340,["紙拉門","花紋"]],
+  ["toybox","玩具箱","med",2,1,1,190,["木箱","藤籃"]],
+  ["fireplace","壁爐","big",1,2,1,780,["經典"]],
+  ["piano","鋼琴","big",1,2,1,880,["平台"]],
+  ["aquarium","水族箱","med",1,1,1,460,["熱帶魚"]],
+  ["cattree","貓跳台","med",2,1,1,310,["三層","貓窩"]],
+  ["kitchen","小廚房","big",2,2,1,640,["爐台","烘焙"]],
+  ["bathtub","浴缸","big",1,2,1,700,["泡泡"]],
+  ["computer","電腦組","med",2,1,1,480,["單螢幕","雙螢幕"]],
+  ["guitar","吉他","small",1,1,1,260,["木吉他"]],
+  ["fountain","小噴泉","med",1,1,1,520,["石造"]],
+  ["hammock","吊椅","med",1,1,1,390,["藤編"]],
+  ["sidetable","邊桌","med",2,1,1,190,["圓邊桌","抽屜邊桌"]],
+  ["petbed","寵物窩","small",1,1,1,140,["雲朵窩"]]
+];
+var GAME_NAME_OVERRIDE={
+  "4_bed_0":"草莓蛋糕床","9_bed_0":"月亮吊床","2_lamp_0":"布丁聖代燈","2_tv_1":"老式收音機櫃",
+  "5_desk_0":"升降電競桌","5_computer_1":"雙螢幕電競組","5_sign_0":"霓虹愛心燈管","5_sign_1":"霓虹星星燈管",
+  "6_hammock_0":"藤編吊椅","6_lamp_0":"貝殼燈","6_rug_0":"藍色浪花地毯",
+  "7_sofa_0":"絲絨沙發","7_chandelier_0":"水晶吊燈","7_fireplace_0":"雕花壁爐",
+  "8_shelf_0":"鐵件書架","8_wallpaper_7":"紅磚牆紙","1_rug_0":"榻榻米地墊","1_screen_0":"紙拉門屏風",
+  "0_sofa_1":"奶油布沙發","9_books_0":"漂浮書本","9_vase_0":"水晶球","9_shelf_0":"魔藥架",
+  "3_fireplace_0":"石造壁爐","3_rug_1":"編織地毯","4_table_1":"馬卡龍圓桌","4_chair_1":"杯子蛋糕椅"
+};
+var WALL_MOTIFS=["dots","stripes","diamond","stars","waves","grid","floral","bricks"];
+var WALL_NAMES=["奶油","霧色","晨光","花園","夜幕","雲朵","暖陽","夢境"];
+var FLOOR_MOTIFS=["planks","checker","tatami","terrazzo","tiles","carpet","marble","herring"];
+var FLOOR_NAMES=["原木","花磚","榻榻米","磨石子","方磚","絨毯","大理石","人字拼"];
+function shade(hex,p){
+  var n=parseInt(hex.slice(1),16),r=(n>>16)&255,g=(n>>8)&255,b=n&255;
+  var t=p<0?0:255,a=Math.abs(p)/100;
+  r=Math.round(r+(t-r)*a);g=Math.round(g+(t-g)*a);b=Math.round(b+(t-b)*a);
+  return "#"+((1<<24)+(r<<16)+(g<<8)+b).toString(16).slice(1);
 }
+var CATALOG=null,ITEM_BY_ID={};
+function buildCatalog(){
+  if(CATALOG)return CATALOG;
+  CATALOG=[];ITEM_BY_ID={};
+  GAME_THEMES.forEach(function(th,ti){
+    var pal=th.pal;
+    WALL_MOTIFS.forEach(function(motif,vi){
+      var bases=[pal[4],pal[1],shade(pal[0],45),shade(pal[2],35),pal[3],shade(pal[1],12),shade(pal[0],18),shade(pal[2],55)];
+      var accents=[pal[0],pal[2],pal[3],pal[0],pal[2],pal[0],pal[3],pal[0]];
+      var item={id:"t"+ti+"_wallpaper_"+vi,theme:ti,arch:"wallpaper",variant:vi,
+        name:GAME_NAME_OVERRIDE[ti+"_wallpaper_"+vi]||(th.short+WALL_NAMES[vi]+"牆紙"),
+        cat:"surface",surface:"wall",motif:motif,base:bases[vi],accent:accents[vi],
+        colors:[bases[vi],accents[vi],pal[0],pal[3]],fw:0,fd:0,
+        rarity:vi===4?3:(vi%3===0?2:1),price:0};
+      item.price=Math.round((170+vi*22)*(item.rarity===3?1.9:item.rarity===2?1.3:1)/5)*5;
+      CATALOG.push(item);ITEM_BY_ID[item.id]=item;
+    });
+    FLOOR_MOTIFS.forEach(function(motif,vi){
+      var bases=[pal[0],pal[1],shade(pal[2],20),shade(pal[1],-6),shade(pal[0],25),pal[2],shade(pal[4],-4),shade(pal[3],15)];
+      var accents=[pal[3],pal[0],pal[3],pal[2],pal[3],pal[4],pal[0],pal[1]];
+      var item={id:"t"+ti+"_floor_"+vi,theme:ti,arch:"floor",variant:vi,
+        name:th.short+FLOOR_NAMES[vi]+"地板",
+        cat:"surface",surface:"floor",motif:motif,base:bases[vi],accent:accents[vi],
+        colors:[bases[vi],accents[vi],pal[0],pal[3]],fw:0,fd:0,
+        rarity:vi===6?3:(vi%3===1?2:1),price:0};
+      item.price=Math.round((210+vi*24)*(item.rarity===3?1.9:item.rarity===2?1.3:1)/5)*5;
+      CATALOG.push(item);ITEM_BY_ID[item.id]=item;
+    });
+    GAME_ARCH.forEach(function(a,ai){
+      var key=a[0],aname=a[1],cat=a[2],count=a[3],fw=a[4],fd=a[5],basePrice=a[6],labels=a[7];
+      for(var vi=0;vi<count;vi++){
+        var rot=[[pal[0],pal[1],pal[2],pal[3]],[pal[1],pal[2],pal[0],pal[3]],
+                 [pal[2],pal[0],pal[1],pal[3]],[pal[3],pal[2],pal[1],pal[0]]][vi%4];
+        var h=(ti*131+ai*37+vi*53)%100;
+        var rarity=h<55?1:(h<86?2:3);
+        var price=basePrice*[1,1.3,1.65,2.1][vi]*(rarity===3?1.7:rarity===2?1.25:1);
+        var nm=GAME_NAME_OVERRIDE[ti+"_"+key+"_"+vi]||
+          (th.short+aname+(count>1?"・"+labels[vi]:""));
+        if(key==="bench")nm=th.short+"長椅"+(vi?"・軟墊":"・原木");
+        var item={id:"t"+ti+"_"+key+"_"+vi,theme:ti,arch:key,variant:vi,name:nm,
+          cat:cat,surface:null,motif:null,colors:rot,fw:fw,fd:fd,rarity:rarity,
+          price:Math.max(30,Math.round(price/5)*5)};
+        CATALOG.push(item);ITEM_BY_ID[item.id]=item;
+      }
+    });
+  });
+  return CATALOG;
+}
+function gameItem(id){buildCatalog();return ITEM_BY_ID[id]||null}
+function starsHtml(r){return '<span class="stars" aria-label="'+r+' 星">'+"★".repeat(r)+"</span>"}
+
+/* ---- 等角繪圖小工具：原點在家具佔地中心地面 ---- */
+function pts(arr){return arr.map(function(p){return Math.round(p[0]*10)/10+","+Math.round(p[1]*10)/10}).join(" ")}
+function isoBox(w,d,h,cTop,cLeft,cRight){
+  var A=[(-w+d)/2*42,(-w-d)/2*21],B=[(w+d)/2*42,(w-d)/2*21],
+      C=[(w-d)/2*42,(w+d)/2*21],D=[(-w-d)/2*42,(-w+d)/2*21];
+  var up=function(p){return [p[0],p[1]-h]};
+  return '<polygon points="'+pts([D,C,up(C),up(D)])+'" fill="'+cLeft+'"/>'+
+    '<polygon points="'+pts([C,B,up(B),up(C)])+'" fill="'+cRight+'"/>'+
+    '<polygon points="'+pts([A,B,C,D].map(up))+'" fill="'+cTop+'"/>';
+}
+function isoOff(x,y){return "translate("+Math.round((x-y)*42)+","+Math.round((x+y)*21)+")"}
+function frontPanel(w,h,yBase,fill,extra){
+  return '<g transform="translate(0,'+yBase+') matrix(1,0.5,0,1,0,0)"><rect x="'+(-w/2)+'" y="'+(-h)+
+    '" width="'+w+'" height="'+h+'" fill="'+fill+'"/>'+(extra||"")+"</g>";
+}
+function sparkles(color){
+  return '<path d="M-34 -78 l2.5 6 6 2.5 -6 2.5 -2.5 6 -2.5 -6 -6 -2.5 6 -2.5Z" fill="'+color+'"/>'+
+    '<path d="M30 -58 l2 4.5 4.5 2 -4.5 2 -2 4.5 -2 -4.5 -4.5 -2 4.5 -2Z" fill="'+color+'"/>';
+}
+
+/* ---- 家具繪圖器：c=[主色,副色,點綴,深色]，v=款式 ---- */
+function sofaPaint(c,w,backH){
+  var s='<g transform="'+isoOff(0,-0.34)+'">'+isoBox(w,0.34,backH,shade(c[0],12),c[0],shade(c[0],-14))+"</g>";
+  s+='<g transform="'+isoOff(-w/2+0.14,0)+'">'+isoBox(0.28,0.95,44,shade(c[0],16),shade(c[0],2),shade(c[0],-16))+"</g>";
+  s+='<g transform="'+isoOff(w/2-0.14,0)+'">'+isoBox(0.28,0.95,44,shade(c[0],16),shade(c[0],2),shade(c[0],-16))+"</g>";
+  s+=isoBox(w-0.2,0.92,30,shade(c[0],22),c[0],shade(c[0],-12));
+  s+='<g transform="'+isoOff(-w/4,0.08)+' translate(0,-30)">'+isoBox(w/2-0.24,0.72,9,c[1],shade(c[1],-8),shade(c[1],-18))+"</g>";
+  s+='<g transform="'+isoOff(w/4,0.08)+' translate(0,-30)">'+isoBox(w/2-0.24,0.72,9,shade(c[1],6),c[1],shade(c[1],-14))+"</g>";
+  s+='<rect x="-8" y="-62" width="17" height="17" rx="4" transform="rotate(8)" fill="'+c[2]+'"/>';
+  return s;
+}
+var PAINT={
+  bed:function(c,v){
+    var s='<g transform="'+isoOff(-0.88,0)+'">'+isoBox(0.24,1.05,72,shade(c[3],14),c[3],shade(c[3],-16))+"</g>";
+    s+=isoBox(1.95,1.05,26,shade(c[0],8),c[0],shade(c[0],-16));
+    s+='<g transform="translate(0,-26)">'+isoBox(1.86,0.96,12,"#fffdf8","#f3ead9","#e6dbc4")+"</g>";
+    s+='<g transform="'+isoOff(0.34,0)+' translate(0,-36)">'+isoBox(1.2,0.98,10,shade(c[2],14),c[2],shade(c[2],-16))+"</g>";
+    s+='<g transform="'+isoOff(-0.62,0)+' translate(0,-38)">'+isoBox(0.42,0.62,11,"#ffffff","#f6efe2","#e9dfca")+"</g>";
+    if(v===2)s+=sparkles(c[2]);
+    return s;
+  },
+  sofa:function(c,v){return sofaPaint(c,1.95,64)},
+  armchair:function(c,v){return sofaPaint(c,1.05,60)},
+  table:function(c,v){
+    var s="";
+    if(v===1){
+      s+='<path d="M-6 -6 L-14 2 M6 -6 L14 2 M0 -4 L0 4" stroke="'+shade(c[3],-6)+'" stroke-width="5" stroke-linecap="round"/>';
+      s+='<ellipse cx="0" cy="-40" rx="46" ry="23" fill="'+shade(c[0],14)+'"/>';
+      s+='<ellipse cx="0" cy="-44" rx="46" ry="23" fill="'+c[1]+'"/>';
+      s+='<circle cx="-10" cy="-48" r="6" fill="'+c[2]+'"/><circle cx="12" cy="-44" r="5" fill="'+shade(c[2],24)+'"/>';
+      return s;
+    }
+    s+='<path d="M-38 -34 L-38 0 M38 -16 L38 4 M-14 -8 L-14 8 M52 -26 L52 2" stroke="'+shade(c[3],-4)+'" stroke-width="5" stroke-linecap="round"/>';
+    if(v===2)s+='<polygon points="'+pts([[-52,-30],[0,-56],[52,-30],[0,-4]])+'" fill="'+c[1]+'"/>'+
+      '<polygon points="'+pts([[-52,-30],[0,-4],[0,8],[-52,-18]])+'" fill="'+shade(c[1],-10)+'"/>'+
+      '<polygon points="'+pts([[0,-4],[52,-30],[52,-18],[0,8]])+'" fill="'+shade(c[1],-20)+'"/>';
+    else s+='<g transform="translate(0,-38)">'+isoBox(1.85,0.95,8,shade(c[0],18),c[0],shade(c[0],-16))+"</g>";
+    s+='<circle cx="-16" cy="-50" r="6" fill="'+c[2]+'"/><rect x="8" y="-56" width="14" height="9" rx="2" fill="'+c[3]+'"/>';
+    return s;
+  },
+  desk:function(c,v){
+    var s='<path d="M-40 -34 L-40 0 M40 -14 L40 4" stroke="'+shade(c[3],-4)+'" stroke-width="5" stroke-linecap="round"/>';
+    if(v===1)s+='<g transform="'+isoOff(0.62,0)+'">'+isoBox(0.62,0.85,40,shade(c[0],6),c[0],shade(c[0],-16))+"</g>"+
+      frontPanel(34,0,0,"none") ;
+    s+='<g transform="translate(0,-42)">'+isoBox(1.9,0.95,8,shade(c[0],18),c[0],shade(c[0],-16))+"</g>";
+    s+='<rect x="-34" y="-72" width="30" height="21" rx="3" transform="skewY(0)" fill="'+c[3]+'"/>';
+    s+='<rect x="-31" y="-69" width="24" height="15" rx="2" fill="'+shade(c[2],30)+'"/>';
+    s+='<path d="M28 -50 L36 -66" stroke="'+c[3]+'" stroke-width="4" stroke-linecap="round"/><circle cx="38" cy="-68" r="6" fill="'+c[2]+'"/>';
+    return s;
+  },
+  chair:function(c,v){
+    var s='<path d="M-18 -26 L-18 2 M18 -14 L18 4 M-6 -6 L-6 8 M26 -20 L26 0" stroke="'+shade(c[3],-2)+'" stroke-width="4.5" stroke-linecap="round"/>';
+    s+='<g transform="'+isoOff(0,-0.32)+'">'+isoBox(0.78,0.2,52,shade(c[0],14),c[0],shade(c[0],-14))+"</g>";
+    s+='<g transform="translate(0,-28)">'+isoBox(0.85,0.8,8,v===1?c[2]:shade(c[0],20),v===1?shade(c[2],-10):c[0],shade(c[0],-16))+"</g>";
+    return s;
+  },
+  shelf:function(c,v){
+    var s=isoBox(1.8,0.5,104,shade(c[0],10),c[0],shade(c[0],-18));
+    var rows=[-88,-60,-32];
+    rows.forEach(function(y,ri){
+      s+='<path d="M-52 '+(y+26)+' L28 '+(y-14)+'" stroke="'+shade(c[3],6)+'" stroke-width="4"/>';
+      for(var i=0;i<5;i++){
+        var bx=-46+i*15,by=y+23-i*7.5;
+        if(v===1&&i===3){s+='<circle cx="'+(bx+4)+'" cy="'+(by-12)+'" r="8" fill="'+c[2]+'"/><rect x="'+bx+'" y="'+(by-8)+'" width="9" height="8" fill="'+c[3]+'"/>';continue}
+        if(v===2&&i===2){s+='<circle cx="'+(bx+5)+'" cy="'+(by-10)+'" r="7" fill="'+c[2]+'"/>';continue}
+        var bc=[c[2],c[3],c[1],shade(c[2],-18),shade(c[0],-24)][(i+ri)%5];
+        s+='<polygon points="'+pts([[bx,by],[bx+9,by-4.5],[bx+9,by-24],[bx,by-19.5]])+'" fill="'+bc+'"/>';
+      }
+    });
+    return s;
+  },
+  wardrobe:function(c,v){
+    var s=isoBox(1.8,0.62,112,shade(c[0],10),c[0],shade(c[0],-18));
+    if(v===0){
+      s+='<path d="M-14 14 L-14 -92 M-52 -8 L28 -48" stroke="'+shade(c[3],4)+'" stroke-width="3" fill="none" opacity=".65"/>';
+      s+='<circle cx="-20" cy="-42" r="3.5" fill="'+c[2]+'"/><circle cx="-7" cy="-48" r="3.5" fill="'+c[2]+'"/>';
+    }else{
+      s+='<polygon points="'+pts([[-48,-6],[24,-42],[24,-96],[-48,-60]])+'" fill="'+shade(c[3],-14)+'"/>';
+      [-38,-24,-10,4].forEach(function(x,i){
+        s+='<polygon points="'+pts([[x,-16-i*0],[x+10,-21],[x+10,-58],[x,-53]])+'" fill="'+[c[2],c[1],shade(c[2],26),c[0]][i]+'" transform="translate(0,'+(-i*5)+')"/>';
+      });
+    }
+    return s;
+  },
+  dresser:function(c,v){
+    var s=isoBox(0.95,0.62,62,shade(c[0],12),c[0],shade(c[0],-16));
+    [-48,-30,-12].forEach(function(y){
+      s+='<path d="M-30 '+(y+15)+' L18 '+(y-9)+'" stroke="'+shade(c[3],6)+'" stroke-width="3" opacity=".7"/>';
+      s+='<circle cx="-6" cy="'+(y+1)+'" r="3" fill="'+c[2]+'"/>';
+    });
+    if(v===1)s+='<ellipse cx="-4" cy="-88" rx="17" ry="24" fill="'+shade(c[2],42)+'" stroke="'+c[3]+'" stroke-width="4"/>';
+    else s+='<circle cx="-14" cy="-72" r="7" fill="'+c[2]+'"/><rect x="2" y="-76" width="13" height="10" rx="2" fill="'+c[3]+'"/>';
+    return s;
+  },
+  lamp:function(c,v){
+    var s='<ellipse cx="0" cy="2" rx="17" ry="7" fill="'+c[3]+'"/>';
+    if(v===1){
+      s+='<path d="M0 0 Q2 -70 34 -84" fill="none" stroke="'+c[3]+'" stroke-width="5" stroke-linecap="round"/>';
+      s+='<path d="M20 -84 L48 -84 L42 -64 L26 -64Z" fill="'+c[2]+'"/><circle cx="34" cy="-60" r="13" fill="'+c[2]+'" opacity=".28"/>';
+    }else{
+      s+='<path d="M0 0 L0 -66" stroke="'+c[3]+'" stroke-width="5" stroke-linecap="round"/>';
+      if(v===2)s+='<rect x="-17" y="-98" width="34" height="40" rx="9" fill="'+c[1]+'"/><path d="M-17 -84 H17 M-17 -70 H17" stroke="'+shade(c[0],-6)+'" stroke-width="3"/>';
+      else s+='<path d="M-13 -100 L13 -100 L21 -64 L-21 -64Z" fill="'+c[1]+'"/><path d="M-13 -100 L13 -100 L15 -88 L-15 -88Z" fill="'+c[2]+'"/>';
+      s+='<circle cx="0" cy="-80" r="24" fill="'+c[2]+'" opacity=".22"/>';
+    }
+    return s;
+  },
+  plant:function(c,v){
+    var s='<path d="M-17 -22 L17 -22 L12 4 L-12 4Z" fill="'+c[3]+'"/><rect x="-18" y="-27" width="36" height="8" rx="3" fill="'+shade(c[3],16)+'"/>';
+    if(v===1){
+      s+='<rect x="-8" y="-72" width="16" height="48" rx="8" fill="#5b9a68"/><rect x="-24" y="-56" width="11" height="26" rx="5.5" fill="#6fae7c"/><rect x="13" y="-62" width="11" height="30" rx="5.5" fill="#4c8a5a"/>';
+      s+='<circle cx="0" cy="-76" r="6" fill="'+c[2]+'"/>';
+    }else{
+      var leaf=v===2?c[2]:"#5b9a68",leaf2=v===2?shade(c[2],22):"#7cb98a";
+      [[-20,-58,-38],[0,-76,0],[20,-58,38],[-11,-68,-18],[12,-70,18]].forEach(function(L,i){
+        s+='<ellipse cx="'+L[0]+'" cy="'+L[1]+'" rx="10" ry="24" transform="rotate('+L[2]+" "+L[0]+" "+L[1]+')" fill="'+(i%2?leaf2:leaf)+'"/>';
+      });
+      if(v===2)s+='<circle cx="-14" cy="-66" r="6" fill="#fff"/><circle cx="14" cy="-72" r="6" fill="#fff"/><circle cx="0" cy="-56" r="6" fill="'+shade(c[2],30)+'"/>';
+    }
+    return s;
+  },
+  rug:function(c,v){
+    var s='<polygon points="'+pts([[0,-80],[80,0],[0,80],[-80,0]])+'" fill="'+c[0]+'"/>';
+    s+='<polygon points="'+pts([[0,-64],[64,0],[0,64],[-64,0]])+'" fill="none" stroke="'+c[1]+'" stroke-width="5"/>';
+    if(v===1)s+='<polygon points="'+pts([[0,-38],[38,0],[0,38],[-38,0]])+'" fill="'+c[2]+'" opacity=".75"/>';
+    else if(v===2){[[-30,0],[0,-30],[30,0],[0,30],[0,0]].forEach(function(p){
+      s+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="7" fill="'+c[2]+'"/>';});}
+    else s+='<polygon points="'+pts([[0,-30],[30,0],[0,30],[-30,0]])+'" fill="none" stroke="'+c[2]+'" stroke-width="4"/>';
+    return s;
+  },
+  tv:function(c,v){
+    var s=isoBox(1.85,0.55,34,shade(c[0],10),c[0],shade(c[0],-16));
+    s+='<path d="M-48 -6 L24 -42" stroke="'+shade(c[3],6)+'" stroke-width="3" opacity=".6"/>';
+    if(v===1){
+      s+='<g transform="translate(-6,-34) matrix(1,0.5,0,1,0,0)"><rect x="-34" y="-40" width="68" height="40" rx="7" fill="'+c[3]+'"/>'+
+        '<rect x="-28" y="-34" width="38" height="28" rx="4" fill="'+shade(c[2],36)+'"/>'+
+        '<circle cx="20" cy="-26" r="5" fill="'+c[2]+'"/><circle cx="20" cy="-13" r="5" fill="'+c[1]+'"/></g>';
+      s+='<path d="M-30 -78 L-52 -104 M-16 -72 L6 -100" stroke="'+c[3]+'" stroke-width="3" stroke-linecap="round"/>';
+    }else{
+      s+='<g transform="translate(-4,-34) matrix(1,0.5,0,1,0,0)"><rect x="-44" y="-52" width="88" height="52" rx="5" fill="#23232e"/>'+
+        '<rect x="-39" y="-47" width="78" height="42" rx="3" fill="'+shade(c[2],18)+'"/>'+
+        '<circle cx="16" cy="-36" r="8" fill="#fff" opacity=".85"/><path d="M-39 -12 L-12 -30 L6 -18 L24 -32 L39 -20 L39 -5 L-39 -5Z" fill="'+c[3]+'" opacity=".8"/></g>';
+    }
+    return s;
+  },
+  plush:function(c,v){
+    var s='<ellipse cx="0" cy="-24" rx="27" ry="26" fill="'+c[0]+'"/>';
+    if(v===0)s+='<path d="M-22 -42 L-26 -62 L-6 -50Z M22 -42 L26 -62 L6 -50Z" fill="'+c[0]+'"/><path d="M-20 -46 L-22 -56 L-11 -49Z M20 -46 L22 -56 L11 -49Z" fill="'+c[2]+'"/>';
+    else if(v===1)s+='<circle cx="-20" cy="-46" r="11" fill="'+c[0]+'"/><circle cx="20" cy="-46" r="11" fill="'+c[0]+'"/><circle cx="-20" cy="-46" r="5.5" fill="'+c[2]+'"/><circle cx="20" cy="-46" r="5.5" fill="'+c[2]+'"/>';
+    else s+='<ellipse cx="-13" cy="-66" rx="7" ry="22" fill="'+c[0]+'"/><ellipse cx="13" cy="-66" rx="7" ry="22" fill="'+c[0]+'"/><ellipse cx="-13" cy="-66" rx="3.5" ry="15" fill="'+c[2]+'"/><ellipse cx="13" cy="-66" rx="3.5" ry="15" fill="'+c[2]+'"/>';
+    s+='<ellipse cx="0" cy="-14" rx="14" ry="11" fill="'+c[1]+'"/>';
+    s+='<circle cx="-10" cy="-32" r="3.6" fill="#33254d"/><circle cx="10" cy="-32" r="3.6" fill="#33254d"/>';
+    s+='<ellipse cx="0" cy="-25" rx="4" ry="3" fill="'+shade(c[2],-14)+'"/>';
+    s+='<ellipse cx="-19" cy="-23" rx="6" ry="3.6" fill="'+c[2]+'" opacity=".65"/><ellipse cx="19" cy="-23" rx="6" ry="3.6" fill="'+c[2]+'" opacity=".65"/>';
+    return s;
+  },
+  vase:function(c,v,it){
+    if(it&&it.theme===9&&v===0){
+      return '<path d="M-16 0 L16 0 L10 -14 L-10 -14Z" fill="'+c[3]+'"/>'+
+        '<circle cx="0" cy="-42" r="27" fill="'+shade(c[2],38)+'" opacity=".92"/>'+
+        '<circle cx="-9" cy="-52" r="8" fill="#fff" opacity=".8"/>'+sparkles(c[2]);
+    }
+    var s='<path d="M-10 -34 Q-22 -16 -15 0 L15 0 Q22 -16 10 -34 L7 -44 L-7 -44Z" fill="'+c[0]+'"/>';
+    s+='<path d="M0 -44 L-14 -66 M0 -44 L0 -72 M0 -44 L14 -66" stroke="#5b9a68" stroke-width="3.5" stroke-linecap="round"/>';
+    [[-16,-70],[0,-78],[16,-70]].forEach(function(p,i){
+      s+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="9" fill="'+(v===1?shade(c[2],24):c[2])+'"/><circle cx="'+p[0]+'" cy="'+p[1]+'" r="3.6" fill="'+c[1]+'"/>';
+    });
+    return s;
+  },
+  books:function(c,v,it){
+    var floaty=it&&it.theme===9&&v===0;
+    var s=floaty?'<g transform="translate(0,-26)">':"";
+    [[-26,-12,52,c[3]],[-22,-24,46,c[2]],[-18,-35,38,c[0]]].forEach(function(b,i){
+      s+='<polygon points="'+pts([[b[0],b[1]],[b[0]+b[2],b[1]-b[2]/2*0.5],[b[0]+b[2],b[1]-b[2]/4-9],[b[0],b[1]-9]])+'" fill="'+b[3]+'"/>';
+      s+='<polygon points="'+pts([[b[0],b[1]-9],[b[0]+b[2],b[1]-b[2]/4-9],[b[0]+b[2]-7,b[1]-b[2]/4-14],[b[0]+7,b[1]-14]])+'" fill="'+shade(b[3],22)+'"/>';
+    });
+    if(floaty)s+="</g>"+sparkles(c[2]);
+    return s;
+  },
+  candle:function(c,v){
+    var s="";
+    if(v===1)s+='<path d="M0 0 L0 -34 M-20 0 Q-20 -22 -12 -26 M20 0 Q20 -22 12 -26" stroke="'+c[3]+'" stroke-width="4.5" fill="none" stroke-linecap="round"/>';
+    var candles=v===1?[[-12,-26],[0,-34],[12,-26]]:[[0,-6]];
+    candles.forEach(function(p){
+      s+='<rect x="'+(p[0]-7)+'" y="'+(p[1]-26)+'" width="14" height="26" rx="3" fill="'+c[1]+'"/>';
+      s+='<ellipse cx="'+p[0]+'" cy="'+(p[1]-33)+'" rx="4.5" ry="8" fill="#f5b84c"/><ellipse cx="'+p[0]+'" cy="'+(p[1]-31)+'" rx="2" ry="4" fill="#fff3c4"/>';
+      s+='<circle cx="'+p[0]+'" cy="'+(p[1]-32)+'" r="13" fill="#f5b84c" opacity=".22"/>';
+    });
+    if(v===0)s+='<ellipse cx="0" cy="2" rx="16" ry="6" fill="'+c[0]+'"/>';
+    return s;
+  },
+  cushion:function(c,v){
+    if(v===1)return '<ellipse cx="0" cy="-12" rx="30" ry="17" fill="'+c[0]+'"/><ellipse cx="0" cy="-17" rx="30" ry="17" fill="'+shade(c[0],14)+'"/><circle cx="0" cy="-17" r="4" fill="'+c[2]+'"/>';
+    return '<g transform="rotate(-4)">'+isoBox(0.85,0.85,20,shade(c[0],16),c[0],shade(c[0],-14))+
+      '<circle cx="0" cy="-20" r="4" fill="'+c[2]+'"/></g>';
+  },
+  stool:function(c,v){
+    if(v===0)return '<path d="M-16 -26 L-20 2 M16 -26 L20 2 M0 -24 L0 4" stroke="'+c[3]+'" stroke-width="4.5" stroke-linecap="round"/>'+
+      '<ellipse cx="0" cy="-30" rx="27" ry="14" fill="'+shade(c[0],10)+'"/><ellipse cx="0" cy="-34" rx="27" ry="14" fill="'+c[1]+'"/>';
+    return isoBox(0.8,0.8,34,shade(c[0],16),c[0],shade(c[0],-14));
+  },
+  bench:function(c,v){
+    var s='<path d="M-44 -24 L-44 0 M44 -6 L44 4 M-20 -12 L-20 6 M62 -18 L62 2" stroke="'+c[3]+'" stroke-width="5" stroke-linecap="round"/>';
+    s+='<g transform="translate(0,-28)">'+isoBox(1.9,0.7,9,v===1?c[2]:shade(c[0],16),v===1?shade(c[2],-10):c[0],shade(c[0],-16))+"</g>";
+    if(v===1)s+='<rect x="-30" y="-52" width="16" height="16" rx="4" transform="rotate(-7)" fill="'+c[1]+'"/>';
+    return s;
+  },
+  screen:function(c,v){
+    var s='<g transform="translate(-30,0) matrix(1,-0.5,0,1,0,0)"><rect x="-26" y="-96" width="52" height="96" fill="'+shade(c[1],-4)+'" stroke="'+c[3]+'" stroke-width="4"/></g>';
+    s+='<g transform="translate(24,0) matrix(1,0.5,0,1,0,0)"><rect x="-26" y="-96" width="52" height="96" fill="'+c[1]+'" stroke="'+c[3]+'" stroke-width="4"/>';
+    if(v===1)s+='<circle cx="-8" cy="-66" r="9" fill="'+c[2]+'" opacity=".8"/><circle cx="10" cy="-40" r="7" fill="'+c[0]+'" opacity=".8"/><path d="M-16 -20 Q0 -34 16 -20" stroke="'+c[2]+'" stroke-width="4" fill="none"/>';
+    else s+='<path d="M-26 -64 H26 M-26 -32 H26 M0 -96 V0" stroke="'+shade(c[0],-8)+'" stroke-width="3"/>';
+    s+="</g>";
+    return s;
+  },
+  toybox:function(c,v){
+    var s=isoBox(0.95,0.8,36,shade(c[0],12),c[0],shade(c[0],-16));
+    s+='<circle cx="-12" cy="-44" r="11" fill="'+c[2]+'"/><circle cx="12" cy="-42" r="9" fill="'+c[1]+'"/>';
+    s+='<path d="M-24 -52 L-30 -66 L-14 -58Z M2 -50 L0 -64 L14 -54Z" fill="'+shade(c[2],-8)+'"/>';
+    s+='<g transform="'+isoOff(0,-0.42)+' translate(0,-36) rotate(-16)">'+isoBox(0.95,0.5,7,shade(c[0],20),c[0],shade(c[0],-14))+"</g>";
+    return s;
+  },
+  fireplace:function(c,v){
+    var s=isoBox(1.85,0.55,88,shade(c[0],8),c[0],shade(c[0],-18));
+    s+='<g transform="translate(0,-6) matrix(1,0.5,0,1,0,0)"><path d="M-30 0 L-30 -34 Q0 -52 30 -34 L30 0Z" fill="#3a2a2a"/>'+
+      '<path d="M-13 0 Q-16 -22 0 -34 Q16 -22 13 0Z" fill="#f2762e"/><path d="M-7 0 Q-8 -14 0 -22 Q8 -14 7 0Z" fill="#f5b84c"/></g>';
+    s+='<g transform="translate(0,-90)">'+isoBox(2.0,0.68,8,shade(c[3],20),c[3],shade(c[3],-14))+"</g>";
+    s+='<circle cx="-34" cy="-104" r="6" fill="'+c[2]+'"/><rect x="20" y="-112" width="12" height="16" rx="2" fill="'+c[1]+'"/>';
+    return s;
+  },
+  piano:function(c,v){
+    var s='<path d="M-46 -34 L-46 0 M40 -16 L40 2 M8 -8 L8 6" stroke="'+c[3]+'" stroke-width="5" stroke-linecap="round"/>';
+    s+='<polygon points="'+pts([[-58,-40],[10,-74],[58,-50],[58,-34],[10,-58],[-58,-24]])+'" fill="'+shade(c[3],-8)+'"/>';
+    s+='<polygon points="'+pts([[-58,-40],[10,-74],[58,-50],[10,-16]])+'" fill="'+c[3]+'"/>';
+    s+='<polygon points="'+pts([[-58,-40],[10,-16],[10,-6],[-58,-30]])+'" fill="#fffdf8"/>';
+    for(var i=0;i<7;i++)s+='<path d="M'+(-50+i*9)+' '+(-36+i*4.5)+' l0 8" stroke="#33254d" stroke-width="3"/>';
+    s+='<path d="M10 -74 L34 -104 L58 -92 L58 -50" fill="'+shade(c[3],18)+'" opacity=".92"/>';
+    return s;
+  },
+  aquarium:function(c,v){
+    var s=isoBox(0.95,0.7,30,shade(c[3],14),c[3],shade(c[3],-14));
+    s+='<g transform="translate(0,-30)">'+isoBox(0.92,0.66,52,shade(c[2],46),"#bfe6f2","#93cfe4")+"</g>";
+    s+='<path d="M-18 -58 q10 -8 20 0 q-10 8 -20 0Z" fill="#f2762e"/><path d="M2 -58 l10 -6 l0 12Z" fill="#f2762e"/>';
+    s+='<path d="M6 -42 q8 -6 16 0 q-8 6 -16 0Z" fill="'+c[2]+'"/><circle cx="-22" cy="-44" r="3" fill="#fff" opacity=".8"/><circle cx="-16" cy="-66" r="2.4" fill="#fff" opacity=".8"/>';
+    s+='<path d="M-26 -32 q4 -16 0 -26 M24 -32 q-4 -14 2 -24" stroke="#5b9a68" stroke-width="4" fill="none" stroke-linecap="round"/>';
+    return s;
+  },
+  cattree:function(c,v){
+    var s='<ellipse cx="0" cy="0" rx="30" ry="13" fill="'+c[0]+'"/>';
+    s+='<rect x="-6" y="-58" width="12" height="58" fill="'+shade(c[1],-16)+'"/>';
+    s+='<path d="M-6 -46 H6 M-6 -32 H6 M-6 -18 H6" stroke="'+shade(c[1],-34)+'" stroke-width="3"/>';
+    if(v===1){
+      s+='<g transform="translate(0,-58)">'+isoBox(0.9,0.9,36,shade(c[0],14),c[0],shade(c[0],-14))+"</g>";
+      s+='<circle cx="-6" cy="-76" r="12" fill="'+c[3]+'"/>';
+      s+='<polygon points="'+pts([[0,-118],[40,-96],[0,-74],[-40,-96]])+'" fill="'+c[2]+'"/>';
+    }else{
+      s+='<ellipse cx="-18" cy="-58" rx="24" ry="11" fill="'+shade(c[0],12)+'"/>';
+      s+='<rect x="8" y="-92" width="10" height="36" fill="'+shade(c[1],-16)+'"/>';
+      s+='<ellipse cx="14" cy="-94" rx="25" ry="12" fill="'+c[2]+'"/><ellipse cx="14" cy="-98" rx="25" ry="12" fill="'+shade(c[2],18)+'"/>';
+    }
+    s+='<path d="M26 -88 Q34 -70 28 -58" stroke="'+c[3]+'" stroke-width="3" fill="none"/><circle cx="28" cy="-54" r="6" fill="'+c[2]+'"/>';
+    return s;
+  },
+  kitchen:function(c,v){
+    var s=isoBox(1.85,0.7,52,shade(c[1],4),c[0],shade(c[0],-16));
+    s+='<path d="M-52 -20 L28 -60 M-14 8 L-14 -34" stroke="'+shade(c[3],6)+'" stroke-width="3" opacity=".65"/>';
+    s+='<ellipse cx="-30" cy="-62" rx="15" ry="8" fill="'+c[3]+'"/><ellipse cx="6" cy="-72" rx="12" ry="6.5" fill="'+c[3]+'"/>';
+    if(v===1){
+      s+='<circle cx="-30" cy="-74" r="11" fill="'+c[2]+'"/><path d="M-41 -74 a11 11 0 0 1 22 0Z" fill="'+shade(c[2],26)+'"/><circle cx="-30" cy="-86" r="3.4" fill="#c94f7c"/>';
+    }else{
+      s+='<path d="M-40 -66 h20 l-3 -13 h-14Z" fill="'+shade(c[2],10)+'"/><path d="M-20 -74 q10 -4 8 4" stroke="'+c[3]+'" stroke-width="3.5" fill="none"/>';
+      s+='<path d="M-30 -84 q3 -6 0 -11 M-24 -84 q3 -6 0 -11" stroke="#b9c9cb" stroke-width="3" fill="none" stroke-linecap="round"/>';
+    }
+    s+='<rect x="30" y="-86" width="13" height="17" rx="2" fill="'+c[2]+'"/>';
+    return s;
+  },
+  bathtub:function(c,v){
+    var s='<path d="M-52 -34 Q-52 2 -18 6 L26 6 Q54 2 54 -30 L54 -38 L-52 -38Z" fill="'+c[1]+'"/>';
+    s+='<ellipse cx="1" cy="-38" rx="54" ry="17" fill="'+shade(c[1],-8)+'"/>';
+    s+='<ellipse cx="1" cy="-39" rx="45" ry="13" fill="#bfe6f2"/>';
+    [[-24,-46,9],[-6,-50,11],[14,-47,8],[28,-43,7]].forEach(function(b){
+      s+='<circle cx="'+b[0]+'" cy="'+b[1]+'" r="'+b[2]+'" fill="#ffffff" opacity=".95"/>';
+    });
+    s+='<path d="M-46 -40 L-46 -62 Q-46 -70 -36 -68" stroke="'+c[3]+'" stroke-width="5" fill="none" stroke-linecap="round"/>';
+    s+='<circle cx="20" cy="-52" r="6" fill="'+c[2]+'"/><path d="M26 -54 l7 -3 l-2 7Z" fill="#f5b84c"/>';
+    return s;
+  },
+  computer:function(c,v){
+    var s=isoBox(0.95,0.7,36,shade(c[3],16),c[3],shade(c[3],-12));
+    var screens=v===1?[[-22,-36],[20,-48]]:[[0,-40]];
+    screens.forEach(function(p,i){
+      s+='<g transform="translate('+p[0]+","+p[1]+') matrix(1,0.5,0,1,0,0)"><rect x="-27" y="-40" width="54" height="40" rx="4" fill="#23232e"/>'+
+        '<rect x="-23" y="-36" width="46" height="32" rx="2" fill="'+(i?shade(c[2],34):shade(c[2],8))+'"/>'+
+        '<path d="M-18 -28 H8 M-18 -20 H14 M-18 -12 H2" stroke="#ffffff" stroke-width="3.4" opacity=".75"/></g>';
+    });
+    s+='<polygon points="'+pts([[-24,-30],[16,-50],[30,-42],[-10,-22]])+'" fill="'+shade(c[1],-6)+'"/>';
+    if(v===1)s+=sparkles(c[2]);
+    return s;
+  },
+  guitar:function(c,v){
+    return '<g transform="rotate(14)"><circle cx="-4" cy="-26" r="25" fill="'+c[0]+'"/><circle cx="4" cy="-46" r="18" fill="'+shade(c[0],10)+'"/>'+
+      '<circle cx="2" cy="-38" r="8" fill="'+c[3]+'"/>'+
+      '<rect x="10" y="-104" width="10" height="62" rx="3" transform="rotate(16 15 -72)" fill="'+c[3]+'"/>'+
+      '<path d="M-8 -20 L30 -98 M-2 -16 L36 -94" stroke="#fff" stroke-width="1.6" opacity=".7"/></g>';
+  },
+  fountain:function(c,v){
+    var s='<ellipse cx="0" cy="-6" rx="44" ry="19" fill="'+shade(c[0],-6)+'"/>';
+    s+='<ellipse cx="0" cy="-12" rx="44" ry="19" fill="'+c[0]+'"/><ellipse cx="0" cy="-13" rx="35" ry="14" fill="#a8d8f0"/>';
+    s+='<rect x="-6" y="-52" width="12" height="40" fill="'+shade(c[0],8)+'"/>';
+    s+='<ellipse cx="0" cy="-54" rx="22" ry="10" fill="'+c[0]+'"/><ellipse cx="0" cy="-55" rx="16" ry="7" fill="#a8d8f0"/>';
+    s+='<path d="M0 -62 Q-20 -52 -24 -30 M0 -62 Q20 -52 24 -30 M0 -64 L0 -84" stroke="#7fc4e8" stroke-width="3.5" fill="none" stroke-linecap="round"/>';
+    s+='<circle cx="0" cy="-88" r="5" fill="'+c[2]+'"/>';
+    return s;
+  },
+  hammock:function(c,v){
+    var s='<path d="M-34 0 L-34 -78 M34 0 L34 -78" stroke="'+c[3]+'" stroke-width="6" stroke-linecap="round"/>';
+    s+='<path d="M-34 -78 Q0 -34 34 -78 L34 -62 Q0 -20 -34 -62Z" fill="'+c[0]+'"/>';
+    s+='<path d="M-34 -70 Q0 -28 34 -70" stroke="'+c[1]+'" stroke-width="5" fill="none"/>';
+    s+='<rect x="-16" y="-58" width="20" height="15" rx="5" transform="rotate(-8)" fill="'+c[2]+'"/>';
+    return s;
+  },
+  sidetable:function(c,v){
+    if(v===1){
+      var s=isoBox(0.78,0.68,44,shade(c[0],12),c[0],shade(c[0],-16));
+      s+='<path d="M-24 -22 L14 -41" stroke="'+shade(c[3],6)+'" stroke-width="3" opacity=".7"/>';
+      s+='<circle cx="-5" cy="-30" r="3.2" fill="'+c[2]+'"/>';
+      s+='<circle cx="-8" cy="-54" r="7" fill="'+c[2]+'"/><rect x="4" y="-60" width="13" height="10" rx="2" fill="'+c[3]+'"/>';
+      return s;
+    }
+    return '<path d="M0 -34 L0 -2 M-16 0 Q0 -8 16 0" stroke="'+c[3]+'" stroke-width="5" fill="none" stroke-linecap="round"/>'+
+      '<ellipse cx="0" cy="-38" rx="30" ry="15" fill="'+shade(c[0],8)+'"/>'+
+      '<ellipse cx="0" cy="-42" rx="30" ry="15" fill="'+c[1]+'"/>'+
+      '<circle cx="-8" cy="-50" r="6" fill="'+c[2]+'"/><rect x="6" y="-54" width="12" height="8" rx="2" fill="'+c[3]+'"/>';
+  },
+  petbed:function(c,v){
+    return '<ellipse cx="0" cy="-8" rx="38" ry="19" fill="'+shade(c[0],-8)+'"/>'+
+      '<ellipse cx="0" cy="-13" rx="38" ry="19" fill="'+c[0]+'"/>'+
+      '<ellipse cx="0" cy="-14" rx="26" ry="12" fill="'+c[1]+'"/>'+
+      '<circle cx="-24" cy="-22" r="8" fill="'+shade(c[0],14)+'"/><circle cx="24" cy="-22" r="8" fill="'+shade(c[0],14)+'"/>'+
+      '<path d="M-6 -16 q6 -6 12 0 q-6 6 -12 0Z" fill="'+c[2]+'"/>';
+  },
+  /* ---- 牆面家具：原點在中心 ---- */
+  mirror:function(c,v){
+    if(v===1)return '<path d="M-26 40 L-26 -14 Q0 -48 26 -14 L26 40Z" fill="'+shade(c[2],44)+'" stroke="'+c[3]+'" stroke-width="6"/>'+
+      '<path d="M-14 26 L8 -26 M-4 34 L18 -16" stroke="#ffffff" stroke-width="6" opacity=".65" stroke-linecap="round"/>';
+    return '<circle cx="0" cy="0" r="36" fill="'+shade(c[2],44)+'" stroke="'+c[3]+'" stroke-width="6"/>'+
+      '<path d="M-18 20 L10 -24 M-6 28 L20 -14" stroke="#ffffff" stroke-width="6" opacity=".65" stroke-linecap="round"/>';
+  },
+  painting:function(c,v){
+    var s='<rect x="-34" y="-42" width="68" height="84" rx="4" fill="'+c[3]+'"/><rect x="-28" y="-36" width="56" height="72" fill="'+c[1]+'"/>';
+    if(v===0)s+='<circle cx="13" cy="-20" r="9" fill="'+c[2]+'"/><path d="M-28 36 L-8 -6 L6 14 L16 -2 L28 36Z" fill="'+c[0]+'"/>';
+    else if(v===1)s+='<ellipse cx="0" cy="8" rx="17" ry="15" fill="#fff" stroke="'+shade(c[0],-8)+'" stroke-width="2.5"/>'+
+      '<path d="M-15 -2 L-18 -18 L-4 -9Z M15 -2 L18 -18 L4 -9Z" fill="#fff" stroke="'+shade(c[0],-8)+'" stroke-width="2.5"/>'+
+      '<circle cx="-6" cy="6" r="3" fill="#4a90d9"/><circle cx="6" cy="6" r="3" fill="#4a90d9"/><ellipse cx="0" cy="12" rx="3" ry="2.2" fill="#ef6a8a"/>';
+    else if(v===2)s+='<path d="M0 36 L0 2 M0 14 Q-14 8 -16 -4 M0 10 Q14 4 16 -8" stroke="#5b9a68" stroke-width="4" fill="none"/>'+
+      '<circle cx="-16" cy="-12" r="9" fill="'+c[2]+'"/><circle cx="16" cy="-16" r="9" fill="'+c[0]+'"/><circle cx="0" cy="-8" r="10" fill="'+shade(c[2],26)+'"/>';
+    else s+='<rect x="-28" y="-36" width="56" height="72" fill="'+c[3]+'"/><circle cx="12" cy="-18" r="10" fill="'+c[2]+'"/>'+
+      '<circle cx="-16" cy="-22" r="2.6" fill="#fff"/><circle cx="-4" cy="-6" r="2.2" fill="#fff"/><circle cx="18" cy="8" r="2.4" fill="#fff"/><circle cx="-18" cy="18" r="2.2" fill="#fff"/>';
+    return s;
+  },
+  clock:function(c,v){
+    var s="";
+    if(v===1)s+='<path d="M-26 -30 L0 -52 L26 -30Z" fill="'+c[3]+'"/><rect x="-24" y="-32" width="48" height="58" rx="5" fill="'+c[0]+'"/>'+
+      '<circle cx="0" cy="-8" r="15" fill="'+c[1]+'"/><path d="M0 -8 L0 -19 M0 -8 L8 -4" stroke="'+c[3]+'" stroke-width="3.4" stroke-linecap="round"/>'+
+      '<path d="M0 26 L0 40" stroke="'+c[3]+'" stroke-width="3"/><circle cx="0" cy="44" r="6" fill="'+c[2]+'"/>';
+    else s+='<circle cx="0" cy="0" r="36" fill="'+c[1]+'" stroke="'+c[3]+'" stroke-width="6"/>'+
+      '<path d="M0 0 L0 -24 M0 0 L15 7" stroke="'+c[3]+'" stroke-width="4.5" stroke-linecap="round"/><circle cx="0" cy="0" r="4.5" fill="'+c[2]+'"/>';
+    return s;
+  },
+  window:function(c,v){
+    var s=v===1?'<path d="M-30 44 L-30 -16 Q0 -52 30 -16 L30 44Z" fill="#cfeaf7" stroke="'+c[3]+'" stroke-width="6"/>'
+      :'<rect x="-32" y="-44" width="64" height="88" rx="4" fill="#cfeaf7" stroke="'+c[3]+'" stroke-width="6"/>';
+    s+='<circle cx="14" cy="-22" r="9" fill="#f5b84c"/><ellipse cx="-12" cy="-26" rx="13" ry="7" fill="#fff"/><ellipse cx="8" cy="2" rx="15" ry="8" fill="#fff" opacity=".9"/>';
+    s+='<path d="M0 -44 V44 M-32 0 H32" stroke="'+c[3]+'" stroke-width="4"/>';
+    s+='<path d="M-32 -44 h13 v88 h-13Z M32 -44 h-13 v88 h13Z" fill="'+c[2]+'" opacity=".82"/>';
+    return s;
+  },
+  sign:function(c,v){
+    var shape=v===0
+      ?'<path d="M0 30 Q-38 2 -30 -20 Q-24 -36 -8 -32 Q0 -30 0 -20 Q0 -30 8 -32 Q24 -36 30 -20 Q38 2 0 30Z" fill="none" stroke="'+c[2]+'" stroke-width="6" stroke-linejoin="round"/>'
+      :'<path d="M0 -36 L9 -12 L34 -11 L14 4 L21 29 L0 14 L-21 29 L-14 4 L-34 -11 L-9 -12Z" fill="none" stroke="'+c[2]+'" stroke-width="6" stroke-linejoin="round"/>';
+    return '<rect x="-42" y="-46" width="84" height="92" rx="10" fill="'+shade(c[3],-18)+'" opacity=".88"/>'+
+      shape.replace('stroke-width="6"','stroke-width="11" opacity=".3"')+shape;
+  },
+  wallshelf:function(c,v){
+    var s='<rect x="-40" y="14" width="80" height="8" rx="3" fill="'+c[3]+'"/>';
+    s+='<path d="M-30 22 L-30 36 L-18 22 M30 22 L30 36 L18 22" fill="'+shade(c[3],14)+'"/>';
+    if(v===0){[-30,-16,-2,12].forEach(function(x,i){
+      s+='<rect x="'+x+'" y="'+(-16-(i%2)*5)+'" width="11" height="'+(30+(i%2)*5)+'" rx="2" fill="'+[c[2],c[0],c[1],shade(c[2],-16)][i]+'"/>';});}
+    else s+='<path d="M-26 14 L-8 14 L-11 -2 L-23 -2Z" fill="'+c[0]+'"/><circle cx="-17" cy="-14" r="12" fill="#5b9a68"/>'+
+      '<circle cx="16" cy="-4" r="13" fill="'+c[2]+'"/><circle cx="11" cy="-9" r="2.6" fill="#33254d"/><circle cx="21" cy="-9" r="2.6" fill="#33254d"/>';
+    return s;
+  },
+  chandelier:function(c,v){
+    var s='<path d="M0 -52 L0 -22" stroke="'+c[3]+'" stroke-width="4"/>';
+    s+='<path d="M-34 -6 Q0 16 34 -6 M-24 -16 Q0 2 24 -16" stroke="'+c[2]+'" stroke-width="4.5" fill="none"/>';
+    [-34,-17,0,17,34].forEach(function(x,i){
+      var y=i===2?-24:(i===1||i===3?-18:-12);
+      s+='<ellipse cx="'+x+'" cy="'+y+'" rx="4" ry="7" fill="#f5b84c"/><circle cx="'+x+'" cy="'+y+'" r="11" fill="#f5b84c" opacity=".22"/>';
+      s+='<path d="M'+x+' '+(y+8)+' l4 9 l-8 0Z" fill="'+shade(c[2],36)+'"/>';
+    });
+    return s;
+  }
+};
+function itemArt(item,scale){
+  var c=item.colors;
+  var inner="";
+  if(item.surface){
+    inner='<rect x="-46" y="-52" width="92" height="104" rx="8" fill="'+item.base+'"/>'+
+      motifSvg(item.motif,item.base,item.accent,-46,-52,92,104);
+  }else if(item.cat==="wall"){
+    inner=PAINT[item.arch](c,item.variant,item);
+  }else{
+    if(item.arch!=="rug")inner='<ellipse cx="0" cy="4" rx="'+(item.fw>1?58:34)+'" ry="12" fill="rgba(51,37,77,.16)"/>';
+    inner+=PAINT[item.arch](c,item.variant,item);
+    if(item.rarity===3&&item.arch!=="rug")inner+=sparkles("#f5b84c");
+  }
+  return '<g transform="scale('+(scale||1)+')">'+inner+"</g>";
+}
+function motifSvg(motif,base,accent,x,y,w,h){
+  var s="",i,j;
+  var dark=shade(base,-16),light=shade(base,16);
+  if(motif==="dots"||motif==="floral"||motif==="terrazzo"||motif==="carpet"){
+    for(i=0;i<6;i++)for(j=0;j<7;j++){
+      var cx=x+10+i*(w-20)/5+(j%2?5:-3),cy=y+10+j*(h-20)/6;
+      if(motif==="floral")s+='<circle cx="'+cx+'" cy="'+cy+'" r="4.4" fill="'+accent+'" opacity=".8"/><circle cx="'+cx+'" cy="'+cy+'" r="1.8" fill="#fff"/>';
+      else if(motif==="terrazzo")s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+(2+(i+j)%3)+'" fill="'+(i%2?accent:dark)+'" opacity=".75"/>';
+      else s+='<circle cx="'+cx+'" cy="'+cy+'" r="3.4" fill="'+accent+'" opacity=".65"/>';
+    }
+  }else if(motif==="stripes"||motif==="planks"){
+    for(i=1;i<6;i++)s+='<path d="M'+(x+i*w/6)+" "+y+" V"+(y+h)+'" stroke="'+(motif==="planks"?dark:accent)+'" stroke-width="'+(motif==="planks"?3:7)+'" opacity=".55"/>';
+    if(motif==="planks")for(j=1;j<4;j++)s+='<path d="M'+x+" "+(y+j*h/4)+" H"+(x+w)+'" stroke="'+dark+'" stroke-width="2" opacity=".4"/>';
+  }else if(motif==="diamond"||motif==="herring"){
+    for(i=0;i<5;i++)for(j=0;j<6;j++){
+      var dx=x+12+i*(w-24)/4,dy=y+12+j*(h-24)/5;
+      s+='<polygon points="'+pts([[dx,dy-8],[dx+8,dy],[dx,dy+8],[dx-8,dy]])+'" fill="none" stroke="'+accent+'" stroke-width="2.6" opacity=".7"/>';
+    }
+  }else if(motif==="stars"){
+    [[.2,.18],[.72,.3],[.4,.55],[.85,.72],[.18,.82],[.6,.88]].forEach(function(p){
+      var sx=x+p[0]*w,sy=y+p[1]*h;
+      s+='<path d="M'+sx+" "+(sy-8)+" l2.4 5.6 5.6 2.4 -5.6 2.4 -2.4 5.6 -2.4 -5.6 -5.6 -2.4 5.6 -2.4Z\" fill=\""+accent+'"/>';
+    });
+  }else if(motif==="waves"){
+    for(j=0;j<6;j++){
+      var wy=y+12+j*(h-24)/5;
+      s+='<path d="M'+x+" "+wy+" q"+(w/8)+" -9 "+(w/4)+" 0 t"+(w/4)+" 0 t"+(w/4)+" 0 t"+(w/4)+' 0" fill="none" stroke="'+accent+'" stroke-width="3.4" opacity=".7"/>';
+    }
+  }else if(motif==="grid"||motif==="tiles"||motif==="tatami"){
+    for(i=1;i<4;i++)s+='<path d="M'+(x+i*w/4)+" "+y+" V"+(y+h)+'" stroke="'+dark+'" stroke-width="3" opacity=".55"/>';
+    for(j=1;j<5;j++)s+='<path d="M'+x+" "+(y+j*h/5)+" H"+(x+w)+'" stroke="'+dark+'" stroke-width="3" opacity=".55"/>';
+    if(motif==="tatami")s+='<rect x="'+(x+3)+'" y="'+(y+3)+'" width="'+(w-6)+'" height="'+(h-6)+'" fill="none" stroke="'+accent+'" stroke-width="4" opacity=".7"/>';
+  }else if(motif==="checker"){
+    var cw=w/4,ch=h/5;
+    for(i=0;i<4;i++)for(j=0;j<5;j++)if((i+j)%2===0)
+      s+='<rect x="'+(x+i*cw)+'" y="'+(y+j*ch)+'" width="'+cw+'" height="'+ch+'" fill="'+accent+'" opacity=".55"/>';
+  }else if(motif==="bricks"){
+    for(j=0;j<7;j++){
+      var by=y+j*h/7;
+      s+='<path d="M'+x+" "+by+" H"+(x+w)+'" stroke="'+dark+'" stroke-width="3" opacity=".6"/>';
+      for(i=0;i<3;i++){var bx=x+((i+(j%2?0.5:0))*w/3);
+        s+='<path d="M'+bx+" "+by+" V"+(by+h/7)+'" stroke="'+dark+'" stroke-width="3" opacity=".6"/>';}
+    }
+  }else if(motif==="marble"){
+    s+='<path d="M'+x+" "+(y+h*.25)+" Q"+(x+w*.4)+" "+(y+h*.1)+" "+(x+w*.7)+" "+(y+h*.4)+" T"+(x+w)+" "+(y+h*.35)+'" fill="none" stroke="'+accent+'" stroke-width="3" opacity=".6"/>';
+    s+='<path d="M'+x+" "+(y+h*.7)+" Q"+(x+w*.3)+" "+(y+h*.55)+" "+(x+w*.6)+" "+(y+h*.8)+" T"+(x+w)+" "+(y+h*.75)+'" fill="none" stroke="'+dark+'" stroke-width="2.4" opacity=".45"/>';
+  }
+  return s;
+}
+
+/* ---- 遊戲狀態（存在 state.game，跟著雲端同步與備份） ---- */
+function freshGame(welcomeTxCount){
+  var n=welcomeTxCount||0;
+  return {
+    coins:250+Math.min(n,200)*3,
+    tickets:5+Math.floor(Math.min(n,100)/10),
+    hearts:0,
+    owned:{"t0_wallpaper_0":1,"t0_floor_0":1,"t0_bed_0":1,"t0_rug_0":1,"t0_table_0":1,
+           "t0_chair_0":1,"t0_plant_0":1,"t0_lamp_0":1,"t0_cattree_0":1},
+    placed:{
+      main:[
+        {uid:"st_rug",id:"t0_rug_0",x:3,y:3,flip:false},
+        {uid:"st_bed",id:"t0_bed_0",x:0,y:0,flip:false},
+        {uid:"st_table",id:"t0_table_0",x:3,y:4,flip:false},
+        {uid:"st_chair",id:"t0_chair_0",x:5,y:4,flip:false},
+        {uid:"st_plant",id:"t0_plant_0",x:7,y:0,flip:false},
+        {uid:"st_lamp",id:"t0_lamp_0",x:2,y:0,flip:false},
+        {uid:"st_cat",id:"t0_cattree_0",x:6,y:1,flip:false}
+      ],
+      attic:[],garden:[]
+    },
+    surfaces:{
+      main:{wall:"t0_wallpaper_0",floor:"t0_floor_0"},
+      attic:{wall:"t0_wallpaper_0",floor:"t0_floor_0"},
+      garden:{wall:null,floor:null}
+    },
+    roomsUnlocked:["main"],
+    tasksDate:"",tasksClaimed:[],
+    rewardDate:"",rewardCount:0,
+    lastPetDate:"",lastPlaceDate:"",
+    wishClaimedMonth:"",savingsTierClaimed:0,themeBonus:{}
+  };
+}
+function ensureGame(s){
+  if(!s.game||typeof s.game!=="object"){
+    s.game=freshGame((s.transactions||[]).length);
+    return s.game;
+  }
+  var d=freshGame(0),g=s.game;
+  Object.keys(d).forEach(function(k){if(g[k]===undefined)g[k]=d[k]});
+  GAME_ROOMS.forEach(function(r){
+    if(!Array.isArray(g.placed[r.id]))g.placed[r.id]=[];
+    if(!g.surfaces[r.id])g.surfaces[r.id]={wall:null,floor:null};
+  });
+  if(!g.owned||typeof g.owned!=="object")g.owned={};
+  if(!Array.isArray(g.roomsUnlocked)||!g.roomsUnlocked.length)g.roomsUnlocked=["main"];
+  return g;
+}
+function game(){return ensureGame(state)}
+function gameDayReset(g){
+  var today=todayStr();
+  if(g.tasksDate!==today){g.tasksDate=today;g.tasksClaimed=[]}
+  if(g.rewardDate!==today){g.rewardDate=today;g.rewardCount=0}
+}
+function ownedCount(id){return game().owned[id]||0}
+function uniqueOwned(){
+  var g=game(),n=0;
+  Object.keys(g.owned).forEach(function(id){if(g.owned[id]>0&&gameItem(id))n++});
+  return n;
+}
+function themeUnique(ti){
+  var g=game(),n=0;
+  buildCatalog().forEach(function(it){if(it.theme===ti&&g.owned[it.id]>0)n++});
+  return n;
+}
+function roomDef(id){return GAME_ROOMS.filter(function(r){return r.id===id})[0]||GAME_ROOMS[0]}
+function roomUnlocked(id){return game().roomsUnlocked.indexOf(id)>=0}
+function placedInRoom(roomId){return game().placed[roomId]||[]}
+function totalPlacedOf(itemId){
+  var n=0,g=game();
+  GAME_ROOMS.forEach(function(r){
+    (g.placed[r.id]||[]).forEach(function(p){if(p.id===itemId)n++});
+  });
+  return n;
+}
+function assetsInBase(){return totalAssets(activeLedger().baseCurrency)}
+function goalInBase(twdAmount){
+  return convert(twdAmount,"TWD",activeLedger().baseCurrency);
+}
+function savingsTier(){
+  var unit=goalInBase(1000);
+  if(unit<=0)return 0;
+  return Math.floor(Math.max(0,assetsInBase())/unit);
+}
+function checkThemeBonus(ti){
+  var g=game(),uniq=themeUnique(ti),claimed=g.themeBonus[ti]||0,msg="";
+  var miles=[[25,150,2],[50,300,4],[75,600,6],[100,1500,12]];
+  miles.forEach(function(m){
+    if(uniq>=m[0]&&claimed<m[0]){
+      g.coins+=m[1];g.tickets+=m[2];claimed=m[0];
+      msg="🎉「"+GAME_THEMES[ti].name+"」套裝收集達 "+m[0]+" 件！獎勵 +"+m[1]+"🪙 +"+m[2]+"🎟️";
+      if(m[0]===100)msg="👑「"+GAME_THEMES[ti].name+"」100 件全收集完成！獎勵 +"+m[1]+"🪙 +"+m[2]+"🎟️";
+    }
+  });
+  g.themeBonus[ti]=claimed;
+  return msg;
+}
+function addOwned(item){
+  var g=game();
+  var isNew=!g.owned[item.id];
+  g.owned[item.id]=(g.owned[item.id]||0)+1;
+  return isNew?checkThemeBonus(item.theme):"";
+}
+/* 記帳獎勵：新紀錄才給，每天上限 8 筆，避免刷獎勵 */
+function gameRewardForTx(tx){
+  var g=game();gameDayReset(g);
+  if(g.rewardCount>=8)return null;
+  g.rewardCount++;
+  if(tx.type==="expense"){
+    g.coins+=12;g.tickets+=1;
+    return "誠實面對荷包的你最棒了！獲得金幣與裝潢券+1（+12🪙 +1🎟️）";
+  }
+  if(tx.type==="income"){
+    g.coins+=18;g.tickets+=1;
+    return "收入入袋！芋圓的房間又亮了一點（+18🪙 +1🎟️）";
+  }
+  g.coins+=6;
+  return "轉帳完成，芋圓幫你把錢搬好家了（+6🪙）";
+}
+function dailyTasks(){
+  var g=game();gameDayReset(g);
+  var today=todayStr(),ym=monthKey(today);
+  var ledger=activeLedger(),base=ledger.baseCurrency;
+  var todayTx=state.transactions.filter(function(t){return t.date===today});
+  var todayExp=todayTx.filter(function(t){return t.type==="expense"});
+  var drank=todayExp.some(function(t){
+    var c=categoryById(t.categoryId);
+    var name=(c?c.name:"")+" "+(t.note||"");
+    return /飲料|咖啡|手搖|奶茶|珍珠/.test(name);
+  });
+  var budget=state.budgets.filter(function(b){return b.ledgerId===ledger.id&&!b.categoryId})[0];
+  var dayTarget=budget&&budget.amount>0?budget.amount/daysInMonth(ym):goalInBase(500);
+  var todaySpend=dayTotals(ledger.id,today).expense;
+  var monthNet=monthTotals(ledger.id,ym).balance;
+  var defs=[
+    {id:"record-exp",icon:"🧾",name:"誠實記一筆支出",desc:"今天記下至少 1 筆支出",
+     coins:20,tickets:0,done:todayExp.length>=1,
+     progress:todayExp.length>=1?"已完成":"還沒記支出"},
+    {id:"record-3",icon:"📒",name:"記滿 3 筆",desc:"今天累計記帳 3 筆（任何類型）",
+     coins:30,tickets:1,done:todayTx.length>=3,
+     progress:"今天已記 "+todayTx.length+" / 3 筆"},
+    {id:"no-drink",icon:"🧋",name:"忍住沒買飲料",desc:"成功抵擋一杯手搖飲的誘惑！距離那張夢想沙發又近了一步！",
+     coins:40,tickets:0,done:todayTx.length>=1&&!drank,
+     progress:drank?"今天已經買飲料了，明天再挑戰":(todayTx.length?"目前守住了！":"先記一筆再來領")},
+    {id:"day-budget",icon:"🎯",name:"今日支出達標",desc:"今天支出控制在 "+fmtMoney(Math.round(dayTarget),base)+" 以內",
+     coins:40,tickets:0,done:todayTx.length>=1&&todaySpend<=dayTarget,
+     progress:"今天已花 "+fmtMoney(Math.round(todaySpend),base)+" / "+fmtMoney(Math.round(dayTarget),base)},
+    {id:"pet-cat",icon:"🐾",name:"摸摸芋圓",desc:"到房間裡點一下芋圓陪她玩",
+     coins:15,tickets:0,done:g.lastPetDate===today,
+     progress:g.lastPetDate===today?"芋圓很開心":"還沒摸摸她"},
+    {id:"month-plus",icon:"💰",name:"本月結餘為正",desc:"這個月收入大於支出，存錢有感！",
+     coins:50,tickets:1,done:monthNet>0,
+     progress:"本月結餘 "+fmtMoney(Math.round(monthNet),base)}
+  ];
+  defs.forEach(function(t){t.claimed=g.tasksClaimed.indexOf(t.id)>=0});
+  return defs;
+}
+function wishInfo(){
+  var g=game();
+  var now=new Date(),ym=now.getFullYear()+"-"+pad(now.getMonth()+1);
+  var ti=(now.getFullYear()*12+now.getMonth())%10;
+  var seen={},placed=0;
+  GAME_ROOMS.forEach(function(r){
+    (g.placed[r.id]||[]).forEach(function(p){
+      var it=gameItem(p.id);
+      if(it&&it.theme===ti&&!seen[it.id]){seen[it.id]=true;placed++}
+    });
+  });
+  return {month:ym,theme:ti,target:8,placed:placed,
+    claimed:g.wishClaimedMonth===ym,
+    done:placed>=8&&g.wishClaimedMonth!==ym};
+}
+function claimableCount(){
+  var g=game();gameDayReset(g);
+  var n=dailyTasks().filter(function(t){return t.done&&!t.claimed}).length;
+  if(wishInfo().done)n++;
+  if(savingsTier()>g.savingsTierClaimed)n++;
+  return n;
+}
+
+/* ---- 等角房間渲染 ---- */
+var ROOM_OX=400,ROOM_OY=196;
+function isoPoint(x,y){return [ROOM_OX+(x-y)*42,ROOM_OY+(x+y)*21]}
+function wallSlotPos(side,slot){
+  var t=1.15+slot*1.9;
+  if(side===0)return [ROOM_OX-t*42,ROOM_OY+t*21-82];
+  return [ROOM_OX+t*42,ROOM_OY+t*21-82];
+}
+function surfaceItem(roomId,kind){
+  var g=game(),id=g.surfaces[roomId]&&g.surfaces[roomId][kind];
+  return id?gameItem(id):null;
+}
+function roomSvg(roomId){
+  var g=game(),room=roomDef(roomId);
+  var wallIt=surfaceItem(roomId,"wall"),floorIt=surfaceItem(roomId,"floor");
+  var wallH=roomId==="attic"?112:150;
+  var c00=isoPoint(0,0),c80=isoPoint(8,0),c88=isoPoint(8,8),c08=isoPoint(0,8);
+  var up=function(p,h){return [p[0],p[1]-h]};
+  var defs='<defs>';
+  if(wallIt){
+    defs+='<pattern id="wpL" width="64" height="64" patternUnits="userSpaceOnUse" patternTransform="matrix(1 -0.5 0 1 0 0)">'+
+      '<rect width="64" height="64" fill="'+wallIt.base+'"/><g opacity=".45">'+motifSvg(wallIt.motif,wallIt.base,wallIt.accent,0,0,64,64)+"</g></pattern>";
+    defs+='<pattern id="wpR" width="64" height="64" patternUnits="userSpaceOnUse" patternTransform="matrix(1 0.5 0 1 0 0)">'+
+      '<rect width="64" height="64" fill="'+shade(wallIt.base,-7)+'"/><g opacity=".45">'+motifSvg(wallIt.motif,shade(wallIt.base,-7),wallIt.accent,0,0,64,64)+"</g></pattern>";
+  }
+  var floorBase=floorIt?floorIt.base:"#8fbf7a",floorAccent=floorIt?floorIt.accent:"#6fa85c",
+      floorMotif=floorIt?floorIt.motif:"carpet";
+  defs+='<pattern id="fp" width="42" height="42" patternUnits="userSpaceOnUse" patternTransform="matrix(1 0.5 -1 0.5 0 0)">'+
+    '<rect width="42" height="42" fill="'+floorBase+'"/>'+motifSvg(floorMotif,floorBase,floorAccent,0,0,42,42)+"</pattern>";
+  defs+='<linearGradient id="roomBg" x1="0" y1="0" x2="0" y2="1">'+
+    (roomId==="garden"
+      ?'<stop offset="0" stop-color="#bfe6f7"/><stop offset=".62" stop-color="#e6f6e9"/><stop offset="1" stop-color="#d8efc8"/>'
+      :roomId==="attic"
+      ?'<stop offset="0" stop-color="#e8def8"/><stop offset="1" stop-color="#f6eefc"/>'
+      :'<stop offset="0" stop-color="#f3ecfd"/><stop offset="1" stop-color="#fdf6ec"/>')+
+    "</linearGradient></defs>";
+  var s='<svg id="roomSvg" viewBox="0 0 800 560" role="img" aria-label="'+esc(room.name)+'，芋圓的微縮房間">'+defs;
+  s+='<rect width="800" height="560" fill="url(#roomBg)"/>';
+  if(roomId==="garden"){
+    s+='<circle cx="688" cy="74" r="34" fill="#f9d976"/><circle cx="688" cy="74" r="46" fill="#f9d976" opacity=".3"/>';
+    s+='<ellipse cx="150" cy="78" rx="58" ry="20" fill="#fff" opacity=".92"/><ellipse cx="196" cy="66" rx="40" ry="17" fill="#fff" opacity=".92"/>';
+    s+='<ellipse cx="520" cy="52" rx="46" ry="16" fill="#fff" opacity=".85"/>';
+  }else{
+    s+='<circle cx="110" cy="70" r="4" fill="#cdbcf2"/><circle cx="700" cy="56" r="5" fill="#f6c9d8"/>'+
+       '<circle cx="648" cy="118" r="3.4" fill="#cdbcf2"/><circle cx="168" cy="128" r="3.4" fill="#a8d8f0"/>';
+  }
+  /* 地板基座厚度 */
+  s+='<polygon points="'+pts([c08,c88,[c88[0],c88[1]+22],[c08[0],c08[1]+22]])+'" fill="'+shade(floorBase,-26)+'"/>';
+  s+='<polygon points="'+pts([c88,c80,[c80[0],c80[1]+22],[c88[0],c88[1]+22]])+'" fill="'+shade(floorBase,-38)+'"/>';
+  if(roomId==="garden"){
+    /* 柵欄（後兩邊） */
+    var fence=function(a,b){
+      var out="";
+      for(var i=0;i<=8;i++){
+        var x=a[0]+(b[0]-a[0])*i/8,y=a[1]+(b[1]-a[1])*i/8;
+        out+='<rect x="'+(x-4)+'" y="'+(y-46)+'" width="8" height="46" rx="3" fill="#c9a06a"/>';
+      }
+      out+='<path d="M'+a[0]+" "+(a[1]-34)+" L"+b[0]+" "+(b[1]-34)+'" stroke="#b58d55" stroke-width="6"/>';
+      out+='<path d="M'+a[0]+" "+(a[1]-14)+" L"+b[0]+" "+(b[1]-14)+'" stroke="#b58d55" stroke-width="6"/>';
+      return out;
+    };
+    s+=fence(c08,c00)+fence(c00,c80);
+    s+='<circle cx="96" cy="300" r="30" fill="#6fa85c"/><circle cx="128" cy="322" r="22" fill="#7fbc6a"/>';
+    s+='<circle cx="712" cy="296" r="28" fill="#6fa85c"/><circle cx="684" cy="320" r="20" fill="#7fbc6a"/>';
+    s+='<circle cx="104" cy="292" r="5" fill="#f6b8d0"/><circle cx="706" cy="288" r="5" fill="#f9d976"/>';
+  }else{
+    var wallFillL=wallIt?"url(#wpL)":"#f3e7d7",wallFillR=wallIt?"url(#wpR)":"#ead9c2";
+    s+='<polygon points="'+pts([c08,c00,up(c00,wallH),up(c08,wallH)])+'" fill="'+wallFillL+'"/>';
+    s+='<polygon points="'+pts([c00,c80,up(c80,wallH),up(c00,wallH)])+'" fill="'+wallFillR+'"/>';
+    s+='<path d="M'+c08[0]+" "+c08[1]+" L"+c00[0]+" "+c00[1]+" L"+c80[0]+" "+c80[1]+
+       '" fill="none" stroke="rgba(93,63,163,.28)" stroke-width="5"/>';
+    if(roomId==="attic"){
+      s+='<path d="M'+up(c08,wallH)[0]+" "+up(c08,wallH)[1]+" L"+c00[0]+" "+(c00[1]-wallH-58)+
+         " L"+up(c80,wallH)[0]+" "+up(c80,wallH)[1]+'" fill="none" stroke="#8a6a4a" stroke-width="10" stroke-linejoin="round"/>';
+      s+='<path d="M'+(c00[0]-168)+" "+(c00[1]-wallH+30)+" L"+c00[0]+" "+(c00[1]-wallH-58)+
+         " L"+(c00[0]+168)+" "+(c00[1]-wallH+30)+'" fill="none" stroke="#a87f55" stroke-width="6" opacity=".65"/>';
+      s+='<circle cx="'+c00[0]+'" cy="'+(c00[1]-wallH+6)+'" r="27" fill="#cfeaf7" stroke="#8a6a4a" stroke-width="6"/>';
+      s+='<path d="M'+(c00[0]-27)+" "+(c00[1]-wallH+6)+" H"+(c00[0]+27)+" M"+c00[0]+" "+(c00[1]-wallH-21)+" V"+(c00[1]-wallH+33)+
+         '" stroke="#8a6a4a" stroke-width="4"/>';
+    }
+  }
+  /* 地板 */
+  s+='<polygon points="'+pts([c00,c80,c88,c08])+'" fill="url(#fp)"/>';
+  var grid="";
+  for(var i=1;i<8;i++){
+    var a=isoPoint(i,0),b=isoPoint(i,8),c2=isoPoint(0,i),d2=isoPoint(8,i);
+    grid+='<path d="M'+a[0]+" "+a[1]+" L"+b[0]+" "+b[1]+'" stroke="rgba(93,63,163,.16)" stroke-width="1.6"/>';
+    grid+='<path d="M'+c2[0]+" "+c2[1]+" L"+d2[0]+" "+d2[1]+'" stroke="rgba(93,63,163,.16)" stroke-width="1.6"/>';
+  }
+  s+=grid;
+  /* 家具（地毯最底、牆面次之、地面依深度排序，芋圓混排） */
+  var placed=placedInRoom(roomId);
+  var rugs=[],walls=[],floors=[];
+  placed.forEach(function(p){
+    var it=gameItem(p.id);if(!it)return;
+    if(it.cat==="wall")walls.push(p);
+    else if(it.arch==="rug")rugs.push(p);
+    else floors.push(p);
+  });
+  var depth=function(p){var it=gameItem(p.id);return p.x+it.fw/2+p.y+it.fd/2};
+  floors.sort(function(a,b){return depth(a)-depth(b)});
+  var renderPlaced=function(p){
+    var it=gameItem(p.id),sel=ui.gameSel===p.uid;
+    if(it.cat==="wall"){
+      var pos=wallSlotPos(p.wall||0,p.slot||0);
+      var skew=(p.wall===1)?0.5:-0.5;
+      return '<g class="placed" data-uid="'+esc(p.uid)+'" transform="translate('+pos[0]+","+pos[1]+
+        ') matrix(1 '+skew+' 0 1 0 0) scale(0.94)">'+
+        (sel?'<rect x="-48" y="-54" width="96" height="108" rx="10" fill="none" stroke="#ef6a8a" stroke-width="3.4" stroke-dasharray="7 6"/>':"")+
+        '<rect x="-46" y="-52" width="92" height="104" fill="transparent"/>'+
+        itemArt(it,1)+"</g>";
+    }
+    var anchor=isoPoint(p.x+it.fw/2,p.y+it.fd/2);
+    var hitW=it.fw>1?132:92;
+    return '<g class="placed" data-uid="'+esc(p.uid)+'" transform="translate('+anchor[0]+","+anchor[1]+
+      ") scale("+(p.flip?-1:1)+',1)">'+
+      (sel?'<ellipse cx="0" cy="6" rx="'+(hitW/2)+'" ry="17" fill="none" stroke="#ef6a8a" stroke-width="3.4" stroke-dasharray="7 6"/>':"")+
+      '<rect x="'+(-hitW/2)+'" y="-104" width="'+hitW+'" height="112" fill="transparent"/>'+
+      itemArt(it,1)+"</g>";
+  };
+  s+=rugs.map(renderPlaced).join("");
+  s+=walls.map(renderPlaced).join("");
+  var catTile=roomId==="garden"?[1.7,6.1]:(roomId==="attic"?[6.1,1.7]:[5.5,6.1]);
+  var catDepth=catTile[0]+catTile[1];
+  var catPos=isoPoint(catTile[0],catTile[1]);
+  var catSvg='<ellipse cx="'+catPos[0]+'" cy="'+(catPos[1]+4)+'" rx="40" ry="12" fill="rgba(51,37,77,.16)"/>'+
+    yuyuanSVG("").replace("<svg ",
+      '<svg data-action="game-pet" style="cursor:pointer" x="'+(catPos[0]-46)+'" y="'+(catPos[1]-82)+
+      '" width="92" height="86" ');
+  var catDrawn=false;
+  floors.forEach(function(p){
+    if(!catDrawn&&depth(p)>catDepth){s+=catSvg;catDrawn=true}
+    s+=renderPlaced(p);
+  });
+  if(!catDrawn)s+=catSvg;
+  s+="</svg>";
+  return s;
+}
+/* ---- 擺放邏輯 ---- */
+function overlaps(a,b){
+  return a.x<b.x+b.fw&&b.x<a.x+a.fw&&a.y<b.y+b.fd&&b.y<a.y+a.fd;
+}
+function canPlaceAt(roomId,item,x,y,ignoreUid){
+  if(x<0||y<0||x+item.fw>8||y+item.fd>8)return false;
+  if(item.arch==="rug")return true;
+  var rect={x:x,y:y,fw:item.fw,fd:item.fd};
+  return !placedInRoom(roomId).some(function(p){
+    if(p.uid===ignoreUid)return false;
+    var it=gameItem(p.id);
+    if(!it||it.cat==="wall"||it.arch==="rug")return false;
+    return overlaps(rect,{x:p.x,y:p.y,fw:it.fw,fd:it.fd});
+  });
+}
+function findSpot(roomId,item){
+  if(item.cat==="wall"){
+    for(var side=0;side<2;side++)for(var slot=0;slot<4;slot++){
+      var taken=placedInRoom(roomId).some(function(p){
+        var it=gameItem(p.id);
+        return it&&it.cat==="wall"&&(p.wall||0)===side&&(p.slot||0)===slot;
+      });
+      if(!taken)return {wall:side,slot:slot};
+    }
+    return null;
+  }
+  var best=null,bestScore=1e9;
+  for(var y=0;y+item.fd<=8;y++)for(var x=0;x+item.fw<=8;x++){
+    if(canPlaceAt(roomId,item,x,y,null)){
+      var score=(x+y)*10+Math.abs(x-y);
+      if(score<bestScore){bestScore=score;best={x:x,y:y}}
+    }
+  }
+  return best;
+}
+function placeItem(roomId,item){
+  var g=game(),room=roomDef(roomId);
+  if(placedInRoom(roomId).length>=room.cap){
+    toast("房間快被你塞滿囉！存滿下一個目標，就能解鎖【二樓閣樓】或【戶外庭院】！");
+    return false;
+  }
+  var spot=findSpot(roomId,item);
+  if(!spot){
+    toast(item.cat==="wall"?"牆面已經掛滿囉，先收回一件吧":"地板沒有空位了，先收回一件家具吧");
+    return false;
+  }
+  var entry={uid:uid("fp"),id:item.id,flip:false};
+  if(item.cat==="wall"){entry.wall=spot.wall;entry.slot=spot.slot}
+  else{entry.x=spot.x;entry.y=spot.y}
+  g.placed[roomId].push(entry);
+  g.lastPlaceDate=todayStr();
+  ui.gameSel=entry.uid;
+  return true;
+}
+function findPlaced(uidWanted){
+  var g=game(),found=null;
+  GAME_ROOMS.forEach(function(r){
+    (g.placed[r.id]||[]).forEach(function(p){
+      if(p.uid===uidWanted)found={room:r.id,entry:p};
+    });
+  });
+  return found;
+}
+
+/* ---- 小屋畫面 ---- */
+function gameSpeech(){
+  if(ui.gameSpeech)return ui.gameSpeech;
+  var g=game(),wish=wishInfo(),th=GAME_THEMES[wish.theme];
+  var claimable=claimableCount();
+  if(wish.done)return "願望達成了喵！快去任務頁領獎勵 🐾";
+  if(claimable>0)return "有 "+claimable+" 份獎勵可以領，記得去任務頁看看喵～";
+  var lines=[
+    "喵～這個月我想要「"+th.name+"」風格，幫我擺滿 8 件好不好？",
+    "記一筆支出就有金幣和裝潢券，誠實的你最棒了！",
+    "存到的錢越多，房間就能擴建到閣樓和庭院喔。",
+    "商店的扭蛋機 5 張裝潢券抽一次，會抽到還沒收集的家具喵。",
+    "家具可以拖曳移動，點我可以摸摸我 🐾"
+  ];
+  var d=new Date();
+  return lines[(d.getDate()+uniqueOwned())%lines.length];
+}
+function viewGame(){
+  var g=game();gameDayReset(g);
+  if(!roomUnlocked(ui.gameRoom))ui.gameRoom="main";
+  var tabs=[["room","🛋️ 房間"],["shop","🛍️ 商店"],["catalog","📖 圖鑑"],["tasks","🎯 任務"]];
+  var claimable=claimableCount();
+  var head='<div class="game-head"><h1>🏠 我的微縮世界</h1>'+
+    '<span class="curpill" aria-label="金幣">🪙 <span class="num">'+g.coins.toLocaleString("zh-TW")+"</span></span>"+
+    '<span class="curpill" aria-label="裝潢券">🎟️ <span class="num">'+g.tickets+"</span></span>"+
+    '<span class="curpill" aria-label="收集進度">🧸 <span class="num">'+uniqueOwned()+" / 1,000</span></span>"+
+    (g.hearts?'<span class="curpill" aria-label="芋圓好感">💗 <span class="num">'+g.hearts+"</span></span>":"")+
+    "</div>"+
+    '<div class="game-tabs" role="tablist" aria-label="小屋分頁">'+
+    tabs.map(function(t){
+      return '<button role="tab" aria-selected="'+(ui.gameTab===t[0])+'" class="'+(ui.gameTab===t[0]?"on":"")+
+        '" data-action="game-tab" data-tab="'+t[0]+'">'+t[1]+
+        (t[0]==="tasks"&&claimable?'<span class="dotbadge" aria-label="有獎勵可領"></span>':"")+"</button>";
+    }).join("")+"</div>";
+  var body=ui.gameTab==="shop"?gameShopTab()
+    :ui.gameTab==="catalog"?gameCatalogTab()
+    :ui.gameTab==="tasks"?gameTasksTab()
+    :gameRoomTab();
+  return head+body;
+}
+function gameRoomTab(){
+  var g=game(),roomId=ui.gameRoom,room=roomDef(roomId);
+  var switcher='<div class="room-switch" role="tablist" aria-label="選擇房間">'+
+    GAME_ROOMS.map(function(r){
+      var un=roomUnlocked(r.id);
+      return '<button class="chip'+(roomId===r.id?" on":"")+'" data-action="game-room" data-room="'+r.id+'">'+
+        r.icon+" "+esc(r.name)+(un?"":' <span class="lock">🔒</span>')+"</button>";
+    }).join("")+"</div>";
+  var sel=ui.gameSel?findPlaced(ui.gameSel):null;
+  var selbar="";
+  if(sel&&sel.room===roomId){
+    var it=gameItem(sel.entry.id);
+    selbar='<div class="selbar"><span class="sname">'+esc(it.name)+"</span>"+
+      '<button class="iconbtn" data-action="game-nudge" data-dx="-1" data-dy="0" aria-label="往左移">←</button>'+
+      '<button class="iconbtn" data-action="game-nudge" data-dx="1" data-dy="0" aria-label="往右移">→</button>'+
+      '<button class="iconbtn" data-action="game-nudge" data-dx="0" data-dy="-1" aria-label="往後移">↑</button>'+
+      '<button class="iconbtn" data-action="game-nudge" data-dx="0" data-dy="1" aria-label="往前移">↓</button>'+
+      (it.cat!=="wall"?'<button class="btn ghost sm" data-action="game-flip">↔ 翻轉</button>':"")+
+      '<button class="btn ghost sm" data-action="game-unplace">收回背包</button>'+
+      '<span class="tiny muted">也可以直接拖曳家具移動</span></div>';
+  }else{
+    selbar='<p class="tiny muted" style="margin:10px 2px 0">點家具可以選取、拖曳移動；點芋圓可以摸摸她 🐾　'+
+      esc(room.name)+"已擺 "+placedInRoom(roomId).length+" / "+room.cap+" 件</p>";
+  }
+  var wallIt=surfaceItem(roomId,"wall"),floorIt=surfaceItem(roomId,"floor");
+  var surfaceBtns='<div class="row wrap" style="margin-top:11px">'+
+    (roomId!=="garden"
+      ?'<button class="btn ghost sm" data-action="game-surface" data-kind="wall">🖼️ 牆紙：'+esc(wallIt?wallIt.name:"無")+"</button>":"")+
+    '<button class="btn ghost sm" data-action="game-surface" data-kind="floor">🪵 '+(roomId==="garden"?"地面":"地板")+"："+
+      esc(floorIt?floorIt.name:(roomId==="garden"?"草地":"無"))+"</button>"+
+    '<button class="btn ghost sm" data-action="game-tab" data-tab="shop">🛍️ 去商店買家具</button></div>';
+  var trayItems=buildCatalog().filter(function(it){
+    return !it.surface&&ownedCount(it.id)-totalPlacedOf(it.id)>0;
+  });
+  var tray='<section class="card" aria-label="我的家具"><div class="row"><h2 class="grow">🧺 我的家具</h2>'+
+    '<span class="small muted">點一下就擺進'+esc(room.name)+"</span></div>"+
+    (trayItems.length
+      ?'<div class="tray" style="margin-top:10px">'+trayItems.map(function(it){
+          var avail=ownedCount(it.id)-totalPlacedOf(it.id);
+          return '<button class="tray-item" data-action="game-place" data-id="'+it.id+'" aria-label="擺放 '+esc(it.name)+'">'+
+            '<svg viewBox="-52 -108 104 118" aria-hidden="true">'+itemArt(it,0.92)+"</svg>"+
+            "<span>"+esc(it.name)+'</span><span class="cnt">可擺 ×'+avail+"</span></button>";
+        }).join("")+"</div>"
+      :'<div class="empty" style="padding:18px"><span class="big">🛋️</span>背包裡沒有可擺的家具了<br>'+
+        '<button class="btn coral sm" style="margin-top:10px" data-action="game-tab" data-tab="shop">去商店逛逛</button></div>')+
+    "</section>";
+  return '<div class="room-speech">'+yuyuanSVG("mini-cat")+
+    '<div class="speech">🐾 '+esc(gameSpeech())+"</div></div>"+
+    '<section class="card room-card" aria-label="'+esc(room.name)+'">'+switcher+
+    '<div class="room-wrap" id="roomWrap">'+roomSvg(roomId)+"</div>"+
+    selbar+surfaceBtns+"</section>"+tray+gameExpansionCard();
+}
+function gameExpansionCard(){
+  var g=game(),base=activeLedger().baseCurrency,assets=assetsInBase();
+  var locked=GAME_ROOMS.filter(function(r){return !roomUnlocked(r.id)});
+  if(!locked.length){
+    return '<section class="card"><h2>🏡 擴建完成</h2>'+
+      '<p class="small muted" style="margin:4px 0 0">主房間、二樓閣樓、戶外庭院全部解鎖，芋圓住得超開心 🐾</p></section>';
+  }
+  var next=locked[0],goal=goalInBase(next.assetsGoal);
+  var pct=goal>0?Math.min(100,Math.max(0,assets)/goal*100):100;
+  return '<section class="card" aria-label="擴建進度"><div class="row"><h2 class="grow">🔨 下一個擴建：'+
+    next.icon+" "+esc(next.name)+"</h2>"+
+    '<button class="btn sm" data-action="game-room" data-room="'+next.id+'">查看</button></div>'+
+    '<div class="pawbar" role="progressbar" aria-valuenow="'+Math.round(pct)+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div>'+
+    '<p class="small" style="margin:8px 2px 0;font-weight:700">總資產 '+esc(fmtMoney(Math.round(Math.max(0,assets)),base))+
+    " / "+esc(fmtMoney(Math.round(goal),base))+
+    (assets>=goal?"，已經達標，快去解鎖！":"，再存 "+esc(fmtMoney(Math.round(goal-Math.max(0,assets)),base))+" 就能解鎖")+
+    '<span class="muted">（也可以用 '+next.coinCost.toLocaleString("zh-TW")+" 金幣擴建）</span></p></section>";
+}
+function itemCardHtml(it){
+  var owned=ownedCount(it.id);
+  var locked=it.rarity===3&&themeUnique(it.theme)<10&&!owned;
+  var bg="linear-gradient(160deg,"+shade(it.colors[1],14)+","+shade(it.colors[0],34)+")";
+  return '<button class="item-card" data-action="game-item" data-id="'+it.id+'" aria-label="'+esc(it.name)+'">'+
+    '<span class="thumb" style="background:'+bg+'">'+
+    '<svg viewBox="-52 -108 104 118" aria-hidden="true">'+itemArt(it,0.95)+"</svg>"+
+    (owned?'<span class="ownbadge">已擁有 ×'+owned+"</span>":"")+
+    (locked?'<span class="lockbadge">🔒 收集 10 件解鎖</span>':"")+"</span>"+
+    '<span class="iname">'+esc(it.name)+"</span>"+
+    '<span class="imeta">'+esc(GAME_THEMES[it.theme].name)+" "+starsHtml(it.rarity)+"</span>"+
+    '<span class="iprice num">🪙 '+it.price.toLocaleString("zh-TW")+"</span></button>";
+}
+function gameShopTab(){
+  var g=game();
+  var themeChips='<button class="chip'+(ui.gameTheme<0?" on":"")+'" data-action="game-shop-theme" data-theme="-1">全部主題</button>'+
+    GAME_THEMES.map(function(th,ti){
+      return '<button class="chip'+(ui.gameTheme===ti?" on":"")+'" data-action="game-shop-theme" data-theme="'+ti+'">'+
+        esc(th.short)+" "+themeUnique(ti)+"/100</button>";
+    }).join("");
+  var cats=[["all","全部"],["big","大件家具"],["med","中件"],["small","小擺飾"],["wall","牆面"],["surface","牆紙地板"]];
+  var catChips=cats.map(function(c){
+    return '<button class="chip'+(ui.gameCat===c[0]?" on":"")+'" data-action="game-shop-cat" data-cat="'+c[0]+'">'+c[1]+"</button>";
+  }).join("");
+  var q=ui.gameSearch.trim();
+  var list=buildCatalog().filter(function(it){
+    if(ui.gameTheme>=0&&it.theme!==ui.gameTheme)return false;
+    if(ui.gameCat!=="all"&&it.cat!==ui.gameCat)return false;
+    if(q&&it.name.indexOf(q)<0&&GAME_THEMES[it.theme].name.indexOf(q)<0)return false;
+    return true;
+  });
+  var shown=list.slice(0,ui.gameShopLimit);
+  var themeDesc=ui.gameTheme>=0
+    ?'<p class="small muted" style="margin:0 0 12px">'+esc(GAME_THEMES[ui.gameTheme].desc)+
+      "　已收集 "+themeUnique(ui.gameTheme)+" / 100 件</p>":"";
+  return '<section class="card gacha" aria-label="裝潢券扭蛋機"><div class="grow">'+
+    "<h2>🎰 裝潢券扭蛋機</h2>"+
+    '<p class="small" style="margin:4px 0 0;opacity:.94">5 張裝潢券抽 1 件還沒收集的家具，稀有款機率加倍。記帳就能賺裝潢券！</p></div>'+
+    '<button class="btn" data-action="game-gacha">抽一次 🎟️×5</button></section>'+
+    '<div class="filter-row" aria-label="主題篩選">'+themeChips+"</div>"+themeDesc+
+    '<div class="searchbar"><input id="gameSearch" type="search" placeholder="搜尋家具名稱…" value="'+esc(ui.gameSearch)+'" aria-label="搜尋家具"></div>'+
+    '<div class="filter-row" aria-label="分類篩選">'+catChips+
+    '<span class="small muted" style="margin-left:auto;align-self:center">共 '+list.length+" 件</span></div>"+
+    (shown.length
+      ?'<div class="shop-grid">'+shown.map(itemCardHtml).join("")+"</div>"
+      :'<section class="card"><div class="empty"><span class="big">🔍</span>找不到符合的家具</div></section>')+
+    (list.length>shown.length
+      ?'<div style="text-align:center;margin-top:16px"><button class="btn ghost" data-action="game-shop-more">載入更多（還有 '+
+        (list.length-shown.length)+" 件）</button></div>":"");
+}
+function gameCatalogTab(){
+  var total=uniqueOwned(),pct=Math.round(total/10);
+  var ti=ui.gameCatalogTheme,th=GAME_THEMES[ti];
+  var rows=GAME_THEMES.map(function(t,i){
+    var n=themeUnique(i),bonus=game().themeBonus[i]||0;
+    return '<button class="theme-prog" data-action="game-catalog-theme" data-theme="'+i+'" aria-label="查看'+esc(t.name)+'圖鑑">'+
+      '<span class="rname">'+(i===ti?"▶ ":"")+esc(t.name)+(bonus>=100?" 👑":"")+"</span>"+
+      '<span class="rankbar"><i style="width:'+n+"%;background:"+t.pal[0]+'"></i></span>'+
+      '<span class="num"><b>'+n+"</b> / 100</span></button>";
+  }).join("");
+  var items=buildCatalog().filter(function(it){return it.theme===ti});
+  var grid=items.map(function(it){
+    var owned=ownedCount(it.id);
+    if(owned)return itemCardHtml(it);
+    var bg="linear-gradient(160deg,var(--surface2),var(--surface2))";
+    return '<button class="item-card silhouette" data-action="game-item" data-id="'+it.id+'" aria-label="尚未收集的家具">'+
+      '<span class="thumb" style="background:'+bg+'">'+
+      '<svg viewBox="-52 -108 104 118" aria-hidden="true">'+itemArt(it,0.95)+"</svg></span>"+
+      '<span class="iname muted">？？？</span>'+
+      '<span class="imeta">'+esc(th.name)+" "+starsHtml(it.rarity)+"</span>"+
+      '<span class="iprice num muted">🪙 '+it.price.toLocaleString("zh-TW")+"</span></button>";
+  }).join("");
+  return '<section class="card" aria-label="收集進度"><div class="row"><h2 class="grow">📖 家具圖鑑</h2>'+
+    '<span class="lvpill">'+total.toLocaleString("zh-TW")+" / 1,000</span></div>"+
+    '<div class="pawbar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div>'+
+    '<p class="small muted" style="margin:8px 2px 0">10 大主題各 100 件。單一主題收集達 25／50／75／100 件有套裝獎勵；★★★ 稀有款要先收集同主題 10 件才能購買（扭蛋不受限）。</p>'+
+    '<div style="margin-top:8px">'+rows+"</div></section>"+
+    '<h2 style="font-size:1.05rem;margin:4px 2px 10px">'+esc(th.name)+"　"+themeUnique(ti)+" / 100</h2>"+
+    '<p class="small muted" style="margin:0 2px 12px">'+esc(th.desc)+"</p>"+
+    '<div class="shop-grid">'+grid+"</div>";
+}
+function gameTasksTab(){
+  var g=game(),base=activeLedger().baseCurrency;
+  var tasks=dailyTasks();
+  var taskRows=tasks.map(function(t){
+    var btn=t.claimed
+      ?'<span class="chip" aria-label="已領取">✅ 已領</span>'
+      :t.done
+      ?'<button class="btn coral sm" data-action="game-claim-task" data-id="'+t.id+'">領獎勵</button>'
+      :'<span class="chip muted">未完成</span>';
+    return '<div class="task-row"><span class="tic" aria-hidden="true">'+t.icon+"</span>"+
+      '<span class="grow"><span class="tname">'+esc(t.name)+'</span><br><span class="tdesc">'+esc(t.desc)+"</span><br>"+
+      '<span class="tdesc">'+esc(t.progress)+'</span> <span class="treward">🪙+'+t.coins+
+      (t.tickets?" 🎟️+"+t.tickets:"")+"</span></span>"+btn+"</div>";
+  }).join("");
+  var wish=wishInfo(),wth=GAME_THEMES[wish.theme];
+  var wishPct=Math.min(100,wish.placed/wish.target*100);
+  var wishBtn=wish.claimed
+    ?'<span class="chip">✅ 本月已達成</span>'
+    :wish.done
+    ?'<button class="btn coral" data-action="game-claim-wish">領取願望獎勵 🎁</button>'
+    :'<button class="btn ghost" data-action="game-shop-theme" data-theme="'+wish.theme+'">去買'+esc(wth.name)+"家具</button>";
+  var tier=savingsTier(),unclaimed=Math.max(0,tier-g.savingsTierClaimed);
+  return '<section class="card" aria-label="每日任務"><div class="row"><h2 class="grow">🎯 每日任務</h2>'+
+    '<span class="small muted">每天午夜重置</span></div>'+taskRows+"</section>"+
+    '<section class="card" aria-label="芋圓每月願望"><div class="room-speech" style="margin-bottom:4px">'+
+    yuyuanSVG("mini-cat")+'<div class="speech">🐾 '+esc(wth.wish)+"</div></div>"+
+    "<h2>🌙 芋圓的每月願望："+esc(wth.name)+"</h2>"+
+    '<p class="small muted" style="margin:4px 0 0">'+esc(wth.desc)+
+    "　把「"+esc(wth.name)+"」家具擺進房間 "+wish.target+" 件（不同款式），就能領 🪙+200 🎟️+5 💗+3。</p>"+
+    '<div class="pawbar" role="progressbar" aria-valuenow="'+Math.round(wishPct)+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+wishPct+'%"></i></div>'+
+    '<div class="row" style="margin-top:10px"><span class="small" style="font-weight:700">已擺 '+wish.placed+" / "+wish.target+" 件</span>"+
+    '<span style="margin-left:auto">'+wishBtn+"</span></div></section>"+
+    '<section class="card" aria-label="存錢里程碑"><h2>💰 有感存錢里程碑</h2>'+
+    '<p class="small muted" style="margin:4px 0 0">總資產每累積 '+esc(fmtMoney(Math.round(goalInBase(1000)),base))+
+    " 就能領 🪙+30；總資產達 "+esc(fmtMoney(Math.round(goalInBase(30000)),base))+" 解鎖二樓閣樓、"+
+    esc(fmtMoney(Math.round(goalInBase(100000)),base))+" 解鎖戶外庭院。</p>"+
+    '<div class="row" style="margin-top:10px"><span class="small" style="font-weight:700">目前總資產 '+
+    esc(fmtMoney(Math.round(Math.max(0,assetsInBase())),base))+"，可領 "+unclaimed+" 份里程碑（🪙+"+(unclaimed*30)+"）</span>"+
+    '<span style="margin-left:auto">'+
+    (unclaimed?'<button class="btn coral sm" data-action="game-claim-savings">領取 🪙+'+(unclaimed*30)+"</button>"
+              :'<span class="chip muted">繼續存錢喵</span>')+"</span></div></section>"+
+    gameExpansionCard()+
+    '<section class="card" aria-label="獎勵規則"><h2>🪙 怎麼賺金幣與裝潢券</h2>'+
+    '<p class="small" style="line-height:1.9;margin:6px 0 0">'+
+    "・記一筆支出：+12🪙 +1🎟️（誠實面對荷包的你最棒了！）<br>"+
+    "・記一筆收入：+18🪙 +1🎟️；轉帳 +6🪙（每天最多領 8 筆）<br>"+
+    "・每日任務、芋圓每月願望、存錢里程碑都有額外獎勵<br>"+
+    "・匯入天天記帳 CSV 也會依筆數給一點金幣<br>"+
+    "・裝潢券可以在商店扭蛋機抽還沒收集的家具</p></section>";
+}
+
+/* ---- 物品彈窗與遊戲動作 ---- */
+function openItemModal(id){
+  var it=gameItem(id);if(!it)return;
+  var g=game(),owned=ownedCount(id);
+  var locked=it.rarity===3&&themeUnique(it.theme)<10&&!owned;
+  var bg="linear-gradient(160deg,"+shade(it.colors[1],14)+","+shade(it.colors[0],34)+")";
+  var kindLabel=it.surface?(it.surface==="wall"?"牆紙":"地板")
+    :it.cat==="wall"?"牆面裝飾":it.cat==="big"?"大件家具":it.cat==="med"?"中件家具":"小擺飾";
+  var actions="";
+  if(locked){
+    actions='<button class="btn" disabled>🔒 先收集「'+esc(GAME_THEMES[it.theme].name)+"」10 件解鎖</button>";
+  }else{
+    actions='<button class="btn" data-action="game-buy" data-id="'+it.id+'"'+
+      (g.coins<it.price?" disabled":"")+">購買 🪙"+it.price.toLocaleString("zh-TW")+"</button>";
+  }
+  if(owned&&it.surface){
+    actions+='<button class="btn coral" data-action="game-apply-surface" data-id="'+it.id+'">套用到'+
+      esc(roomDef(ui.gameRoom).name)+"</button>";
+  }else if(owned&&owned-totalPlacedOf(it.id)>0){
+    actions+='<button class="btn coral" data-action="game-place-modal" data-id="'+it.id+'">擺進'+
+      esc(roomDef(ui.gameRoom).name)+"</button>";
+  }
+  openModal("<h2>"+esc(it.name)+' <span class="small muted">'+esc(GAME_THEMES[it.theme].name)+"</span>"+
+    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
+    '<div class="item-modal-thumb" style="background:'+bg+'">'+
+    '<svg viewBox="-58 -114 116 126" aria-hidden="true">'+itemArt(it,1.06)+"</svg></div>"+
+    '<div class="row wrap"><span class="tag">'+kindLabel+"</span>"+
+    '<span class="tag">'+starsHtml(it.rarity)+"</span>"+
+    '<span class="tag">已擁有 ×'+owned+"</span>"+
+    '<span class="tag">主題收集 '+themeUnique(it.theme)+" / 100</span>"+
+    '<span class="curpill" style="margin-left:auto">🪙 <span class="num">'+g.coins.toLocaleString("zh-TW")+"</span></span></div>"+
+    (locked?'<p class="small muted">★★★ 稀有款：先收集同主題任意 10 件就能購買，扭蛋機抽到不受限制。</p>':"")+
+    (g.coins<it.price&&!locked?'<p class="small muted">金幣還差 '+(it.price-g.coins).toLocaleString("zh-TW")+"，記帳或解每日任務就能賺到喵。</p>":"")+
+    '<div class="actions">'+actions+"</div>");
+}
+function buyItem(id){
+  var it=gameItem(id),g=game();if(!it)return;
+  if(it.rarity===3&&themeUnique(it.theme)<10&&!ownedCount(id)){
+    toast("先收集「"+GAME_THEMES[it.theme].name+"」10 件，才能買 ★★★ 稀有款");
+    return;
+  }
+  if(g.coins<it.price){toast("金幣不夠，還差 "+(it.price-g.coins).toLocaleString("zh-TW")+"🪙");return}
+  g.coins-=it.price;
+  var bonus=addOwned(it);
+  commit();
+  openItemModal(id);
+  toast("叮咚！您的包裹已送達，快點開來擺進房間吧！"+(bonus?" "+bonus:""));
+}
+function gacha(){
+  var g=game();
+  if(g.tickets<5){toast("裝潢券不夠，記帳就能賺（目前 "+g.tickets+" 張）");return}
+  var pool=buildCatalog().filter(function(it){return !ownedCount(it.id)});
+  if(!pool.length){toast("1,000 件全部收集完成了，太厲害了！👑");return}
+  g.tickets-=5;
+  var weights=pool.map(function(it){return it.rarity===3?3:it.rarity===2?2:1});
+  var total=weights.reduce(function(a,b){return a+b},0),roll=Math.random()*total,pick=pool[0];
+  for(var i=0;i<pool.length;i++){roll-=weights[i];if(roll<=0){pick=pool[i];break}}
+  var bonus=addOwned(pick);
+  commit();
+  var bg="linear-gradient(160deg,"+shade(pick.colors[1],14)+","+shade(pick.colors[0],34)+")";
+  openModal("<h2>🎰 扭蛋開獎！</h2>"+
+    '<div class="item-modal-thumb" style="background:'+bg+'">'+
+    '<svg viewBox="-58 -114 116 126" aria-hidden="true">'+itemArt(pick,1.06)+"</svg></div>"+
+    '<p style="text-align:center;line-height:1.8;margin:0"><b style="font-size:1.12rem">'+esc(pick.name)+"</b> "+
+    starsHtml(pick.rarity)+'<br><span class="muted small">'+esc(GAME_THEMES[pick.theme].name)+
+    "　圖鑑 "+uniqueOwned()+" / 1,000</span><br>"+
+    "叮咚！您的包裹已送達，快點開來擺進房間吧！"+(bonus?"<br>"+esc(bonus):"")+"</p>"+
+    '<div class="actions"><button class="btn ghost" data-action="close-modal">先收好</button>'+
+    (pick.surface
+      ?'<button class="btn coral" data-action="game-apply-surface" data-id="'+pick.id+'">馬上套用</button>'
+      :'<button class="btn coral" data-action="game-place-modal" data-id="'+pick.id+'">擺進房間</button>')+
+    "</div>");
+}
+function openSurfacePicker(kind){
+  var roomId=ui.gameRoom;
+  var owned=buildCatalog().filter(function(it){
+    return it.surface===kind&&ownedCount(it.id)>0;
+  });
+  var current=surfaceItem(roomId,kind);
+  openModal("<h2>"+(kind==="wall"?"🖼️ 換牆紙":"🪵 換"+(roomId==="garden"?"地面":"地板"))+
+    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
+    '<p class="small muted">目前：'+esc(current?current.name:(roomId==="garden"?"草地":"無"))+
+    "。點選已擁有的款式直接套用，不用另外花錢。</p>"+
+    (owned.length
+      ?'<div class="shop-grid">'+owned.map(function(it){
+          return '<button class="item-card" data-action="game-apply-surface" data-id="'+it.id+'" aria-label="套用 '+esc(it.name)+'">'+
+            '<span class="thumb" style="background:linear-gradient(160deg,'+shade(it.colors[1],14)+","+shade(it.colors[0],34)+')">'+
+            '<svg viewBox="-52 -108 104 118" aria-hidden="true">'+itemArt(it,0.95)+"</svg>"+
+            (current&&current.id===it.id?'<span class="ownbadge">使用中</span>':"")+"</span>"+
+            '<span class="iname">'+esc(it.name)+"</span>"+
+            '<span class="imeta">'+esc(GAME_THEMES[it.theme].name)+" "+starsHtml(it.rarity)+"</span></button>";
+        }).join("")+"</div>"
+      :'<div class="empty"><span class="big">🖼️</span>還沒有擁有任何'+(kind==="wall"?"牆紙":"地板")+"</div>")+
+    '<div class="actions"><button class="btn ghost" data-action="game-shop-surface">去商店買更多</button>'+
+    '<button class="btn" data-action="close-modal">完成</button></div>');
+}
+function openExpansionModal(roomId){
+  var room=roomDef(roomId),g=game(),base=activeLedger().baseCurrency;
+  var goal=goalInBase(room.assetsGoal),assets=Math.max(0,assetsInBase());
+  var pct=goal>0?Math.min(100,assets/goal*100):100;
+  openModal("<h2>🔒 "+room.icon+" "+esc(room.name)+
+    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
+    '<p style="line-height:1.8">房間快被你塞滿囉！存滿下一個目標，就能解鎖【'+esc(room.name)+"】！</p>"+
+    '<div class="pawbar" role="progressbar" aria-valuenow="'+Math.round(pct)+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div>'+
+    '<p class="small" style="font-weight:700">總資產 '+esc(fmtMoney(Math.round(assets),base))+" / "+
+    esc(fmtMoney(Math.round(goal),base))+
+    (assets>=goal?"，已經達標了！":"，還差 "+esc(fmtMoney(Math.round(goal-assets),base)))+"</p>"+
+    '<p class="small muted">解鎖後可以擺 '+room.cap+" 件家具。也可以用金幣直接擴建（目前 🪙"+
+    g.coins.toLocaleString("zh-TW")+"）。</p>"+
+    '<div class="actions">'+
+    '<button class="btn" data-action="game-unlock" data-room="'+roomId+'" data-pay="assets"'+
+    (assets>=goal?"":" disabled")+">存錢達標解鎖</button>"+
+    '<button class="btn coral" data-action="game-unlock" data-room="'+roomId+'" data-pay="coins"'+
+    (g.coins>=room.coinCost?"":" disabled")+">🪙"+room.coinCost.toLocaleString("zh-TW")+" 擴建</button></div>");
+}
+function petCat(){
+  var g=game(),today=todayStr();
+  var firstToday=g.lastPetDate!==today;
+  g.lastPetDate=today;
+  if(firstToday)g.hearts+=1;
+  var lines=["呼嚕呼嚕……最喜歡你了喵 💗","喵嗚～再摸一下嘛","今天也要好好記帳喔，我陪你！","芋圓的房間越來越漂亮了喵～"];
+  ui.gameSpeech=lines[Math.floor(Math.random()*lines.length)];
+  commit();
+  spawnHearts();
+  if(firstToday)toast("摸摸芋圓，好感 +1 💗（每日任務完成）");
+}
+function spawnHearts(){
+  var wrap=$("#roomWrap");if(!wrap)return;
+  for(var i=0;i<5;i++){
+    var h=document.createElement("span");
+    h.className="heart-pop";h.textContent=["💗","💜","🐾"][i%3];
+    h.style.left=(58+Math.random()*22)+"%";
+    h.style.top=(52+Math.random()*16)+"%";
+    h.style.animationDelay=(i*0.12)+"s";
+    wrap.appendChild(h);
+    (function(el){setTimeout(function(){el.remove()},1700)})(h);
+  }
+}
+/* ---- 房間拖曳 ---- */
+var dragState=null;
+function svgPoint(ev){
+  var svg=$("#roomSvg");if(!svg)return null;
+  var r=svg.getBoundingClientRect();
+  var scale=Math.min(r.width/800,r.height/560);
+  var ox=r.left+(r.width-800*scale)/2,oy=r.top+(r.height-560*scale)/2;
+  return {x:(ev.clientX-ox)/scale,y:(ev.clientY-oy)/scale};
+}
+document.addEventListener("pointerdown",function(ev){
+  if(ui.view!=="game"||ui.gameTab!=="room")return;
+  var gEl=ev.target.closest?ev.target.closest(".placed"):null;
+  if(!gEl)return;
+  var found=findPlaced(gEl.getAttribute("data-uid"));
+  if(!found)return;
+  var pt=svgPoint(ev);if(!pt)return;
+  dragState={uid:found.entry.uid,room:found.room,el:gEl,startX:pt.x,startY:pt.y,
+    origTransform:gEl.getAttribute("transform"),moved:false};
+});
+document.addEventListener("pointermove",function(ev){
+  if(!dragState)return;
+  var pt=svgPoint(ev);if(!pt)return;
+  var dx=pt.x-dragState.startX,dy=pt.y-dragState.startY;
+  if(Math.abs(dx)+Math.abs(dy)>7)dragState.moved=true;
+  if(dragState.moved){
+    dragState.el.setAttribute("transform","translate("+dx+","+dy+") "+dragState.origTransform);
+    dragState.el.style.opacity=".88";
+  }
+});
+document.addEventListener("pointerup",function(ev){
+  if(!dragState)return;
+  var ds=dragState;dragState=null;
+  var found=findPlaced(ds.uid);
+  if(!found)return;
+  ui.gameSel=ds.uid;
+  if(!ds.moved){render();return}
+  var pt=svgPoint(ev);
+  var dx=pt?pt.x-ds.startX:0,dy=pt?pt.y-ds.startY:0;
+  var entry=found.entry,it=gameItem(entry.id),g=game();
+  if(it.cat==="wall"){
+    var cur=wallSlotPos(entry.wall||0,entry.slot||0);
+    var target={x:cur[0]+dx,y:cur[1]+dy},best=null,bestDist=1e18;
+    for(var side=0;side<2;side++)for(var slot=0;slot<4;slot++){
+      var pos=wallSlotPos(side,slot);
+      var dist=(pos[0]-target.x)*(pos[0]-target.x)+(pos[1]-target.y)*(pos[1]-target.y);
+      if(dist<bestDist){bestDist=dist;best={wall:side,slot:slot}}
+    }
+    var taken=placedInRoom(ds.room).some(function(p){
+      if(p.uid===ds.uid)return false;
+      var pit=gameItem(p.id);
+      return pit&&pit.cat==="wall"&&(p.wall||0)===best.wall&&(p.slot||0)===best.slot;
+    });
+    if(taken){toast("那個位置已經掛了東西囉");render();return}
+    entry.wall=best.wall;entry.slot=best.slot;
+  }else{
+    var anchor=isoPoint(entry.x+it.fw/2,entry.y+it.fd/2);
+    var sx=anchor[0]+dx,sy=anchor[1]+dy;
+    var u=(sx-ROOM_OX)/42,v=(sy-ROOM_OY)/21;
+    var gx=Math.round((u+v)/2-it.fw/2),gy=Math.round((v-u)/2-it.fd/2);
+    gx=Math.max(0,Math.min(8-it.fw,gx));
+    gy=Math.max(0,Math.min(8-it.fd,gy));
+    if(!canPlaceAt(ds.room,it,gx,gy,ds.uid)){
+      toast("那裡已經有家具囉，換個位置吧");
+      render();return;
+    }
+    entry.x=gx;entry.y=gy;
+  }
+  g.lastPlaceDate=todayStr();
+  commit();
+});
+document.addEventListener("pointercancel",function(){
+  if(dragState){dragState=null;render()}
+});
 
 /* ---------------- calendar view ---------------- */
 function viewCalendar(){
@@ -995,7 +2490,7 @@ function viewCalendar(){
     '<div class="sumcard"><div class="lab">收入</div><div class="val num pos">+'+esc(fmtNum(tot.income,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">支出</div><div class="val num neg">-'+esc(fmtNum(tot.expense,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">總資產</div><div class="val num">'+esc(fmtMoney(assets,base))+"</div></div>"+
-  "</div>"+townCard(ledger)+
+  "</div>"+
   '<section class="card" aria-label="行事曆">'+
     '<div class="monthbar"><button class="iconbtn" data-action="month-move" data-n="-1" aria-label="上個月">‹</button>'+
     '<div class="mtitle num">'+year+" 年 "+mon+" 月</div>"+
@@ -1434,6 +2929,7 @@ function viewManage(){
 /* ---------------- more view ---------------- */
 function viewMore(){
   var items=[
+    ["game","🏠","我的微縮世界","等角小房間、1,000 件家具收集"],
     ["budgets","🎯","預算","每月總預算與分類上限"],
     ["recurring","🔁","週期收支","薪水、房租、訂閱自動記"],
     ["manage","📚","帳本與分類","多帳本、大類別／小類別、匯率"],
@@ -1854,8 +3350,9 @@ function saveTx(){
     if(idx>=0){tx.recurringId=state.transactions[idx].recurringId;state.transactions[idx]=tx}
   }else state.transactions.push(tx);
   ui.selectedDate=draft.date;ui.month=monthKey(draft.date);
+  var rewardMsg=draft.id?null:gameRewardForTx(tx);
   closeModal();commit();
-  toast("已儲存"+(accessToken?"，雲端同步中":""));
+  toast(rewardMsg||("已儲存"+(accessToken?"，雲端同步中":"")));
 }
 
 /* ---------------- other editors ---------------- */
@@ -2586,8 +4083,11 @@ function confirmCsvImport(){
   csvImportCtx=null;
   closeModal();
   ui.view="list";ui.listMonth="all";ui.listType="all";ui.search="";
+  var impCoins=Math.min(made*2,100),impTickets=Math.min(Math.floor(made/20),5);
+  if(made>0){var gg=game();gg.coins+=impCoins;gg.tickets+=impTickets}
   commit();
-  toast("匯入完成 "+made+" 筆到「"+ledger.name+"」🐾 芋圓小鎮長大了");
+  toast("匯入完成 "+made+" 筆到「"+ledger.name+"」"+
+    (made>0?"🐾 小屋獎勵 +"+impCoins+"🪙"+(impTickets?" +"+impTickets+"🎟️":""):""));
 }
 function decodeCsvBuffer(buf){
   var decoders=["utf-8","big5"],texts={};
@@ -2634,6 +4134,7 @@ function applyImportedState(obj,sourceLabel){
     if(!Array.isArray(obj[k]))obj[k]=[];
   });
   migrateCategories(obj);
+  ensureGame(obj);
   obj.settings.clientId=keepClientId||obj.settings.clientId||DEFAULT_GOOGLE_CLIENT_ID;
   obj.settings.syncMode=keepMode;obj.settings.intervalMin=keepInterval;
   obj.settings.driveFileId=state.settings.driveFileId;
@@ -3011,8 +4512,131 @@ document.addEventListener("click",function(ev){
       if(remote)applyRemote(remote,state.settings.lastDriveModifiedTime);
       break}
     case "conflict-backup":exportJSON();break;
+    case "game-tab":ui.gameTab=el.getAttribute("data-tab");ui.gameSpeech=null;render();break;
+    case "game-room":{
+      var gr=el.getAttribute("data-room");
+      if(roomUnlocked(gr)){ui.gameRoom=gr;ui.gameSel=null;ui.gameTab="room";render()}
+      else openExpansionModal(gr);
+      break}
+    case "game-pet":petCat();break;
+    case "game-place":{
+      var pit=gameItem(el.getAttribute("data-id"));
+      if(pit&&ownedCount(pit.id)-totalPlacedOf(pit.id)>0&&placeItem(ui.gameRoom,pit)){
+        commit();toast("擺好了，拖曳可以移動位置 🐾");
+      }
+      break}
+    case "game-place-modal":{
+      var mit=gameItem(el.getAttribute("data-id"));
+      closeModal();ui.gameTab="room";
+      if(mit&&placeItem(ui.gameRoom,mit)){commit();toast("擺好了，拖曳可以移動位置 🐾")}
+      else render();
+      break}
+    case "game-apply-surface":{
+      var sit=gameItem(el.getAttribute("data-id"));
+      if(sit&&sit.surface){
+        var targetRoom=ui.gameRoom,note="換好了，房間煥然一新 ✨";
+        if(targetRoom==="garden"&&sit.surface==="wall"){
+          targetRoom="main";note="庭院沒有牆，牆紙先套到主房間囉";
+        }
+        game().surfaces[targetRoom][sit.surface]=sit.id;
+        closeModal();ui.gameTab="room";ui.gameRoom=targetRoom;
+        commit();toast(note);
+      }
+      break}
+    case "game-surface":openSurfacePicker(el.getAttribute("data-kind"));break;
+    case "game-shop-surface":
+      closeModal();ui.gameTab="shop";ui.gameCat="surface";ui.gameShopLimit=60;render();break;
+    case "game-item":openItemModal(el.getAttribute("data-id"));break;
+    case "game-buy":buyItem(el.getAttribute("data-id"));break;
+    case "game-gacha":gacha();break;
+    case "game-shop-theme":
+      ui.gameTheme=+el.getAttribute("data-theme");ui.gameShopLimit=60;ui.gameTab="shop";render();break;
+    case "game-shop-cat":
+      ui.gameCat=el.getAttribute("data-cat");ui.gameShopLimit=60;render();break;
+    case "game-shop-more":{
+      var sy=window.scrollY;ui.gameShopLimit+=60;render();window.scrollTo(0,sy);break}
+    case "game-catalog-theme":
+      ui.gameCatalogTheme=+el.getAttribute("data-theme");render();break;
+    case "game-claim-task":{
+      var tid=el.getAttribute("data-id");
+      var task=dailyTasks().filter(function(t){return t.id===tid})[0];
+      if(task&&task.done&&!task.claimed){
+        var g1=game();g1.coins+=task.coins;g1.tickets+=task.tickets;
+        g1.tasksClaimed.push(tid);
+        var y1=window.scrollY;commit();window.scrollTo(0,y1);
+        toast("任務完成！+"+task.coins+"🪙"+(task.tickets?" +"+task.tickets+"🎟️":"")+" 🐾");
+      }
+      break}
+    case "game-claim-wish":{
+      var wish=wishInfo();
+      if(wish.done){
+        var g2=game();g2.coins+=200;g2.tickets+=5;g2.hearts+=3;
+        g2.wishClaimedMonth=wish.month;
+        ui.gameSpeech="願望實現了！謝謝你幫我把房間變成喜歡的樣子 💗";
+        var y2=window.scrollY;commit();window.scrollTo(0,y2);
+        toast("芋圓的願望達成！+200🪙 +5🎟️ 💗+3");
+      }
+      break}
+    case "game-claim-savings":{
+      var g3=game(),tier=savingsTier(),unclaimed=tier-g3.savingsTierClaimed;
+      if(unclaimed>0){
+        g3.coins+=unclaimed*30;g3.savingsTierClaimed=tier;
+        var y3=window.scrollY;commit();window.scrollTo(0,y3);
+        toast("存錢里程碑達成！+"+(unclaimed*30)+"🪙，有感存錢 💰");
+      }
+      break}
+    case "game-unlock":{
+      var roomId=el.getAttribute("data-room"),pay=el.getAttribute("data-pay");
+      var rdef=roomDef(roomId),g4=game();
+      if(pay==="coins"){
+        if(g4.coins<rdef.coinCost){toast("金幣不夠擴建");break}
+        g4.coins-=rdef.coinCost;
+      }else if(assetsInBase()<goalInBase(rdef.assetsGoal)){
+        toast("總資產還沒達標，繼續存錢喵");break;
+      }
+      if(!roomUnlocked(roomId))g4.roomsUnlocked.push(roomId);
+      ui.gameRoom=roomId;ui.gameTab="room";ui.gameSel=null;
+      ui.gameSpeech="新空間解鎖了！快來幫我佈置"+rdef.name+"喵 🎉";
+      closeModal();commit();
+      toast("🎉 解鎖【"+rdef.name+"】！可以擺 "+rdef.cap+" 件家具");
+      break}
+    case "game-flip":{
+      var f1=findPlaced(ui.gameSel);
+      if(f1){f1.entry.flip=!f1.entry.flip;commit()}
+      break}
+    case "game-unplace":{
+      var f2=findPlaced(ui.gameSel);
+      if(f2){
+        var arr=game().placed[f2.room];
+        game().placed[f2.room]=arr.filter(function(p){return p.uid!==ui.gameSel});
+        ui.gameSel=null;commit();toast("已收回背包");
+      }
+      break}
+    case "game-nudge":{
+      var f3=findPlaced(ui.gameSel);
+      if(!f3)break;
+      var nit=gameItem(f3.entry.id);
+      var ndx=+el.getAttribute("data-dx"),ndy=+el.getAttribute("data-dy");
+      if(nit.cat==="wall"){
+        var nwall=f3.entry.wall||0,nslot=f3.entry.slot||0;
+        if(ndx)nslot=Math.max(0,Math.min(3,nslot+ndx));
+        if(ndy)nwall=ndy>0?1:0;
+        var taken=placedInRoom(f3.room).some(function(p){
+          if(p.uid===ui.gameSel)return false;
+          var pit2=gameItem(p.id);
+          return pit2&&pit2.cat==="wall"&&(p.wall||0)===nwall&&(p.slot||0)===nslot;
+        });
+        if(taken){toast("那個位置已經掛了東西囉");break}
+        f3.entry.wall=nwall;f3.entry.slot=nslot;commit();
+      }else{
+        var nx=Math.max(0,Math.min(8-nit.fw,f3.entry.x+ndx));
+        var ny=Math.max(0,Math.min(8-nit.fd,f3.entry.y+ndy));
+        if(!canPlaceAt(f3.room,nit,nx,ny,ui.gameSel)){toast("那裡已經有家具囉");break}
+        f3.entry.x=nx;f3.entry.y=ny;commit();
+      }
+      break}
     case "reset-all":
-      confirmModal("清除全部資料？","所有帳本、紀錄、帳戶、預算都會被清除，雲端那份也會在下次同步時被覆蓋。建議先匯出 JSON 備份。","我了解，繼續",function(){
+      confirmModal("清除全部資料？","所有帳本、紀錄、帳戶、預算與小屋進度都會被清除，雲端那份也會在下次同步時被覆蓋。建議先匯出 JSON 備份。","我了解，繼續",function(){
         confirmModal("真的要清除嗎？","這是最後確認，清除後無法復原。","清除全部",function(){
           var cid=state.settings.clientId;
           state=seedState();state.settings.clientId=cid;
@@ -3056,12 +4680,14 @@ document.addEventListener("change",function(ev){
 });
 var searchDebounce=null;
 document.addEventListener("input",function(ev){
-  if(ev.target.id!=="searchInput")return;
+  var isGame=ev.target.id==="gameSearch";
+  if(ev.target.id!=="searchInput"&&!isGame)return;
   var v=ev.target.value;
   clearTimeout(searchDebounce);
   searchDebounce=setTimeout(function(){
-    ui.search=v;render();
-    var inp=$("#searchInput");
+    if(isGame){ui.gameSearch=v;ui.gameShopLimit=60}else ui.search=v;
+    render();
+    var inp=$(isGame?"#gameSearch":"#searchInput");
     if(inp){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}
   },260);
 });
