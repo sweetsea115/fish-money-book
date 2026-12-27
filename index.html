@@ -466,7 +466,10 @@ function downloadFile(name,content,type){
 
 /* ---------------- 大類別 / 小類別（預設兩層分類） ----------------
    每個分類有 parentId：null = 大類別，指向某個大類別 = 它的小類別。
-   記帳時選小類別，圖表可以依大類別彙總（像天天記帳）。 */
+   記帳時選小類別，圖表可以依大類別彙總（像天天記帳）。
+   沒有大類別的類別一律放到「未分類」底下，不會自己變成大類別；
+   明確建立的大類別帶 explicitParent 標記，載入修復時不會被搬走。 */
+var UNGROUPED_CATEGORY_NAME="未分類";
 var DEFAULT_CATEGORIES=[
   {name:"飲食",icon:"🍜",type:"expense",subs:[["早餐","🥐"],["午餐","🍱"],["晚餐","🍲"],["飲料","🧋"],["咖啡","☕"],["零食","🍪"],["餐飲","🍜"]]},
   {name:"交通出行",icon:"🚇",type:"expense",subs:[["捷運公車","🚇"],["計程車","🚕"],["加油","⛽"],["停車","🅿️"],["高鐵台鐵","🚄"],["交通","🚌"]]},
@@ -488,7 +491,7 @@ function seedCategories(){
   var cats=[],i=0;
   DEFAULT_CATEGORIES.forEach(function(g){
     var parent={id:uid("cat"),name:g.name,icon:g.icon,type:g.type,
-      color:PALETTE[i++%PALETTE.length],archived:false,parentId:null};
+      color:PALETTE[i++%PALETTE.length],archived:false,parentId:null,explicitParent:true};
     cats.push(parent);
     g.subs.forEach(function(s){
       cats.push({id:uid("cat"),name:s[0],icon:s[1],type:g.type,
@@ -504,7 +507,7 @@ function seedState(){
   var cats=seedCategories();
   var rates={};CURRENCIES.forEach(function(c){rates[c.code]=c.rate});
   return {
-    version:2,updatedAt:Date.now(),
+    version:3,updatedAt:Date.now(),
     ledgers:[{id:ledgerId,name:"日常生活",baseCurrency:"TWD",icon:"🐾",color:"#7c5cbf",createdAt:Date.now()}],
     accounts:[
       {id:uid("acc"),name:"現金",type:"cash",currency:"TWD",opening:0,icon:"💵",color:"#1d9e75",archived:false,includeInAssets:true},
@@ -532,7 +535,9 @@ function loadState(){
         s.rates=Object.assign({},base.rates,s.rates||{});
         ["accounts","categories","transactions","budgets","recurring"].forEach(function(k){if(!Array.isArray(s[k]))s[k]=[]});
         if(!s.settings.clientId&&DEFAULT_GOOGLE_CLIENT_ID)s.settings.clientId=DEFAULT_GOOGLE_CLIENT_ID;
-        migrateCategories(s);
+        if(migrateCategories(s)){
+          try{localStorage.setItem(LS_KEY,JSON.stringify(s))}catch(e){}
+        }
         return s;
       }
     }
@@ -600,76 +605,139 @@ function pickableCategories(type,includeId){
   return out;
 }
 /* 舊版單層分類 → 兩層：先依天天記帳匯入留下的大類別名稱歸類，
-   再依預設對照表把舊預設分類（餐飲、交通…）掛到對應大類別下，
-   其餘自訂分類保留為大類別本身，之後可自行加小類別或移動。 */
+   再依預設對照表把舊預設分類（餐飲、交通…）掛到對應大類別下。
+   沒有大類別的分類一律放到「未分類」底下，不會自己變成大類別；
+   舊版已經誤建成大類別的，載入時也會搬回未分類（明確建立的
+   大類別有 explicitParent 標記、有小類別的、預設大類別不受影響）。
+   回傳是否有改動，讓載入時可以把修復結果存回本機。 */
 function migrateCategories(s){
-  if(!s||!Array.isArray(s.categories))return;
+  if(!s||!Array.isArray(s.categories))return false;
+  var changed=false;
   var byId={};
   s.categories.forEach(function(c){byId[c.id]=c});
   s.categories.forEach(function(c){
-    if(c.parentId&&(!byId[c.parentId]||byId[c.parentId]===c))c.parentId=null;
-    if(c.parentId===undefined)c.parentId=null;
+    if(c.parentId&&(!byId[c.parentId]||byId[c.parentId]===c)){c.parentId=null;changed=true}
+    if(c.parentId===undefined){c.parentId=null;changed=true}
   });
   s.categories.forEach(function(c){
     var p=c.parentId?byId[c.parentId]:null,guard=0;
     while(p&&p.parentId&&byId[p.parentId]&&guard++<10)p=byId[p.parentId];
-    if(p&&p!==c){c.parentId=p.id;c.type=p.type}
-    else if(p===c)c.parentId=null;
+    if(p&&p!==c){
+      if(c.parentId!==p.id||c.type!==p.type)changed=true;
+      c.parentId=p.id;c.type=p.type;
+    }
+    else if(p===c){c.parentId=null;changed=true}
   });
-  if(s.categories.some(function(c){return c.parentId}))return; /* 已是兩層結構 */
+  var hasKids=function(cat){
+    return s.categories.some(function(c){return c.parentId===cat.id});
+  };
   var findOrCreateParent=function(name,type,icon){
     var p=s.categories.filter(function(c){
       return c.type===type&&c.name===name&&!c.parentId})[0];
     if(!p){
       p={id:uid("cat"),name:name,icon:icon||guessCategoryIcon(name,type),type:type,
-        color:PALETTE[s.categories.length%PALETTE.length],archived:false,parentId:null};
-      s.categories.push(p);byId[p.id]=p;
-    }
+        color:PALETTE[s.categories.length%PALETTE.length],archived:false,
+        parentId:null,explicitParent:true};
+      s.categories.push(p);byId[p.id]=p;changed=true;
+    }else if(!p.explicitParent){p.explicitParent=true;changed=true}
     return p;
   };
-  var hasKids=function(cat){
-    return s.categories.some(function(c){return c.parentId===cat.id});
-  };
-  /* 1) 天天記帳匯入的紀錄帶有 parentCategory（例如「必要」） */
-  var votes={};
+  if(!s.categories.some(function(c){return c.parentId})){
+    /* 還是單層結構：先依紀錄留下的大類別名稱與預設對照表歸類 */
+    /* 1) 天天記帳匯入的紀錄帶有 parentCategory（例如「必要」） */
+    var votes={};
+    (s.transactions||[]).forEach(function(t){
+      if(!t.categoryId||!t.parentCategory)return;
+      var name=String(t.parentCategory).trim();
+      if(!name||name===UNGROUPED_CATEGORY_NAME)return;
+      votes[t.categoryId]=votes[t.categoryId]||{};
+      votes[t.categoryId][name]=(votes[t.categoryId][name]||0)+1;
+    });
+    Object.keys(votes).forEach(function(catId){
+      var cat=byId[catId];
+      if(!cat||cat.parentId||hasKids(cat))return;
+      var best=Object.keys(votes[catId]).sort(function(a,b){
+        return votes[catId][b]-votes[catId][a]})[0];
+      if(!best||best===cat.name)return;
+      cat.parentId=findOrCreateParent(best,cat.type).id;changed=true;
+    });
+    /* 2) 舊預設分類掛到對應大類別，並補上該大類別的預設小類別 */
+    DEFAULT_CATEGORIES.forEach(function(g){
+      g.subs.forEach(function(sub){
+        var cat=s.categories.filter(function(c){
+          return c.type===g.type&&c.name===sub[0]&&!c.parentId&&!hasKids(c)})[0];
+        if(!cat)return;
+        if(g.name===cat.name)return; /* 本身就是大類別（例如其他收入） */
+        var parent=findOrCreateParent(g.name,g.type,g.icon);
+        if(parent===cat)return;
+        cat.parentId=parent.id;changed=true;
+      });
+      var parent=s.categories.filter(function(c){
+        return c.type===g.type&&c.name===g.name&&!c.parentId})[0];
+      if(parent&&hasKids(parent)){
+        g.subs.forEach(function(sub){
+          var exists=s.categories.some(function(c){
+            return c.type===g.type&&c.name===sub[0]});
+          if(!exists){
+            s.categories.push({id:uid("cat"),name:sub[0],icon:sub[1],type:g.type,
+              color:PALETTE[s.categories.length%PALETTE.length],archived:false,parentId:parent.id});
+            changed=true;
+          }
+        });
+      }
+    });
+  }
+  /* 3) 沒有大類別、卻被當成大類別的分類，搬到「未分類」底下。
+        有小類別的、預設大類別、未分類本身先標記為明確的大類別。 */
+  s.categories.forEach(function(c){
+    if(c.parentId||c.explicitParent)return;
+    if(c.name===UNGROUPED_CATEGORY_NAME||hasKids(c)||
+       DEFAULT_CATEGORIES.some(function(g){return g.type===c.type&&g.name===c.name})){
+      c.explicitParent=true;changed=true;
+    }
+  });
+  /* 紀錄裡有留原本大類別名稱的，搬回那個大類別；真的沒有的才進未分類 */
+  var parentVotes={};
   (s.transactions||[]).forEach(function(t){
     if(!t.categoryId||!t.parentCategory)return;
     var name=String(t.parentCategory).trim();
     if(!name)return;
-    votes[t.categoryId]=votes[t.categoryId]||{};
-    votes[t.categoryId][name]=(votes[t.categoryId][name]||0)+1;
+    parentVotes[t.categoryId]=parentVotes[t.categoryId]||{};
+    parentVotes[t.categoryId][name]=(parentVotes[t.categoryId][name]||0)+1;
   });
-  Object.keys(votes).forEach(function(catId){
-    var cat=byId[catId];
-    if(!cat||cat.parentId||hasKids(cat))return;
-    var best=Object.keys(votes[catId]).sort(function(a,b){
-      return votes[catId][b]-votes[catId][a]})[0];
-    if(!best||best===cat.name)return;
-    cat.parentId=findOrCreateParent(best,cat.type).id;
-  });
-  /* 2) 舊預設分類掛到對應大類別，並補上該大類別的預設小類別 */
-  DEFAULT_CATEGORIES.forEach(function(g){
-    g.subs.forEach(function(sub){
-      var cat=s.categories.filter(function(c){
-        return c.type===g.type&&c.name===sub[0]&&!c.parentId&&!hasKids(c)})[0];
-      if(!cat)return;
-      if(g.name===cat.name)return; /* 本身就是大類別（例如其他收入） */
-      var parent=findOrCreateParent(g.name,g.type,g.icon);
-      if(parent===cat)return;
-      cat.parentId=parent.id;
+  s.categories.filter(function(c){return !c.parentId&&!c.explicitParent})
+    .forEach(function(c){
+      var voted=parentVotes[c.id]
+        ?Object.keys(parentVotes[c.id]).sort(function(a,b){
+            return parentVotes[c.id][b]-parentVotes[c.id][a]})[0]:"";
+      var targetName=(voted&&voted!==c.name)?voted:UNGROUPED_CATEGORY_NAME;
+      var parent=findOrCreateParent(targetName,c.type,
+        targetName===UNGROUPED_CATEGORY_NAME?"🧺":null);
+      if(parent===c)return;
+      if(parent.archived){parent.archived=false;changed=true}
+      var dup=s.categories.filter(function(x){
+        return x.id!==c.id&&x.type===c.type&&x.name===c.name&&x.parentId===parent.id})[0];
+      if(dup){
+        /* 目標大類別底下已有同名小類別：紀錄改指過去，誤建的大類別移除 */
+        (s.transactions||[]).forEach(function(t){if(t.categoryId===c.id)t.categoryId=dup.id});
+        (s.budgets||[]).forEach(function(b){if(b.categoryId===c.id)b.categoryId=dup.id});
+        (s.recurring||[]).forEach(function(r){if(r.categoryId===c.id)r.categoryId=dup.id});
+        var seenBud={},keptBud=[];
+        (s.budgets||[]).forEach(function(b){
+          var k=b.ledgerId+"|"+(b.categoryId||"");
+          if(seenBud[k])return;
+          seenBud[k]=true;keptBud.push(b);
+        });
+        s.budgets=keptBud;
+        s.categories=s.categories.filter(function(x){return x.id!==c.id});
+        delete byId[c.id];
+      }else{
+        c.parentId=parent.id;c.explicitParent=false;
+      }
+      changed=true;
     });
-    var parent=s.categories.filter(function(c){
-      return c.type===g.type&&c.name===g.name&&!c.parentId})[0];
-    if(parent&&hasKids(parent)){
-      g.subs.forEach(function(sub){
-        var exists=s.categories.some(function(c){
-          return c.type===g.type&&c.name===sub[0]});
-        if(!exists)s.categories.push({id:uid("cat"),name:sub[0],icon:sub[1],type:g.type,
-          color:PALETTE[s.categories.length%PALETTE.length],archived:false,parentId:parent.id});
-      });
-    }
-  });
-  s.version=2;
+  if(s.version!==3){s.version=3;changed=true}
+  return changed;
 }
 function rateToTWD(code){var r=state.rates[code];return (r&&r>0)?r:curInfo(code).rate}
 function convert(amount,from,to){
@@ -1354,7 +1422,7 @@ function viewManage(){
     '<p class="small muted">日常一本、出國旅行一本，各自有基準幣別（例如日本行用 JPY）。帳戶是共用的，餘額會一起計算。</p>'+ledgerRows+"</section>"+
   '<section class="card"><div class="row"><h2 class="grow">🏷️ 分類</h2>'+
     '<button class="btn sm" data-action="edit-category">＋ 新增大類別</button></div>'+
-    '<p class="small muted">像天天記帳一樣分兩層：大類別（例如「必要」「飲食」）底下放小類別（例如「電話網路」「午餐」）。記帳選小類別，圖表可以依大類別看花費；點小類別可以編輯或搬到別的大類別。</p>'+
+    '<p class="small muted">像天天記帳一樣分兩層：大類別（例如「必要」「飲食」）底下放小類別（例如「電話網路」「午餐」）。記帳選小類別，圖表可以依大類別看花費；點小類別可以編輯或搬到別的大類別。沒有大類別的分類會放在「未分類」底下，不會自己變成大類別。</p>'+
     '<h3 class="muted">支出大類別</h3>'+catGroups("expense")+
     '<h3 class="muted" style="margin-top:18px">收入大類別</h3>'+catGroups("income")+"</section>"+
   '<section class="card"><div class="row"><h2 class="grow">💱 匯率（1 單位 = ? 新台幣）</h2>'+
@@ -1948,6 +2016,7 @@ function saveForm(){
       return c.id!==id&&c.type===ctype&&c.name===cname&&(c.parentId||null)===cparentId});
     if(dupCat){toast(cparentId?"這個大類別底下已經有同名小類別":"已經有同名大類別");return}
     var cdata={name:cname,icon:formVal("fIcon").trim()||"🏷️",type:ctype,parentId:cparentId,
+      explicitParent:!cparentId,
       archived:id?formChecked("fArchived"):false};
     if(existing){
       Object.assign(existing,cdata);
@@ -2178,13 +2247,15 @@ function parseTiantianCSV(text){
     var currency=CSV_CURRENCY_ALIAS[currencyRaw.toUpperCase()]||CSV_CURRENCY_ALIAS[currencyRaw];
     if(!currency){issues.push({line:line,reason:"不支援的貨幣「"+currencyRaw+"」"});continue}
     var category=get(r,"category")||get(r,"parent")||(type==="income"?"其他收入":"其他支出");
+    /* 類別欄空白、只給了大類別：這個名稱本身就是大類別，不要再塞進未分類 */
+    var categoryIsParent=!get(r,"category")&&!!get(r,"parent");
     var tags=get(r,"tags").split(/[,，;；、|]/).map(function(s){
       return s.trim().replace(/^#+/,"");
     }).filter(Boolean);
     var updatedTs=Date.parse(get(r,"updated").replace(" ","T"));
     rows.push({
       line:line,date:date,type:type,amount:round2(amount),currency:currency,
-      category:category,parent:get(r,"parent"),
+      category:category,parent:get(r,"parent"),categoryIsParent:categoryIsParent,
       account:get(r,"account")||"現金",member:get(r,"member"),
       tags:tags,note:get(r,"note"),uuid:get(r,"uuid"),
       updatedTs:isNaN(updatedTs)?0:updatedTs,duplicate:false
@@ -2194,6 +2265,7 @@ function parseTiantianCSV(text){
 }
 function guessCategoryIcon(name,type){
   var rules=[
+    [/^未分類$/,"🧺"],
     [/餐|食|飲|咖啡|早餐|午餐|晚餐|宵夜|小吃|便當|麵|飯/,"🍜"],
     [/交通|車|油|停車|捷運|公車|計程|高鐵|台鐵|機票/,"🚇"],
     [/電話|網路|手機|通訊|寬頻/,"📱"],
@@ -2251,27 +2323,66 @@ function prepareCsvImport(parsed,fileName){
       return a.currencies[y]-a.currencies[x];
     })[0]||"TWD";
   });
-  var catSeen={},newCats=[],parentSeen={},newParents=[];
+  /* 每列實際歸屬的大類別（effParent）：
+     有大類別就用它；沒有大類別（空白，或跟類別同名）的類別放到
+     「未分類」底下，不自己變成大類別。例外：類別本身就是大類別
+     （只給大類別欄、同檔案裡被當大類別用、或已存在的大類別），
+     就直接用那個大類別本身，避免出現同名的大小類別各一個。 */
+  var parentNamesUsed={};
   parsed.rows.forEach(function(r){
-    if(r.parent&&r.parent!==r.category){
-      var pkey=r.type+"|"+r.parent;
-      if(!parentSeen[pkey]){
-        var pExists=state.categories.some(function(c){
-          return c.type===r.type&&c.name===r.parent&&!c.parentId});
-        parentSeen[pkey]={name:r.parent,type:r.type,count:0,exists:pExists};
-        if(!pExists)newParents.push(parentSeen[pkey]);
+    if(r.parent&&r.parent!==r.category)parentNamesUsed[r.type+"|"+r.parent]=true;
+    if(r.categoryIsParent)parentNamesUsed[r.type+"|"+r.category]=true;
+  });
+  var reusableTop=function(name,type){
+    return state.categories.filter(function(c){
+      return c.type===type&&c.name===name&&!c.parentId&&
+        (c.explicitParent||name===UNGROUPED_CATEGORY_NAME||
+         state.categories.some(function(k){return k.parentId===c.id})||
+         DEFAULT_CATEGORIES.some(function(g){return g.type===type&&g.name===name}));
+    })[0];
+  };
+  parsed.rows.forEach(function(r){
+    if(r.parent&&r.parent!==r.category)r.effParent=r.parent;
+    else if(r.categoryIsParent||r.category===UNGROUPED_CATEGORY_NAME||
+      parentNamesUsed[r.type+"|"+r.category]||reusableTop(r.category,r.type))r.effParent="";
+    else r.effParent=UNGROUPED_CATEGORY_NAME;
+  });
+  var catSeen={},newCats=[],parentSeen={},newParents=[];
+  var noteParent=function(name,type){
+    var pkey=type+"|"+name;
+    if(!parentSeen[pkey]){
+      var pExists=state.categories.some(function(c){
+        return c.type===type&&c.name===name&&!c.parentId});
+      if(!pExists&&name!==UNGROUPED_CATEGORY_NAME){
+        /* 未分類底下的同名小類別會被升為大類別，不算新建 */
+        var ung=state.categories.filter(function(c){
+          return c.type===type&&c.name===UNGROUPED_CATEGORY_NAME&&!c.parentId})[0];
+        if(ung&&state.categories.some(function(c){
+          return c.type===type&&c.name===name&&c.parentId===ung.id}))pExists=true;
       }
-      parentSeen[pkey].count++;
+      parentSeen[pkey]={name:name,type:type,count:0,exists:pExists};
+      if(!pExists)newParents.push(parentSeen[pkey]);
     }
-    var key=r.type+"|"+(r.parent||"")+"|"+r.category;
+    parentSeen[pkey].count++;
+  };
+  parsed.rows.forEach(function(r){
+    if(!r.effParent){
+      noteParent(r.category,r.type); /* 類別本身就是大類別 */
+      return;
+    }
+    noteParent(r.effParent,r.type);
+    var key=r.type+"|"+r.effParent+"|"+r.category;
     if(catSeen[key]){catSeen[key].count++;return}
     var exists=state.categories.some(function(c){
       if(c.type!==r.type||c.name!==r.category)return false;
-      if(!r.parent||r.parent===r.category)return !c.parentId;
-      var par=c.parentId?categoryById(c.parentId):null;
-      return !c.parentId||(par&&par.name===r.parent);
+      if(c.parentId){
+        var par=categoryById(c.parentId);
+        return !!(par&&par.name===r.effParent&&par.type===r.type);
+      }
+      /* 已有同名單層分類會被收編到這個大類別底下，不算新建 */
+      return !state.categories.some(function(k){return k.parentId===c.id});
     });
-    catSeen[key]={name:r.category,parent:r.parent||"",type:r.type,count:1,exists:exists};
+    catSeen[key]={name:r.category,parent:r.effParent,type:r.type,count:1,exists:exists};
     if(!exists)newCats.push(catSeen[key]);
   });
   return {
@@ -2334,7 +2445,7 @@ function openCsvImportPreview(ctx){
     return '<div class="row"><span class="muted num">'+esc(r.date)+'</span>'+
       '<span class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
       esc(guessCategoryIcon(r.category,r.type))+" "+
-      esc(r.parent&&r.parent!==r.category?r.parent+" › "+r.category:r.category)+
+      esc(r.effParent?r.effParent+" › "+r.category:r.category)+
       (r.note?' <span class="muted">'+esc(r.note)+"</span>":"")+"</span>"+
       '<b class="num '+(r.type==="expense"?"neg":"pos")+'">'+(r.type==="expense"?"-":"+")+
       esc(fmtMoney(r.amount,r.currency))+"</b></div>";
@@ -2355,7 +2466,7 @@ function openCsvImportPreview(ctx){
     "<h3>帳戶對應</h3>"+(accHtml||'<p class="small muted">沒有可匯入的紀錄。</p>')+
     '<p class="small muted">新建帳戶的期初餘額為 0，餘額會依匯入的歷史紀錄計算；若和實際餘額有差，匯入後到「帳戶」調整期初餘額即可。</p>'+
     "<h3 style=\"margin-top:16px\">將自動建立的分類（大類別 "+(ctx.newParents?ctx.newParents.length:0)+" 個、小類別 "+ctx.newCats.length+" 個）</h3>"+
-    '<p class="small muted" style="margin:0 0 8px">CSV 的「大類別」會建成大類別、「類別」建成它底下的小類別，之後圖表就能依大類別看花費。</p>'+catHtml+
+    '<p class="small muted" style="margin:0 0 8px">CSV 的「大類別」會建成大類別、「類別」建成它底下的小類別，之後圖表就能依大類別看花費。沒有大類別的類別會放到「未分類」底下，不會自己變成大類別。</p>'+catHtml+
     '<label class="radio-card" style="margin-top:14px"><input type="checkbox" id="csvSkipDup" checked>'+
       "<span><b>略過重複紀錄</b><span>用 UUID 判斷（沒有 UUID 時用日期＋金額＋帳戶＋分類＋備註比對），同一份檔案重複匯入不會變兩筆；已匯入的紀錄不會被更新。</span></span></label>"+
     '<label class="radio-card"><input type="checkbox" id="csvParentTag">'+
@@ -2402,31 +2513,47 @@ function confirmCsvImport(){
     if(catCache[key])return catCache[key];
     var par=state.categories.filter(function(c){
       return c.type===type&&c.name===name&&!c.parentId})[0];
+    if(!par&&name!==UNGROUPED_CATEGORY_NAME){
+      /* 之前被放在未分類底下的同名小類別，現在確定是大類別就升上去 */
+      var ung=state.categories.filter(function(c){
+        return c.type===type&&c.name===UNGROUPED_CATEGORY_NAME&&!c.parentId})[0];
+      var placeholder=ung?state.categories.filter(function(c){
+        return c.type===type&&c.name===name&&c.parentId===ung.id})[0]:null;
+      if(placeholder){placeholder.parentId=null;par=placeholder}
+    }
     if(!par){
       par={id:uid("cat"),name:name,icon:guessCategoryIcon(name,type),type:type,
-        color:PALETTE[state.categories.length%PALETTE.length],archived:false,parentId:null};
+        color:PALETTE[state.categories.length%PALETTE.length],archived:false,
+        parentId:null,explicitParent:true};
       state.categories.push(par);
-    }else if(par.archived)par.archived=false;
+    }
+    par.explicitParent=true;
+    if(par.archived)par.archived=false;
     catCache[key]=par;
     return par;
   };
-  var findOrCreateCat=function(name,type,parentName){
-    var parent=(parentName&&parentName!==name)?findOrCreateParent(parentName,type):null;
-    var key=type+"|"+(parent?parent.id:"")+"|"+name;
+  /* effParent 是預覽時算好的歸屬大類別：空字串表示類別本身就是大類別，
+     「未分類」表示 CSV 沒有給大類別，放到未分類底下而不是變大類別。 */
+  var findOrCreateCat=function(name,type,effParent){
+    if(!effParent)return findOrCreateParent(name,type);
+    var parent=findOrCreateParent(effParent,type);
+    var key=type+"|"+parent.id+"|"+name;
     if(catCache[key])return catCache[key];
     var cat=state.categories.filter(function(c){
-      return c.type===type&&c.name===name&&(c.parentId||null)===(parent?parent.id:null)})[0];
-    if(!cat&&parent){
-      /* 已有同名單層分類就收編到這個大類別底下（本身已有小類別的除外） */
+      return c.type===type&&c.name===name&&c.parentId===parent.id})[0];
+    if(!cat){
+      /* 已有同名單層分類就收編到這個大類別底下（本身已有小類別的除外；
+         目標是未分類時，明確建立的大類別不收編） */
       var flat=state.categories.filter(function(c){
         return c.type===type&&c.name===name&&!c.parentId&&
+          !(effParent===UNGROUPED_CATEGORY_NAME&&c.explicitParent)&&
           !state.categories.some(function(k){return k.parentId===c.id})})[0];
-      if(flat){flat.parentId=parent.id;cat=flat}
+      if(flat){flat.parentId=parent.id;flat.explicitParent=false;cat=flat}
     }
     if(!cat){
       cat={id:uid("cat"),name:name,icon:guessCategoryIcon(name,type),type:type,
         color:PALETTE[state.categories.length%PALETTE.length],archived:false,
-        parentId:parent?parent.id:null};
+        parentId:parent.id,explicitParent:false};
       state.categories.push(cat);
     }else if(cat.archived)cat.archived=false;
     catCache[key]=cat;
@@ -2437,7 +2564,9 @@ function confirmCsvImport(){
     if(skipDup&&r.duplicate)return;
     var acc=accBySourceName[r.account];
     if(!acc)return;
-    var cat=findOrCreateCat(r.category,r.type,r.parent);
+    var cat=findOrCreateCat(r.category,r.type,
+      r.effParent!=null?r.effParent:
+        ((r.parent&&r.parent!==r.category)?r.parent:UNGROUPED_CATEGORY_NAME));
     var tags=r.tags.slice();
     if(parentTag&&r.parent&&tags.indexOf(r.parent)<0)tags.push(r.parent);
     if(r.member&&r.member!=="自己"&&tags.indexOf("成員:"+r.member)<0)tags.push("成員:"+r.member);
