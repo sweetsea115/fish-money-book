@@ -8611,7 +8611,7 @@ function viewMore(){
     items.map(function(i){
       return '<button class="menu-item" data-action="goto" data-view="'+i[0]+'"><span class="mi">'+i[1]+"</span>"+i[2]+"<span>"+i[3]+"</span></button>";
     }).join("")+
-    '<button class="menu-item" style="grid-column:1/-1;min-height:0" data-action="import-csv"><span class="mi">📥</span>匯入天天記帳<span>選擇天天記帳匯出的 CSV，先預覽再匯入，重複的會自動略過</span></button>'+
+    '<button class="menu-item" style="grid-column:1/-1;min-height:0" data-action="import-csv"><span class="mi">📥</span>匯入天天記帳<span>收支、轉帳兩種匯出 CSV 都可以，先預覽再匯入，重複的會自動略過</span></button>'+
     "</div>"+
     '<section class="card" aria-label="顯示與主畫面"><h2>📱 顯示與主畫面</h2>'+
     '<p class="small muted" style="margin:4px 0 10px">'+
@@ -8701,7 +8701,7 @@ function viewSync(){
     '<button class="btn ghost" data-action="export-csv">⬇ 匯出 CSV</button>'+
     '<button class="btn ghost" data-action="import-csv">⬆ 匯入天天記帳 CSV</button>'+
     '<button class="btn danger" data-action="reset-all">清除全部資料</button></div>'+
-    '<p class="small muted">從天天記帳匯出的 CSV（日期、類別、大類別、金額、貨幣、帳戶、成員、標籤、備註、收支區分…）可以直接匯入：先預覽筆數與帳戶對應，確認才寫入；同一個 UUID 重複匯入會自動略過，不會變成兩筆。</p>'+
+    '<p class="small muted">天天記帳有兩種匯出檔，都可以直接匯入：收支檔（日期、類別、大類別、金額、貨幣、帳戶、成員、標籤、備註、收支區分…）和轉帳檔（日期、轉出帳戶、轉出金額、轉出幣別、轉入帳戶、轉入金額、轉入幣別、標籤、備註…），程式會自動辨識。先預覽筆數與帳戶對應，確認才寫入；同一個 UUID 重複匯入會自動略過，不會變成兩筆。轉帳的房貸這類紀錄匯入後會正確扣轉出帳戶、加轉入帳戶，不會被算成支出。</p>'+
     '<p class="small muted">部署到 GitHub Pages：把 index.html 放到倉庫根目錄，倉庫 Settings → Pages 選 main 分支根目錄，網址會是 <code>https://sweetsea115.github.io/fish-money-book/</code>。</p></section>';
 }
 
@@ -9337,7 +9337,9 @@ function exportJSON(){
 }
 
 /* ---------------- 天天記帳 CSV 匯入 ----------------
-   格式：日期,類別,大類別,金額,貨幣,帳戶,成員,標籤,備註,收支區分,上次更新,UUID
+   天天記帳分兩種檔案匯出，依第一列欄位自動辨識：
+   收支格式：日期,類別,大類別,金額,貨幣,帳戶,成員,標籤,備註,收支區分,上次更新,UUID
+   轉帳格式：日期,轉出帳戶,轉出金額,轉出幣別,轉入帳戶,轉入金額,轉入幣別,標籤,備註,上次更新,UUID
    也接受 Tab 分隔（從試算表複製貼上的 TSV）與 Big5 編碼。 */
 var csvImportCtx=null;
 function parseDelimited(text){
@@ -9391,10 +9393,86 @@ function normalizeCsvDate(s){
   if(dt.getFullYear()!==y||dt.getMonth()!==mo-1||dt.getDate()!==d)return null;
   return y+"-"+pad(mo)+"-"+pad(d);
 }
+function resolveCsvCurrency(raw){
+  raw=String(raw||"").trim();
+  if(!raw)return "TWD";
+  return CSV_CURRENCY_ALIAS[raw.toUpperCase()]||CSV_CURRENCY_ALIAS[raw]||null;
+}
+function parseCsvTags(raw){
+  return String(raw||"").split(/[,，;；、|]/).map(function(s){
+    return s.trim().replace(/^#+/,"");
+  }).filter(Boolean);
+}
+function parseCsvAmount(raw){
+  var n=parseFloat(String(raw||"").replace(/[^0-9.\-]/g,""));
+  return isNaN(n)?null:round2(Math.abs(n));
+}
+function parseCsvUpdated(raw){
+  /* 天天記帳的上次更新像「2026-12-02 0:28:55」，小時一位數要補零才解析得了 */
+  var s=String(raw||"").trim().replace(" ","T").replace(/T(\d):/,"T0$1:");
+  var ts=Date.parse(s);
+  return isNaN(ts)?0:ts;
+}
+/* 天天記帳的轉帳匯出檔：轉出與轉入各有帳戶、金額、幣別，
+   跨幣別轉帳（例如台幣換日圓）兩邊金額不同，要各自保留。 */
+function parseTiantianTransferCSV(table,headers){
+  var alias={
+    date:["日期"],fromAccount:["轉出帳戶"],fromAmount:["轉出金額"],
+    fromCurrency:["轉出幣別","轉出貨幣"],toAccount:["轉入帳戶"],
+    toAmount:["轉入金額"],toCurrency:["轉入幣別","轉入貨幣"],
+    tags:["標籤"],note:["備註"],updated:["上次更新","更新時間"],
+    uuid:["UUID","uuid","Uuid"]
+  };
+  var col={};
+  Object.keys(alias).forEach(function(k){
+    col[k]=-1;
+    alias[k].forEach(function(name){
+      if(col[k]<0)col[k]=headers.indexOf(name);
+    });
+  });
+  var missing=[];
+  if(col.date<0)missing.push("日期");
+  if(col.fromAmount<0)missing.push("轉出金額");
+  if(missing.length)return {error:"找不到欄位："+missing.join("、"),headers:headers};
+  var get=function(r,k){return col[k]>=0?String(r[col[k]]==null?"":r[col[k]]).trim():""};
+  var rows=[],issues=[];
+  for(var i=1;i<table.length;i++){
+    var r=table[i],line=i+1;
+    var date=normalizeCsvDate(get(r,"date"));
+    if(!date){issues.push({line:line,reason:"日期無法辨識"});continue}
+    var fromAccount=get(r,"fromAccount"),toAccount=get(r,"toAccount");
+    if(!fromAccount||!toAccount){issues.push({line:line,reason:"轉出或轉入帳戶空白"});continue}
+    if(fromAccount===toAccount){issues.push({line:line,reason:"轉出與轉入帳戶相同"});continue}
+    var amount=parseCsvAmount(get(r,"fromAmount"));
+    if(amount==null){issues.push({line:line,reason:"轉出金額不是數字"});continue}
+    var currencyRaw=get(r,"fromCurrency");
+    var currency=resolveCsvCurrency(currencyRaw);
+    if(!currency){issues.push({line:line,reason:"不支援的轉出幣別「"+currencyRaw+"」"});continue}
+    var toCurrencyRaw=get(r,"toCurrency");
+    var toCurrency=toCurrencyRaw?resolveCsvCurrency(toCurrencyRaw):currency;
+    if(!toCurrency){issues.push({line:line,reason:"不支援的轉入幣別「"+toCurrencyRaw+"」"});continue}
+    var toAmountRaw=get(r,"toAmount");
+    var toAmount=toAmountRaw?parseCsvAmount(toAmountRaw)
+      :(toCurrency===currency?amount:null);
+    if(toAmount==null){issues.push({line:line,reason:"轉入金額不是數字"});continue}
+    var updatedTs=parseCsvUpdated(get(r,"updated"));
+    rows.push({
+      line:line,date:date,type:"transfer",amount:amount,currency:currency,
+      toAmount:toAmount,toCurrency:toCurrency,
+      category:"",parent:"",categoryIsParent:false,
+      account:fromAccount,toAccount:toAccount,member:"",
+      tags:parseCsvTags(get(r,"tags")),note:get(r,"note"),uuid:get(r,"uuid"),
+      updatedTs:updatedTs,duplicate:false
+    });
+  }
+  return {rows:rows,issues:issues,headers:headers,totalRows:table.length-1,kind:"transfer"};
+}
 function parseTiantianCSV(text){
   var table=parseDelimited(text);
   if(!table.length)return {error:"檔案是空的",headers:[]};
   var headers=table[0].map(function(h){return String(h).trim().replace(/\s+/g,"")});
+  if(headers.indexOf("轉出帳戶")>=0&&headers.indexOf("轉入帳戶")>=0)
+    return parseTiantianTransferCSV(table,headers);
   var alias={
     date:["日期"],category:["類別","分類"],parent:["大類別"],
     amount:["金額"],currency:["貨幣","幣別"],account:["帳戶"],
@@ -9419,15 +9497,15 @@ function parseTiantianCSV(text){
     var r=table[i],line=i+1;
     var date=normalizeCsvDate(get(r,"date"));
     if(!date){issues.push({line:line,reason:"日期無法辨識"});continue}
-    var amountRaw=get(r,"amount").replace(/[^0-9.\-]/g,"");
-    var amount=Math.abs(parseFloat(amountRaw));
-    if(!(amount>=0)){issues.push({line:line,reason:"金額不是數字"});continue}
     var kindRaw=get(r,"kind");
     var type=null;
     if(kindRaw==="支"||kindRaw==="支出"||/^expense$/i.test(kindRaw))type="expense";
     else if(kindRaw==="收"||kindRaw==="收入"||/^income$/i.test(kindRaw))type="income";
-    else if(kindRaw.indexOf("轉")>=0){issues.push({line:line,reason:"轉帳列（單列看不出轉入帳戶，先略過）"});continue}
+    else if(kindRaw.indexOf("轉")>=0){issues.push({line:line,reason:"收支檔裡的轉帳列（請另外匯入天天記帳的轉帳 CSV）"});continue}
     else{issues.push({line:line,reason:"收支區分無法辨識（"+(kindRaw||"空白")+"）"});continue}
+    var amountRaw=get(r,"amount").replace(/[^0-9.\-]/g,"");
+    var amount=Math.abs(parseFloat(amountRaw));
+    if(!(amount>=0)){issues.push({line:line,reason:"金額不是數字"});continue}
     var currencyRaw=get(r,"currency")||"TWD";
     var currency=CSV_CURRENCY_ALIAS[currencyRaw.toUpperCase()]||CSV_CURRENCY_ALIAS[currencyRaw];
     if(!currency){issues.push({line:line,reason:"不支援的貨幣「"+currencyRaw+"」"});continue}
@@ -9437,16 +9515,16 @@ function parseTiantianCSV(text){
     var tags=get(r,"tags").split(/[,，;；、|]/).map(function(s){
       return s.trim().replace(/^#+/,"");
     }).filter(Boolean);
-    var updatedTs=Date.parse(get(r,"updated").replace(" ","T"));
+    var updatedTs=parseCsvUpdated(get(r,"updated"));
     rows.push({
       line:line,date:date,type:type,amount:round2(amount),currency:currency,
       category:category,parent:get(r,"parent"),categoryIsParent:categoryIsParent,
       account:get(r,"account")||"現金",member:get(r,"member"),
       tags:tags,note:get(r,"note"),uuid:get(r,"uuid"),
-      updatedTs:isNaN(updatedTs)?0:updatedTs,duplicate:false
+      updatedTs:updatedTs,duplicate:false
     });
   }
-  return {rows:rows,issues:issues,headers:headers,totalRows:table.length-1};
+  return {rows:rows,issues:issues,headers:headers,totalRows:table.length-1,kind:"records"};
 }
 function guessCategoryIcon(name,type){
   var rules=[
@@ -9478,8 +9556,10 @@ function prepareCsvImport(parsed,fileName){
   var existingUuid={},existingComposite={};
   state.transactions.forEach(function(t){
     if(t.sourceUuid)existingUuid[String(t.sourceUuid).toLowerCase()]=true;
-    var acc=accountById(t.accountId),cat=categoryById(t.categoryId);
-    existingComposite[[t.date,t.type,t.amount,t.currency,acc?acc.name:"",cat?cat.name:"",t.note||""].join("|")]=true;
+    var acc=accountById(t.accountId),cat=categoryById(t.categoryId),
+      toAcc=accountById(t.toAccountId);
+    existingComposite[[t.date,t.type,t.amount,t.currency,acc?acc.name:"",
+      cat?cat.name:"",toAcc?toAcc.name:"",t.note||""].join("|")]=true;
   });
   var seenUuid={},dupCount=0;
   parsed.rows.forEach(function(r){
@@ -9487,21 +9567,26 @@ function prepareCsvImport(parsed,fileName){
       var key=r.uuid.toLowerCase();
       if(existingUuid[key]||seenUuid[key])r.duplicate=true;
       seenUuid[key]=true;
-    }else if(existingComposite[[r.date,r.type,r.amount,r.currency,r.account,r.category,r.note].join("|")]){
+    }else if(existingComposite[[r.date,r.type,r.amount,r.currency,r.account,
+      r.category||"",r.toAccount||"",r.note].join("|")]){
       r.duplicate=true;
     }
     if(r.duplicate)dupCount++;
   });
   var accMap={},accList=[];
-  parsed.rows.forEach(function(r){
-    if(!accMap[r.account]){
-      var exact=state.accounts.filter(function(a){return a.name===r.account})[0];
-      accMap[r.account]={name:r.account,count:0,currencies:{},
+  var noteAccount=function(name,currency){
+    if(!accMap[name]){
+      var exact=state.accounts.filter(function(a){return a.name===name})[0];
+      accMap[name]={name:name,count:0,currencies:{},
         defaultTarget:exact?exact.id:"new",exact:!!exact};
-      accList.push(accMap[r.account]);
+      accList.push(accMap[name]);
     }
-    accMap[r.account].count++;
-    accMap[r.account].currencies[r.currency]=(accMap[r.account].currencies[r.currency]||0)+1;
+    accMap[name].count++;
+    accMap[name].currencies[currency]=(accMap[name].currencies[currency]||0)+1;
+  };
+  parsed.rows.forEach(function(r){
+    noteAccount(r.account,r.currency);
+    if(r.type==="transfer")noteAccount(r.toAccount,r.toCurrency);
   });
   accList.forEach(function(a){
     a.mainCurrency=Object.keys(a.currencies).sort(function(x,y){
@@ -9515,6 +9600,7 @@ function prepareCsvImport(parsed,fileName){
      就直接用那個大類別本身，避免出現同名的大小類別各一個。 */
   var parentNamesUsed={};
   parsed.rows.forEach(function(r){
+    if(r.type==="transfer")return; /* 轉帳沒有分類 */
     if(r.parent&&r.parent!==r.category)parentNamesUsed[r.type+"|"+r.parent]=true;
     if(r.categoryIsParent)parentNamesUsed[r.type+"|"+r.category]=true;
   });
@@ -9527,6 +9613,7 @@ function prepareCsvImport(parsed,fileName){
     })[0];
   };
   parsed.rows.forEach(function(r){
+    if(r.type==="transfer")return;
     if(r.parent&&r.parent!==r.category)r.effParent=r.parent;
     else if(r.categoryIsParent||r.category===UNGROUPED_CATEGORY_NAME||
       parentNamesUsed[r.type+"|"+r.category]||reusableTop(r.category,r.type))r.effParent="";
@@ -9551,6 +9638,7 @@ function prepareCsvImport(parsed,fileName){
     parentSeen[pkey].count++;
   };
   parsed.rows.forEach(function(r){
+    if(r.type==="transfer")return;
     if(!r.effParent){
       noteParent(r.category,r.type); /* 類別本身就是大類別 */
       return;
@@ -9572,6 +9660,7 @@ function prepareCsvImport(parsed,fileName){
   });
   return {
     fileName:fileName,rows:parsed.rows,issues:parsed.issues,
+    kind:parsed.kind||"records",
     totalRows:parsed.totalRows,dupCount:dupCount,
     accounts:accList,newCats:newCats,newParents:newParents,
     otherMemberCount:parsed.rows.filter(function(r){return r.member&&r.member!=="自己"}).length
@@ -9579,9 +9668,11 @@ function prepareCsvImport(parsed,fileName){
 }
 function csvImportStats(ctx,skipDup){
   var list=ctx.rows.filter(function(r){return !(skipDup&&r.duplicate)});
-  var inc={},exp={},min="",max="";
+  var inc={},exp={},tr={},min="",max="";
+  var counts={income:0,expense:0,transfer:0};
   list.forEach(function(r){
-    var bucket=r.type==="income"?inc:exp;
+    var bucket=r.type==="income"?inc:(r.type==="expense"?exp:tr);
+    counts[r.type]=(counts[r.type]||0)+1;
     bucket[r.currency]=round2((bucket[r.currency]||0)+r.amount);
     if(!min||r.date<min)min=r.date;
     if(!max||r.date>max)max=r.date;
@@ -9590,8 +9681,16 @@ function csvImportStats(ctx,skipDup){
     var keys=Object.keys(b);
     return keys.length?keys.map(function(k){return fmtMoney(b[k],k)}).join("、"):"—";
   };
-  return {count:list.length,incomeText:fmtBucket(inc),expenseText:fmtBucket(exp),
+  return {count:list.length,counts:counts,incomeText:fmtBucket(inc),
+    expenseText:fmtBucket(exp),transferText:fmtBucket(tr),
     range:min?(min===max?min:min+" ～ "+max):"—"};
+}
+function csvStatsHtml(stats){
+  var lines=["日期範圍："+esc(stats.range)];
+  if(stats.counts.expense)lines.push("支出合計："+esc(stats.expenseText));
+  if(stats.counts.income)lines.push("收入合計："+esc(stats.incomeText));
+  if(stats.counts.transfer)lines.push("轉帳合計（轉出）："+esc(stats.transferText));
+  return lines.join("<br>");
 }
 function openCsvImportPreview(ctx){
   csvImportCtx=ctx;
@@ -9627,6 +9726,15 @@ function openCsvImportPreview(ctx){
       }).join("")+(ctx.newCats.length>30?'<span class="small muted">…還有 '+(ctx.newCats.length-30)+" 個</span>":"")+"</div>"
     :'<p class="small muted" style="margin:0">小類別都已存在，不需新建。</p>');
   var sample=ctx.rows.slice(0,5).map(function(r){
+    if(r.type==="transfer"){
+      var diff=(r.toCurrency!==r.currency||r.toAmount!==r.amount)
+        ?' <span class="muted">→ '+esc(fmtMoney(r.toAmount,r.toCurrency))+"</span>":"";
+      return '<div class="row"><span class="muted num">'+esc(r.date)+'</span>'+
+        '<span class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
+        "🔁 "+esc(r.account)+" → "+esc(r.toAccount)+diff+
+        (r.note?' <span class="muted">'+esc(r.note)+"</span>":"")+"</span>"+
+        '<b class="num">'+esc(fmtMoney(r.amount,r.currency))+"</b></div>";
+    }
     return '<div class="row"><span class="muted num">'+esc(r.date)+'</span>'+
       '<span class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
       esc(guessCategoryIcon(r.category,r.type))+" "+
@@ -9635,7 +9743,11 @@ function openCsvImportPreview(ctx){
       '<b class="num '+(r.type==="expense"?"neg":"pos")+'">'+(r.type==="expense"?"-":"+")+
       esc(fmtMoney(r.amount,r.currency))+"</b></div>";
   }).join("");
-  openModal("<h2>📥 匯入天天記帳"+
+  var catSection=ctx.kind==="transfer"
+    ?'<p class="small muted" style="margin-top:14px">轉帳紀錄不需要分類，會直接建立「轉出帳戶 → 轉入帳戶」的轉帳；跨幣別時轉出、轉入金額會照 CSV 的數字各自保留。</p>'
+    :"<h3 style=\"margin-top:16px\">將自動建立的分類（大類別 "+(ctx.newParents?ctx.newParents.length:0)+" 個、小類別 "+ctx.newCats.length+" 個）</h3>"+
+      '<p class="small muted" style="margin:0 0 8px">CSV 的「大類別」會建成大類別、「類別」建成它底下的小類別，之後圖表就能依大類別看花費。沒有大類別的類別會放到「未分類」底下，不會自己變成大類別。</p>'+catHtml;
+  openModal("<h2>📥 匯入天天記帳"+(ctx.kind==="transfer"?"轉帳":"")+
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
     '<p class="small muted" style="margin:0">'+esc(ctx.fileName)+" · 共 "+ctx.totalRows+" 列，先確認再寫入，不會直接覆蓋任何資料。</p>"+
     '<div class="imp-stats">'+
@@ -9643,19 +9755,19 @@ function openCsvImportPreview(ctx){
       '<div class="imp-stat"><div class="lab">重複（將略過）</div><div class="val num">'+ctx.dupCount+" 筆</div></div>"+
       '<div class="imp-stat"><div class="lab">無法匯入</div><div class="val num">'+ctx.issues.length+" 列</div></div>"+
     "</div>"+
-    '<p class="small" id="csvImpStats" style="margin:0 0 4px;line-height:1.7">日期範圍：'+esc(stats.range)+
-      "<br>支出合計："+esc(stats.expenseText)+"<br>收入合計："+esc(stats.incomeText)+"</p>"+
+    '<p class="small" id="csvImpStats" style="margin:0 0 4px;line-height:1.7">'+
+      csvStatsHtml(stats)+"</p>"+
     issueHtml+
     '<div class="field" style="margin-top:12px"><label for="csvLedger">匯入到哪個帳本</label>'+
       '<select id="csvLedger" aria-label="匯入到哪個帳本">'+ledgerOptions(activeLedger().id)+"</select></div>"+
     "<h3>帳戶對應</h3>"+(accHtml||'<p class="small muted">沒有可匯入的紀錄。</p>')+
     '<p class="small muted">新建帳戶的期初餘額為 0，餘額會依匯入的歷史紀錄計算；若和實際餘額有差，匯入後到「帳戶」調整期初餘額即可。</p>'+
-    "<h3 style=\"margin-top:16px\">將自動建立的分類（大類別 "+(ctx.newParents?ctx.newParents.length:0)+" 個、小類別 "+ctx.newCats.length+" 個）</h3>"+
-    '<p class="small muted" style="margin:0 0 8px">CSV 的「大類別」會建成大類別、「類別」建成它底下的小類別，之後圖表就能依大類別看花費。沒有大類別的類別會放到「未分類」底下，不會自己變成大類別。</p>'+catHtml+
+    catSection+
     '<label class="radio-card" style="margin-top:14px"><input type="checkbox" id="csvSkipDup" checked>'+
-      "<span><b>略過重複紀錄</b><span>用 UUID 判斷（沒有 UUID 時用日期＋金額＋帳戶＋分類＋備註比對），同一份檔案重複匯入不會變兩筆；已匯入的紀錄不會被更新。</span></span></label>"+
-    '<label class="radio-card"><input type="checkbox" id="csvParentTag">'+
-      "<span><b>另外把大類別加為標籤</b><span>大類別已經會建成真正的分類層級；勾選會再加上 #必要 這類標籤。</span></span></label>"+
+      "<span><b>略過重複紀錄</b><span>用 UUID 判斷（沒有 UUID 時用日期＋金額＋帳戶＋分類／轉入帳戶＋備註比對），同一份檔案重複匯入不會變兩筆；已匯入的紀錄不會被更新。</span></span></label>"+
+    (ctx.kind==="transfer"?""
+      :'<label class="radio-card"><input type="checkbox" id="csvParentTag">'+
+        "<span><b>另外把大類別加為標籤</b><span>大類別已經會建成真正的分類層級；勾選會再加上 #必要 這類標籤。</span></span></label>")+
     (ctx.otherMemberCount?'<p class="small muted">成員不是「自己」的有 '+ctx.otherMemberCount+" 筆，會加上「成員:名字」標籤保留。</p>":"")+
     (sample?'<h3 style="margin-top:16px">前幾筆預覽</h3><div class="imp-sample">'+sample+"</div>":"")+
     '<div class="actions"><button class="btn ghost" data-action="close-modal">取消</button>'+
@@ -9667,8 +9779,7 @@ function refreshCsvImportPreview(){
   var stats=csvImportStats(csvImportCtx,skip);
   var countEl=$("#csvImpCount"),statsEl=$("#csvImpStats"),btn=$("#csvImpBtn");
   if(countEl)countEl.textContent=stats.count+" 筆";
-  if(statsEl)statsEl.innerHTML="日期範圍："+esc(stats.range)+"<br>支出合計："+
-    esc(stats.expenseText)+"<br>收入合計："+esc(stats.incomeText);
+  if(statsEl)statsEl.innerHTML=csvStatsHtml(stats);
   if(btn){btn.textContent="匯入 "+stats.count+" 筆 🐾";btn.disabled=!stats.count}
 }
 function confirmCsvImport(){
@@ -9744,11 +9855,35 @@ function confirmCsvImport(){
     catCache[key]=cat;
     return cat;
   };
-  var made=0,now=Date.now();
+  var made=0,skippedSame=0,now=Date.now();
   ctx.rows.forEach(function(r,idx){
     if(skipDup&&r.duplicate)return;
     var acc=accBySourceName[r.account];
     if(!acc)return;
+    if(r.type==="transfer"){
+      var toAcc=accBySourceName[r.toAccount];
+      if(!toAcc)return;
+      if(toAcc.id===acc.id){skippedSame++;return}
+      /* 金額以轉出帳戶的幣別為準（編輯器也是這樣假設）；
+         帳戶幣別和 CSV 不同時換算，餘額才不會跑掉。
+         轉入金額同理換算到轉入帳戶幣別，同幣別時就是 CSV 的數字。 */
+      var accountAmount=round2(convert(r.amount,r.currency,acc.currency));
+      var amount=acc.currency===r.currency?r.amount:accountAmount;
+      state.transactions.push({
+        id:uid("tx"),ledgerId:ledger.id,type:"transfer",date:r.date,
+        amount:amount,currency:acc.currency,
+        baseAmount:round2(convert(amount,acc.currency,ledger.baseCurrency)),
+        accountAmount:accountAmount,
+        categoryId:null,accountId:acc.id,toAccountId:toAcc.id,
+        toAmount:round2(convert(r.toAmount,r.toCurrency,toAcc.currency)),
+        note:r.note,tags:r.tags.slice(),
+        parentCategory:"",member:"",
+        source:"tiantian",sourceUuid:r.uuid||"",
+        createdAt:r.updatedTs||(now-idx),updatedAt:r.updatedTs||now
+      });
+      made++;
+      return;
+    }
     var cat=findOrCreateCat(r.category,r.type,
       r.effParent!=null?r.effParent:
         ((r.parent&&r.parent!==r.category)?r.parent:UNGROUPED_CATEGORY_NAME));
@@ -9775,6 +9910,7 @@ function confirmCsvImport(){
   if(made>0){var gg=game();gg.coins+=impCoins;gg.tickets+=impTickets}
   commit();
   toast("匯入完成 "+made+" 筆到「"+ledger.name+"」"+
+    (skippedSame?"（"+skippedSame+" 筆因轉出、轉入對應到同一帳戶而略過）":"")+
     (made>0?"🐾 小屋獎勵 +"+impCoins+"🪙"+(impTickets?" +"+impTickets+"🎟️":""):""));
 }
 function decodeCsvBuffer(buf){
@@ -9796,8 +9932,11 @@ function handleCsvImportFile(file){
       if(parsed.error){
         openModal("<h2>📥 匯入天天記帳</h2>"+
           '<p style="line-height:1.7">這個檔案看起來不是天天記帳匯出的 CSV（'+esc(parsed.error)+"）。</p>"+
-          '<p class="small muted">預期的第一列欄位是：</p>'+
-          "<p><code>日期,類別,大類別,金額,貨幣,帳戶,成員,標籤,備註,收支區分,上次更新,UUID</code></p>"+
+          '<p class="small muted">天天記帳有兩種匯出檔，預期的第一列欄位是：</p>'+
+          '<p class="small muted" style="margin-bottom:2px">收支檔</p>'+
+          "<p style=\"margin-top:0\"><code>日期,類別,大類別,金額,貨幣,帳戶,成員,標籤,備註,收支區分,上次更新,UUID</code></p>"+
+          '<p class="small muted" style="margin-bottom:2px">轉帳檔</p>'+
+          "<p style=\"margin-top:0\"><code>日期,轉出帳戶,轉出金額,轉出幣別,轉入帳戶,轉入金額,轉入幣別,標籤,備註,上次更新,UUID</code></p>"+
           (parsed.headers&&parsed.headers.length
             ?'<p class="small muted">檔案的第一列是：'+esc(parsed.headers.join("、"))+"</p>":"")+
           '<div class="actions"><button class="btn" data-action="close-modal">知道了</button></div>');
