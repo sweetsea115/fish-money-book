@@ -128,6 +128,17 @@ a{color:var(--teal)}
 .sumcard.hero{background:linear-gradient(135deg,#9b7ede,#6a4bb5);color:#fff;border:0}
 .sumcard.hero .lab{color:rgba(255,255,255,.82)}
 @media(prefers-color-scheme:dark){.sumcard.hero{background:linear-gradient(135deg,#4a3482,#37255f)}}
+/* 帳戶頁：淨資產獨立一排（字級不變），資產／負債在下方縮小 */
+.acc-net{margin-bottom:10px}
+.acc-net .val{font-size:1.28rem}
+.acc-sub{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.acc-sub .sumcard{padding:10px 14px}
+.acc-sub .lab{font-size:.7rem}
+.acc-sub .val{font-size:1rem;margin-top:2px}
+@media(max-width:640px){.acc-net{padding:11px 10px}.acc-net .val{font-size:.95rem}
+  .acc-sub .sumcard{padding:9px 10px}.acc-sub .val{font-size:.86rem}}
+.viewtitle .title-actions{margin-left:auto;display:flex;gap:8px;flex:none}
+.viewtitle .title-actions .btn{margin-left:0}
 
 /* ---------- calendar ---------- */
 .monthbar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
@@ -360,31 +371,32 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:7px;p
   border:2px solid #ecd9ac;border-radius:20px;padding:9px 11px;min-height:74px;
   box-shadow:0 8px 22px rgba(122,84,40,.14)}
 .editbar .btn{min-width:96px}
-.radial-menu{position:absolute;z-index:9;width:196px;height:196px;pointer-events:none;
+.radial-menu{position:absolute;z-index:9;width:160px;height:160px;pointer-events:none;
   transform:translate(-50%,-50%);animation:radialPop .22s cubic-bezier(.2,1.4,.4,1)}
-.radial-menu::before{content:"";position:absolute;inset:16px;border-radius:50%;
-  background:rgba(255,248,231,.5);border:2px dashed rgba(160,124,79,.45)}
+.radial-menu::before{content:"";position:absolute;inset:12px;border-radius:50%;
+  background:rgba(255,248,231,.26);border:1.5px dashed rgba(160,124,79,.38)}
 @keyframes radialPop{from{transform:translate(-50%,-50%) scale(.62);opacity:0}}
 .radial-center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
-  width:76px;height:76px;border-radius:50%;background:rgba(255,248,231,.94);
-  border:2px solid #ecd9ac;display:flex;flex-direction:column;align-items:center;
-  justify-content:center;text-align:center;padding:7px;color:#6b4f2a;pointer-events:none;
-  box-shadow:0 4px 14px rgba(122,84,40,.16)}
-.radial-center b{font-size:.68rem;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;
+  width:60px;height:60px;border-radius:50%;background:rgba(255,248,231,.62);
+  border:1.5px solid rgba(236,217,172,.75);display:flex;flex-direction:column;align-items:center;
+  justify-content:center;text-align:center;padding:5px;color:#6b4f2a;pointer-events:none;
+  box-shadow:0 3px 10px rgba(122,84,40,.1);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.radial-center b{font-size:.6rem;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;
   -webkit-box-orient:vertical;overflow:hidden}
-.radial-center span{font-size:.58rem;color:#a07c4f;font-weight:800;margin-top:2px}
-.rbtn{position:absolute;width:48px;height:48px;min-height:48px;border-radius:50%;padding:0;
-  transform:translate(-50%,-50%);background:rgba(255,248,231,.97);border:2px solid #e6cf9f;
-  color:#6b4f2a;font-weight:900;font-size:19px;line-height:1;display:flex;flex-direction:column;
+.radial-center span{font-size:.52rem;color:#8a6a3e;font-weight:800;margin-top:1px}
+.rbtn{position:absolute;width:40px;height:40px;min-height:40px;border-radius:50%;padding:0;
+  transform:translate(-50%,-50%);background:rgba(255,248,231,.68);border:1.5px solid rgba(230,207,159,.8);
+  color:#6b4f2a;font-weight:900;font-size:16px;line-height:1;display:flex;flex-direction:column;
   align-items:center;justify-content:center;pointer-events:auto;
-  box-shadow:0 5px 14px rgba(122,84,40,.24);-webkit-touch-callout:none}
-.rbtn small{font-size:.58rem;font-weight:900;margin-top:1px}
-.rbtn:active{transform:translate(-50%,-50%) scale(.92);background:#ffefc9}
-.r-up{left:50%;top:12.2%}.r-down{left:50%;top:87.8%}
-.r-left{left:12.2%;top:50%}.r-right{left:87.8%;top:50%}
-.r-done{left:23.3%;top:23.3%;background:#dcf3e8;border-color:#a8dcbc;color:#2c7a4b;font-size:17px}
-.r-rotate{left:76.7%;top:23.3%;background:#ece3fb;border-color:#cdbcf2;color:#5d3fa3;font-size:17px}
-.r-unplace{left:76.7%;top:76.7%;background:#ffe6ee;border-color:#f6c9d8;color:#a63d5c;font-size:16px}
+  box-shadow:0 3px 10px rgba(122,84,40,.14);-webkit-touch-callout:none;
+  backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.rbtn small{font-size:.52rem;font-weight:900;margin-top:1px}
+.rbtn:active{transform:translate(-50%,-50%) scale(.92);background:rgba(255,239,201,.88)}
+.r-up{left:50%;top:12.5%}.r-down{left:50%;top:87.5%}
+.r-left{left:12.5%;top:50%}.r-right{left:87.5%;top:50%}
+.r-done{left:23.5%;top:23.5%;background:rgba(220,243,232,.7);border-color:rgba(168,220,188,.85);color:#2c7a4b;font-size:15px}
+.r-rotate{left:76.5%;top:23.5%;background:rgba(236,227,251,.7);border-color:rgba(205,188,242,.85);color:#5d3fa3;font-size:15px}
+.r-unplace{left:76.5%;top:76.5%;background:rgba(255,230,238,.7);border-color:rgba(246,201,216,.85);color:#a63d5c;font-size:14px}
 .longpress-ring{position:absolute;z-index:8;width:54px;height:54px;border-radius:50%;
   border:4px solid rgba(239,106,138,.9);pointer-events:none;opacity:.55;
   transform:translate(-50%,-50%) scale(.55);animation:lpRing .45s ease-out forwards;
@@ -1017,7 +1029,8 @@ var ui={
   chartMonth:monthKey(todayStr()),chartKind:"expense",chartMode:"month",chartYear:new Date().getFullYear(),
   chartLevel:"parent",chartDrill:null,
   gameTab:"room",gameRoom:"main",gameTheme:-1,gameCat:"all",gameSearch:"",
-  gameShopLimit:60,gameCatalogTheme:0,gameSel:null,gameEdit:false,radialPos:null,gameSpeech:null
+  gameShopLimit:60,gameCatalogTheme:0,gameSel:null,gameEdit:false,radialPos:null,gameSpeech:null,
+  accountEdit:false,accountDetail:null
 };
 var ICONS={
   calendar:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
@@ -1106,7 +1119,7 @@ function render(){
   window.scrollTo(0,0);
   startRoom();
 }
-function goto(view){ui.view=view;ui.gameSel=null;ui.gameEdit=false;if(view==="game")ui.gameTab="room";render()}
+function goto(view){ui.view=view;ui.gameSel=null;ui.gameEdit=false;ui.accountEdit=false;ui.accountDetail=null;if(view==="game")ui.gameTab="room";render()}
 
 /* ---------------- transaction row ---------------- */
 function txTitle(t){
@@ -1993,6 +2006,15 @@ function claimableCount(){
 
 /* ---- 動森式正面房間渲染（格子座標不變，只換投影） ---- */
 var ROOM_LAYOUT=null;
+/* 2D 備援房間四周留白：viewBox 向外擴一圈，整間房完整入鏡不裁切 */
+var ROOM_PAD_X=64,ROOM_PAD_Y=36;
+function roomSvgFit(sw,sh,L){
+  var vw=L.W+ROOM_PAD_X*2,vh=L.H+ROOM_PAD_Y*2;
+  var scale=Math.min(sw/vw,sh/vh);
+  return {scale:scale,
+    ox:(sw-vw*scale)/2+ROOM_PAD_X*scale,
+    oy:(sh-vh*scale)/2+ROOM_PAD_Y*scale};
+}
 function computeRoomLayout(roomId,commit){
   var vw=window.innerWidth||390,vh=window.innerHeight||700,cw,ch;
   if(vw<900){cw=Math.min(vw,860)-28;ch=vh-64-52-22-94}
@@ -2067,7 +2089,7 @@ function roomSvg(roomId){
   defs+='<radialGradient id="vig" cx=".5" cy=".42" r=".85">'+
     '<stop offset=".72" stop-color="rgba(122,84,40,0)"/><stop offset="1" stop-color="rgba(122,84,40,.13)"/></radialGradient>';
   defs+="</defs>";
-  var s='<svg id="roomSvg" viewBox="0 0 '+W+" "+H+'" preserveAspectRatio="xMidYMid slice" role="img" aria-label="'+esc(room.name)+'，芋圓的房間">'+defs;
+  var s='<svg id="roomSvg" viewBox="'+(-ROOM_PAD_X)+" "+(-ROOM_PAD_Y)+" "+(W+ROOM_PAD_X*2)+" "+(H+ROOM_PAD_Y*2)+'" preserveAspectRatio="xMidYMid meet" role="img" aria-label="'+esc(room.name)+'，芋圓的房間">'+defs;
   var floorPoly=pts([[0,L.sideY],[L.backL,L.floorY],[L.backR,L.floorY],[W,L.sideY],[W,H],[0,H]]);
   if(garden){
     s+='<rect width="'+W+'" height="'+H+'" fill="url(#skyG)"/>';
@@ -2744,8 +2766,8 @@ function positionRadialMenu(){
     var v=wp.project(R3.camera);
     x=(v.x*0.5+0.5)*sw;y=(-v.y*0.5+0.5)*sh;
   }else if(typeof ROOM_LAYOUT!=="undefined"&&ROOM_LAYOUT){
-    var L=ROOM_LAYOUT,scale=Math.max(sw/L.W,sh/L.H);
-    var ox=(sw-L.W*scale)/2,oy=(sh-L.H*scale)/2,pt;
+    var L=ROOM_LAYOUT,fit=roomSvgFit(sw,sh,L),scale=fit.scale;
+    var ox=fit.ox,oy=fit.oy,pt;
     if(it.cat==="wall")pt=wallSlotPos(found.entry.wall||0,found.entry.slot||0);
     else{
       var sz2=effSize(it,found.entry);
@@ -2755,8 +2777,8 @@ function positionRadialMenu(){
     x=ox+pt[0]*scale;y=oy+pt[1]*scale;
   }
   if(x==null)return;
-  x=Math.max(102,Math.min(sw-102,x));
-  y=Math.max(104,Math.min(sh-104,y));
+  x=Math.max(84,Math.min(sw-84,x));
+  y=Math.max(86,Math.min(sh-86,y));
   if(menu.__rx!=null&&Math.abs(menu.__rx-x)<0.6&&Math.abs(menu.__ry-y)<0.6)return;
   menu.__rx=x;menu.__ry=y;
   menu.style.left=x+"px";menu.style.top=y+"px";
@@ -2802,7 +2824,7 @@ function gameRoomTab(){
     '<button class="locbtn" data-action="game-location" aria-label="切換地點，目前在'+esc(room.name)+'">📍 切換地點</button>'+
     '<div class="room-dialogue"><span class="dlg-name">芋圓</span>'+
       '<p id="roomSpeechText">'+esc(gameSpeech())+"</p></div>"+
-    '<div class="room-hint" aria-hidden="true">長按家具移動・拖曳空白轉動視角</div>'+
+    '<div class="room-hint" aria-hidden="true">長按家具移動・雙指縮放・拖曳轉視角</div>'+
     '<div class="cam-btns" aria-label="3D 視角">'+
       '<button data-action="game-cam" data-dir="-1" aria-label="視角往左轉">↺</button>'+
       '<button data-action="game-cam-reset" aria-label="視角回到正面">⌂</button>'+
@@ -3140,7 +3162,9 @@ function spawnHearts(){
   }else{
     if(!ROOM_LAYOUT)return;
     var pos=gridToScreen(catState.x,catState.y);
-    leftPct=pos[0]/ROOM_LAYOUT.W*100;topPct=(pos[1]-130*pos[2])/ROOM_LAYOUT.H*100;
+    var fit2=roomSvgFit(wrap.clientWidth||1,wrap.clientHeight||1,ROOM_LAYOUT);
+    leftPct=(fit2.ox+pos[0]*fit2.scale)/(wrap.clientWidth||1)*100;
+    topPct=(fit2.oy+(pos[1]-130*pos[2])*fit2.scale)/(wrap.clientHeight||1)*100;
   }
   for(var i=0;i<5;i++){
     var h=document.createElement("span");
@@ -3156,10 +3180,10 @@ function spawnHearts(){
 var dragState=null;
 function svgPoint(ev){
   var svg=$("#roomSvg");if(!svg||!ROOM_LAYOUT)return null;
-  var r=svg.getBoundingClientRect(),W=ROOM_LAYOUT.W,H=ROOM_LAYOUT.H;
-  var scale=Math.max(r.width/W,r.height/H);
-  var ox=r.left+(r.width-W*scale)/2,oy=r.top+(r.height-H*scale)/2;
-  return {x:(ev.clientX-ox)/scale,y:(ev.clientY-oy)/scale};
+  var r=svg.getBoundingClientRect();
+  var fit=roomSvgFit(r.width,r.height,ROOM_LAYOUT);
+  return {x:(ev.clientX-r.left-fit.ox)/fit.scale,
+          y:(ev.clientY-r.top-fit.oy)/fit.scale};
 }
 document.addEventListener("contextmenu",function(ev){
   if(ev.target.closest&&ev.target.closest("#roomWrap"))ev.preventDefault();
@@ -4399,6 +4423,18 @@ function buildRoomShell(roomId){
   var g=new THREE.Group();
   var garden=roomId==="garden",attic=roomId==="attic";
   var wallIt=surfaceItem(roomId,"wall"),floorIt=surfaceItem(roomId,"floor");
+  /* 底座下的柔和影子：整間房縮小入鏡、四周留白時，娃娃屋像放在桌面上 */
+  var blobTex=canvasTex(256,256,function(ctx){
+    var gr=ctx.createRadialGradient(128,128,10,128,128,126);
+    gr.addColorStop(0,"rgba(96,66,38,.34)");
+    gr.addColorStop(0.62,"rgba(96,66,38,.18)");
+    gr.addColorStop(1,"rgba(96,66,38,0)");
+    ctx.fillStyle=gr;ctx.fillRect(0,0,256,256);
+  });
+  var blob=mesh3(new THREE.PlaneGeometry(14.5,14.5),
+    new THREE.MeshBasicMaterial({map:blobTex,transparent:true,depthWrite:false}),0,-0.62,0);
+  blob.rotation.x=-Math.PI/2;blob.castShadow=false;blob.receiveShadow=false;
+  g.add(blob);
   /* 娃娃屋底座 */
   var plinth=put(g,rbox3(8.9,0.55,8.9,garden?"#8a6a4a":"#c99a68",0.14,0.8),0,-0.3,0);
   plinth.castShadow=false;
@@ -4741,6 +4777,44 @@ function bowl3D(x,z,body,rim,isFood){
 
 /* ---- 3D 場景啟動 / 互動 / 動畫迴圈 ---- */
 function gridToWorld(gx,gy){return {x:gx-4,z:gy-4}}
+/* 取景距離：依舞台比例算出能看見房間全貌的鏡頭距離，
+   底座四角與牆頂都入鏡，四周各留約 7% 空白，不再被畫面裁切 */
+function roomFrameRadius(aspect,roomId,az,pol,target){
+  var pts=[],i,j;
+  for(i=0;i<2;i++)for(j=0;j<2;j++){
+    var cx=i?4.45:-4.45,cz=j?4.45:-4.45;
+    pts.push([cx,-0.58,cz],[cx,0,cz]);
+  }
+  pts.push([-4.39,3.65,-4.39],[4.39,3.65,-4.39],
+           [-4.39,3.65,4.39],[-4.39,0,4.39],[4.39,0,-4.39]);
+  if(roomId==="attic") /* 斜屋頂比牆更高、更外擴 */
+    pts.push([-5.0,5.0,-4.35],[-5.0,5.0,4.35],
+             [-4.35,4.65,-4.95],[4.35,4.65,-4.95]);
+  if(roomId==="garden") /* 大樹樹冠 */
+    pts.push([-3.55,3.55,-3.45],[3.6,3.25,-3.55]);
+  var cam=new THREE.PerspectiveCamera(38,aspect,0.1,160);
+  var v=new THREE.Vector3();
+  function fits(r){
+    cam.position.set(
+      target.x+r*Math.sin(pol)*Math.sin(az),
+      target.y+r*Math.cos(pol),
+      target.z+r*Math.sin(pol)*Math.cos(az));
+    cam.lookAt(target);
+    cam.updateMatrixWorld();cam.updateProjectionMatrix();
+    for(var k=0;k<pts.length;k++){
+      v.set(pts[k][0],pts[k][1],pts[k][2]).project(cam);
+      if(Math.abs(v.x)>0.86||Math.abs(v.y)>0.88)return false;
+    }
+    return true;
+  }
+  var lo=8,hi=64;
+  if(fits(lo))return lo;
+  for(var n=0;n<28;n++){
+    var mid=(lo+hi)/2;
+    if(fits(mid))hi=mid;else lo=mid;
+  }
+  return hi;
+}
 function initRoom3D(host){
   var roomId=ui.gameRoom;
   var renderer=new THREE.WebGLRenderer({antialias:!R3_SOFTWARE,alpha:true});
@@ -4751,13 +4825,14 @@ function initRoom3D(host){
   renderer.toneMappingExposure=0.94;
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.domElement.className="room3d-canvas";
-  renderer.domElement.setAttribute("aria-label",roomDef(roomId).name+" 3D 房間，長按家具移動，點芋圓摸摸她，拖曳空白轉動視角");
+  renderer.domElement.setAttribute("aria-label",roomDef(roomId).name+" 3D 房間，長按家具移動，點芋圓摸摸她，拖曳空白轉動視角，雙指或滾輪縮放");
   host.appendChild(renderer.domElement);
   var scene=new THREE.Scene();
   var bgCols={main:"#f7dfc8",attic:"#d9c8ec",garden:"#bfe6f7"};
   scene.background=new THREE.Color(bgCols[roomId]||bgCols.main);
-  scene.fog=new THREE.Fog(new THREE.Color(bgCols[roomId]||bgCols.main),22,42);
-  var camera=new THREE.PerspectiveCamera(36,1,0.1,80);
+  /* 鏡頭拉遠看全貌後距離約 30–40，霧要退到更遠才不會把房間洗白 */
+  scene.fog=new THREE.Fog(new THREE.Color(bgCols[roomId]||bgCols.main),58,120);
+  var camera=new THREE.PerspectiveCamera(38,1,0.1,160);
   /* 燈光 */
   scene.add(new THREE.HemisphereLight(0xfff4e0,0xb08968,0.78));
   scene.add(new THREE.AmbientLight(0xffffff,0.16));
@@ -4773,11 +4848,12 @@ function initRoom3D(host){
   var fill=new THREE.DirectionalLight(0xd6e8ff,0.4);
   fill.position.set(-6,5,7);
   scene.add(fill);
-  var startAz=(host.clientWidth||390)/Math.max(1,host.clientHeight||600)<0.8?0.36:0.5;
+  var startAz=(host.clientWidth||390)/Math.max(1,host.clientHeight||600)<0.8?0.32:0.45;
   R3={renderer:renderer,scene:scene,camera:camera,host:host,roomId:roomId,
-    anims:[],lightCount:0,raf:0,ro:null,items:{},cat:null,
-    az:startAz,azT:startAz,pol:1.16,polT:1.16,radius:12,radiusT:12,
-    target:new THREE.Vector3(0,0.88,-0.3),drag:null,pointers:{},
+    anims:[],lightCount:0,raf:0,ro:null,items:{},cat:null,framed:false,
+    az:startAz,azT:startAz,pol:1.12,polT:1.12,radius:32,radiusT:32,
+    /* 目標略偏左前，抵銷透視讓前角放大的不對稱，房間在畫面裡置中留白 */
+    target:new THREE.Vector3(-0.35,0.95,0.1),drag:null,pointers:{},
     reduced:!!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches),
     lastTs:performance.now(),catYaw:0.5,catBaseY:0,blinkAt:0};
   scene.add(buildRoomShell(roomId));
@@ -4838,8 +4914,11 @@ function initRoom3D(host){
     var w=host.clientWidth||320,h=host.clientHeight||420;
     renderer.setSize(w,h,false);
     camera.aspect=w/h;
-    var base=camera.aspect<0.72?13.1:camera.aspect<1?11.8:camera.aspect<1.45?10.6:9.8;
-    if(!R3.userZoom)R3.radiusT=base;
+    var base=roomFrameRadius(camera.aspect,roomId,R3.azT,R3.polT,R3.target);
+    if(!R3.userZoom){
+      R3.radiusT=base;
+      if(!R3.framed){R3.radius=base;R3.framed=true}
+    }
     camera.updateProjectionMatrix();
   }
   R3.resize=resize;
@@ -4902,11 +4981,13 @@ function updateSelRing(){
 function rotateCam3D(dir){
   if(!R3)return;
   R3.azT=Math.max(0.02,Math.min(1.18,R3.azT+dir*0.42));
+  /* 沒手動縮放時，轉角度也重新取景，房間全貌保持入鏡留白 */
+  if(!R3.userZoom)R3.resize();
 }
 function resetCam3D(){
   if(!R3)return;
-  R3.azT=R3.host.clientWidth/Math.max(1,R3.host.clientHeight)<0.8?0.36:0.5;
-  R3.polT=1.16;R3.userZoom=false;R3.resize();
+  R3.azT=R3.host.clientWidth/Math.max(1,R3.host.clientHeight)<0.8?0.32:0.45;
+  R3.polT=1.12;R3.userZoom=false;R3.resize();
 }
 function raycastAt(ev){
   var rect=R3.renderer.domElement.getBoundingClientRect();
@@ -4985,7 +5066,7 @@ function bindRoom3DPointer(canvas){
       var d=Math.hypot(ps[0].x-ps[1].x,ps[0].y-ps[1].y);
       if(d>10){
         R3.userZoom=true;
-        R3.radiusT=Math.max(8,Math.min(17.5,R3.radiusT*R3.pinchDist/d));
+        R3.radiusT=Math.max(8,Math.min(52,R3.radiusT*R3.pinchDist/d));
         R3.pinchDist=d;
       }
       return;
@@ -5104,7 +5185,7 @@ function bindRoom3DPointer(canvas){
     if(!R3)return;
     ev.preventDefault();
     R3.userZoom=true;
-    R3.radiusT=Math.max(8,Math.min(17.5,R3.radiusT+(ev.deltaY>0?0.9:-0.9)));
+    R3.radiusT=Math.max(8,Math.min(52,R3.radiusT*(ev.deltaY>0?1.09:0.92)));
   },{passive:false});
 }
 function syncCat3D(dt,ts){
@@ -5650,7 +5731,83 @@ function viewCharts(){
 
 /* ---------------- accounts view ---------------- */
 var ACCOUNT_TYPES={cash:"現金",bank:"銀行",credit:"信用卡",ewallet:"電子錢包",investment:"投資",other:"其他"};
+/* 這筆紀錄對某帳戶造成的增減（帳戶幣別），與 accountBalance 同一套算法 */
+function accountTxDelta(t,acc){
+  var d=0;
+  if(t.type==="expense"&&t.accountId===acc.id)d-=(t.accountAmount!=null?t.accountAmount:convert(t.amount,t.currency,acc.currency));
+  else if(t.type==="income"&&t.accountId===acc.id)d+=(t.accountAmount!=null?t.accountAmount:convert(t.amount,t.currency,acc.currency));
+  else if(t.type==="transfer"){
+    if(t.accountId===acc.id)d-=(t.accountAmount!=null?t.accountAmount:t.amount);
+    if(t.toAccountId===acc.id)d+=(t.toAmount!=null?t.toAmount:convert(t.amount,t.currency,acc.currency));
+  }
+  return round2(d);
+}
+function accountTxRow(t,acc){
+  var cat=categoryById(t.categoryId);
+  var icon=t.type==="transfer"?"🔁":(cat?cat.icon:"🧺");
+  var bg=t.type==="transfer"?"var(--teal-soft)":(cat?cat.color+"26":"var(--surface2)");
+  var d=accountTxDelta(t,acc);
+  var sub=[];
+  var parentCat=categoryParent(cat);
+  if(parentCat)sub.push(parentCat.name);
+  if(t.type==="transfer")sub.push(t.toAccountId===acc.id&&t.accountId!==acc.id?"轉入":"轉出");
+  if(state.ledgers.length>1){var lg=ledgerById(t.ledgerId);if(lg)sub.push(lg.name)}
+  if(t.note)sub.push(t.note);
+  if(t.recurringId)sub.push("週期");
+  var tags=(t.tags||[]).map(function(x){return '<span class="tag">#'+esc(x)+"</span>"}).join("");
+  var orig=t.currency!==acc.currency?"<span>"+esc(fmtMoney(t.amount,t.currency))+"</span>":"";
+  return '<button class="tx" data-action="edit-tx" data-id="'+esc(t.id)+'" aria-label="編輯 '+esc(txTitle(t))+'">'+
+    '<span class="ic" style="background:'+esc(bg)+'">'+esc(icon)+"</span>"+
+    '<span class="grow"><span class="tt">'+esc(txTitle(t))+"</span>"+
+    '<span class="ts" style="display:block">'+esc(sub.join(" · "))+(tags?" "+tags:"")+"</span></span>"+
+    '<span class="ta"><b class="num '+(d>0?"pos":d<0?"neg":"")+'">'+(d>0?"+":d<0?"-":"")+
+    esc(fmtMoney(Math.abs(d),acc.currency))+"</b>"+orig+"</span></button>";
+}
+/* 非編輯模式點帳戶：顯示該帳戶明細 */
+function viewAccountDetail(acc){
+  var bal=accountBalance(acc);
+  var list=sortedTx(state.transactions.filter(function(t){
+    return t.accountId===acc.id||t.toAccountId===acc.id;
+  }));
+  var groups={},order=[];
+  list.forEach(function(t){
+    if(!groups[t.date]){groups[t.date]=[];order.push(t.date)}
+    groups[t.date].push(t);
+  });
+  var body=order.map(function(date){
+    var inc=0,exp=0;
+    groups[date].forEach(function(t){
+      var d=accountTxDelta(t,acc);
+      if(d>0)inc+=d;else exp-=d;
+    });
+    return '<div class="daygroup"><div class="dg-head"><span>'+esc(date)+" 週"+weekdayName(date)+"</span>"+
+      '<span class="sums num"><span class="pos">+'+esc(fmtNum(round2(inc),acc.currency))+
+      '</span> <span class="neg">-'+esc(fmtNum(round2(exp),acc.currency))+"</span></span></div>"+
+      groups[date].map(function(t){return accountTxRow(t,acc)}).join("")+"</div>";
+  }).join("");
+  var opening=+acc.opening||0;
+  var openingRow=opening?'<div class="tx"><span class="ic" style="background:var(--surface2)">🏁</span>'+
+    '<span class="grow"><span class="tt">期初餘額</span>'+
+    '<span class="ts" style="display:block">開始記帳前帳戶裡已有的錢</span></span>'+
+    '<span class="ta"><b class="num '+(opening>0?"pos":"neg")+'">'+(opening>0?"+":"-")+
+    esc(fmtMoney(Math.abs(opening),acc.currency))+"</b></span></div>":"";
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="account-back" style="margin-left:0" aria-label="回到帳戶列表">‹ 帳戶</button>'+
+    '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
+    esc(acc.icon||"💵")+" "+esc(acc.name)+"</span></h1>"+
+  '<div class="sumcard hero acc-net"><div class="lab">目前餘額 · '+
+    esc(ACCOUNT_TYPES[acc.type]||acc.type)+" · "+esc(acc.currency)+
+    (acc.archived?" · 已封存":"")+(acc.includeInAssets===false?" · 不計入資產":"")+"</div>"+
+    '<div class="val num">'+esc(fmtMoney(bal,acc.currency))+"</div></div>"+
+  '<p class="small muted" style="margin:0 2px 10px">共 '+list.length+" 筆紀錄（含轉帳），點任一筆可以編輯。</p>"+
+  '<section class="card">'+(body||'<div class="empty"><span class="big">🐠</span>這個帳戶還沒有紀錄</div>')+
+    openingRow+"</section>";
+}
 function viewAccounts(){
+  if(ui.accountDetail){
+    var detailAcc=accountById(ui.accountDetail);
+    if(detailAcc)return viewAccountDetail(detailAcc);
+    ui.accountDetail=null;
+  }
   var base=activeLedger().baseCurrency;
   var assets=totalAssets(base);
   var pos=0,negSum=0;
@@ -5659,24 +5816,29 @@ function viewAccounts(){
     var v=convert(accountBalance(a),a.currency,base);
     if(v>=0)pos+=v;else negSum+=v;
   });
+  var edit=!!ui.accountEdit;
   var rows=state.accounts.map(function(a){
     var bal=accountBalance(a);
     var conv=a.currency!==base?'<span class="tiny muted" style="display:block">≈ '+esc(fmtMoney(convert(bal,a.currency,base),base))+"</span>":"";
-    return '<button class="listrow" data-action="edit-account" data-id="'+esc(a.id)+'" '+(a.archived?'style="opacity:.45"':"")+">"+
+    return '<button class="listrow" data-action="'+(edit?"edit-account":"account-detail")+'" data-id="'+esc(a.id)+'" '+
+      'aria-label="'+(edit?"編輯帳戶 ":"查看帳戶明細 ")+esc(a.name)+'" '+(a.archived?'style="opacity:.45"':"")+">"+
       '<span class="ic" style="background:'+esc(a.color||"#0e7c86")+'26">'+esc(a.icon||"💵")+"</span>"+
       '<span class="grow"><b>'+esc(a.name)+'</b><span class="small muted" style="display:block">'+
         esc(ACCOUNT_TYPES[a.type]||a.type)+" · "+esc(a.currency)+(a.archived?" · 已封存":"")+
         (a.includeInAssets===false?" · 不計入資產":"")+"</span></span>"+
-      '<span style="text-align:right"><b class="num '+(bal<0?"neg":"")+'">'+esc(fmtMoney(bal,a.currency))+"</b>"+conv+"</span></button>";
+      '<span style="text-align:right"><b class="num '+(bal<0?"neg":"")+'">'+esc(fmtMoney(bal,a.currency))+"</b>"+conv+"</span>"+
+      '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+(edit?"✏️":"›")+"</span></button>";
   }).join("");
-  return '<h1 class="viewtitle">帳戶<button class="btn sm" data-action="edit-account">＋ 新增帳戶</button></h1>'+
-  '<div class="summary sum3">'+
-    '<div class="sumcard hero"><div class="lab">淨資產（'+esc(base)+'）</div><div class="val num">'+esc(fmtMoney(assets,base))+"</div></div>"+
+  return '<h1 class="viewtitle">帳戶<span class="title-actions">'+
+    '<button class="btn sm" data-action="edit-account">＋ 新增帳戶</button>'+
+    '<button class="btn '+(edit?"":"ghost ")+'sm" data-action="account-edit-toggle" aria-pressed="'+edit+'">'+
+    (edit?"完成":"編輯帳戶")+"</button></span></h1>"+
+  '<div class="sumcard hero acc-net"><div class="lab">淨資產（'+esc(base)+'）</div><div class="val num">'+esc(fmtMoney(assets,base))+"</div></div>"+
+  '<div class="acc-sub">'+
     '<div class="sumcard"><div class="lab">資產</div><div class="val num pos">'+esc(fmtMoney(pos,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">負債／應繳</div><div class="val num neg">'+esc(fmtMoney(negSum,base))+"</div></div></div>"+
-  '<section class="card">'+(rows||'<div class="empty">還沒有帳戶</div>')+"</section>"+
-  '<div class="row wrap"><button class="btn ghost" data-action="add-tx" data-type="transfer">🔁 帳戶轉帳</button>'+
-  '<span class="small muted">信用卡刷卡會讓餘額變負數，繳卡費時用「轉帳」從銀行轉入信用卡即可，不會重複算支出。</span></div>';
+  (edit?'<p class="small muted" style="margin:0 2px 10px">編輯模式：點帳戶進入設定畫面；按「完成」回到看明細。</p>':"")+
+  '<section class="card">'+(rows||'<div class="empty">還沒有帳戶</div>')+"</section>";
 }
 
 /* ---------------- budgets view ---------------- */
@@ -7325,6 +7487,9 @@ document.addEventListener("click",function(ev){
         commit();toast("已刪除");
       },true);break}
     case "edit-account":openAccountEditor(el.getAttribute("data-id"));break;
+    case "account-edit-toggle":ui.accountEdit=!ui.accountEdit;render();break;
+    case "account-detail":ui.accountDetail=el.getAttribute("data-id");render();break;
+    case "account-back":ui.accountDetail=null;render();break;
     case "edit-ledger":openLedgerEditor(el.getAttribute("data-id"));break;
     case "edit-category":openCategoryEditor(el.getAttribute("data-id"),
         {parentId:el.getAttribute("data-parent"),type:el.getAttribute("data-type")});break;
