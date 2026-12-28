@@ -83,6 +83,10 @@ a{color:var(--teal)}
 .syncpill.busy .sdot{background:var(--amber);animation:pulse 1s infinite}
 .syncpill.dirty .sdot{background:var(--amber)}
 .syncpill.err{color:var(--coral)} .syncpill.err .sdot{background:var(--coral)}
+.storage-banner{background:var(--amber-soft);border:1px solid var(--amber);color:var(--ink);
+  border-radius:14px;padding:10px 13px;margin-bottom:12px;font-size:.84rem;line-height:1.6}
+.storage-banner button{font-weight:900;color:var(--teal-dark);text-decoration:underline;
+  min-height:0;padding:0 2px}
 @keyframes pulse{50%{opacity:.35}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
@@ -171,6 +175,7 @@ a{color:var(--teal)}
 .tx .ta{text-align:right;flex:none}
 .tx .ta b{font-size:1.02rem}
 .tx .ta span{display:block;font-size:.72rem;color:var(--muted)}
+.tx .ta .bal{font-size:.7rem;margin-top:2px;white-space:nowrap}
 .daygroup{margin-bottom:6px}
 .daygroup .dg-head{display:flex;justify-content:space-between;align-items:baseline;padding:12px 6px 4px;font-weight:900}
 .daygroup .dg-head .sums{font-size:.8rem;font-weight:700}
@@ -604,6 +609,7 @@ button.yt-row:hover{background:var(--surface2)}
         <span class="sdot"></span><span id="syncPillText">本機儲存</span>
       </button>
     </div>
+    <div id="storageBanner" class="storage-banner" hidden></div>
     <div id="app"></div>
   </main>
 </div>
@@ -620,7 +626,7 @@ button.yt-row:hover{background:var(--surface2)}
 "use strict";
 /* ============================================================
    Fish Money Book — 單檔記帳程式（GitHub Pages 可直接部署）
-   資料：本機快取（localStorage）＋ Google Drive 自動同步。
+   資料：本機雙份儲存（localStorage＋IndexedDB 備份鏡像）＋ Google Drive 自動同步。
    若已申請好 Google OAuth Client ID，可直接填在下一行，
    之後每個裝置打開就能連雲端，不必再手動貼上。
    ============================================================ */
@@ -740,7 +746,7 @@ function seedState(){
   var cats=seedCategories();
   var rates={};CURRENCIES.forEach(function(c){rates[c.code]=c.rate});
   return {
-    version:3,updatedAt:Date.now(),
+    version:3,updatedAt:0,
     ledgers:[{id:ledgerId,name:"日常生活",baseCurrency:"TWD",icon:"🐾",color:"#7c5cbf",createdAt:Date.now()}],
     accounts:[
       {id:uid("acc"),name:"現金",type:"cash",currency:"TWD",opening:0,icon:"💵",color:"#1d9e75",archived:false,includeInAssets:true},
@@ -756,32 +762,165 @@ function seedState(){
     }
   };
 }
+/* ---- 本機持久化 ----
+   資料同時存兩份在本機：localStorage（同步、開啟立刻讀到）＋
+   IndexedDB 備份鏡像（容量大得多）。localStorage 塞不下（例如匯入
+   多年紀錄）或被瀏覽器清掉時，開啟時會自動從 IndexedDB 還原較新的
+   那份。載入失敗時絕不拿空白資料覆寫舊資料。 */
+var storageProtect=false;   /* 舊資料讀不出來時，保護它不被空白種子覆寫 */
+var storageWritable=null;   /* localStorage 是否真的寫得進去 */
+var localSaveError="";      /* 最近一次本機儲存失敗原因（顯示在狀態列與橫幅） */
+var userEditedSinceLoad=false;
 var state=loadState();
+function parseStoredState(raw){
+  var s;
+  try{s=JSON.parse(raw)}catch(e){return null}
+  if(!s||!Array.isArray(s.ledgers))return null;
+  s.ledgers=s.ledgers.filter(function(x){return x&&typeof x==="object"&&x.id});
+  if(!s.ledgers.length)return null;
+  var base=seedState();
+  s.settings=Object.assign({},base.settings,
+    (s.settings&&typeof s.settings==="object"&&!Array.isArray(s.settings))?s.settings:{});
+  s.rates=Object.assign({},base.rates,
+    (s.rates&&typeof s.rates==="object")?s.rates:{});
+  ["accounts","categories","transactions","budgets","recurring"].forEach(function(k){
+    s[k]=Array.isArray(s[k])?s[k].filter(function(x){return x&&typeof x==="object"}):[];
+  });
+  if(!s.settings.clientId&&DEFAULT_GOOGLE_CLIENT_ID)s.settings.clientId=DEFAULT_GOOGLE_CLIENT_ID;
+  /* 修復步驟各自保護：任何一步出錯都不能讓整份資料被丟掉 */
+  try{migrateCategories(s)}catch(e){}
+  try{ensureGame(s)}catch(e){try{s.game=freshGame(s.transactions.length)}catch(e2){}}
+  return s;
+}
 function loadState(){
-  try{
-    var raw=localStorage.getItem(LS_KEY);
-    if(raw){
-      var s=JSON.parse(raw);
-      if(s&&s.ledgers&&s.ledgers.length){
-        var base=seedState();
-        s.settings=Object.assign({},base.settings,s.settings||{});
-        s.rates=Object.assign({},base.rates,s.rates||{});
-        ["accounts","categories","transactions","budgets","recurring"].forEach(function(k){if(!Array.isArray(s[k]))s[k]=[]});
-        if(!s.settings.clientId&&DEFAULT_GOOGLE_CLIENT_ID)s.settings.clientId=DEFAULT_GOOGLE_CLIENT_ID;
-        if(migrateCategories(s)){
-          try{localStorage.setItem(LS_KEY,JSON.stringify(s))}catch(e){}
-        }
-        ensureGame(s);
-        return s;
-      }
-    }
-  }catch(e){/* 本機快取損毀時重新開始 */}
+  var raw=null;
+  try{raw=localStorage.getItem(LS_KEY);storageWritable=true}
+  catch(e){storageWritable=false}
+  if(raw){
+    var s=parseStoredState(raw);
+    if(s)return s;
+    /* 舊資料還在但讀不出來：保留原封不動（另存一份備份鍵），
+       畫面先用空白開始，但絕不覆寫；IndexedDB 有好副本會自動還原。 */
+    storageProtect=true;
+    try{
+      if(!localStorage.getItem(LS_KEY+"-corrupt-backup"))
+        localStorage.setItem(LS_KEY+"-corrupt-backup",raw);
+    }catch(e){}
+  }
   return seedState();
 }
+/* ---- IndexedDB 備份鏡像 ---- */
+var idbPromise=null,idbSaveTimer=null,idbPendingJson=null;
+function openIDB(){
+  if(idbPromise)return idbPromise;
+  idbPromise=new Promise(function(resolve){
+    try{
+      if(!window.indexedDB)return resolve(null);
+      var req=indexedDB.open("fish-money-book-db",1);
+      req.onupgradeneeded=function(){req.result.createObjectStore("kv")};
+      req.onsuccess=function(){resolve(req.result)};
+      req.onerror=function(){resolve(null)};
+      req.onblocked=function(){resolve(null)};
+    }catch(e){resolve(null)}
+  });
+  return idbPromise;
+}
+function flushIDB(){
+  var json=idbPendingJson;
+  if(!json)return;
+  idbPendingJson=null;
+  openIDB().then(function(db){
+    if(!db)return;
+    try{db.transaction("kv","readwrite").objectStore("kv").put(json,"state")}catch(e){}
+  });
+}
+function mirrorToIDB(json,immediate){
+  idbPendingJson=json;
+  clearTimeout(idbSaveTimer);
+  if(immediate)flushIDB();
+  else idbSaveTimer=setTimeout(flushIDB,150);
+}
+function readIDB(){
+  return openIDB().then(function(db){
+    if(!db)return null;
+    return new Promise(function(resolve){
+      try{
+        var rq=db.transaction("kv","readonly").objectStore("kv").get("state");
+        rq.onsuccess=function(){resolve(rq.result||null)};
+        rq.onerror=function(){resolve(null)};
+      }catch(e){resolve(null)}
+    });
+  });
+}
+/* 開啟時檢查備份鏡像：比目前這份新（或目前是空白種子）就還原。
+   使用者已經開始操作就不打擾，避免蓋掉剛輸入的內容。 */
+function restoreFromIDB(){
+  readIDB().then(function(json){
+    if(!json||userEditedSinceLoad)return;
+    var s=parseStoredState(json);
+    if(!s)return;
+    if((s.updatedAt||0)>(state.updatedAt||0)){
+      state=s;storageProtect=false;
+      var made=0;
+      try{made=generateRecurring()}catch(e){}
+      if(made>0){state.settings.dirty=true;state.updatedAt=Date.now()}
+      saveLocal();render();
+      toast("已從本機備份還原你的資料 🐾");
+    }else if(!storageProtect&&(state.updatedAt||0)>0){
+      mirrorToIDB(JSON.stringify(state));
+    }
+  }).catch(function(){});
+}
+function isEmbedded(){
+  try{return window.self!==window.top}catch(e){return true}
+}
+function updateStorageBanner(){
+  var el=document.getElementById("storageBanner");
+  if(!el)return;
+  var msg="";
+  if(localSaveError)msg="⚠️ "+localSaveError;
+  else if(storageWritable===false)
+    msg="⚠️ 這個環境不允許保存資料，重新整理後就會消失。請改用 GitHub Pages 網址開啟，或先匯出 JSON 備份。";
+  else if(storageProtect)
+    msg="⚠️ 本機舊資料讀取失敗，已保留原始資料不覆寫。若畫面是空白的，請連接 Google Drive 或匯入 JSON 備份還原。";
+  else if(isEmbedded()&&!accessToken)
+    msg="ℹ️ 你正在預覽／內嵌環境使用，這裡的本機資料重新整理後可能消失。正式記帳請用 GitHub Pages 網址開啟，並連接 Google Drive 自動備份。";
+  el.hidden=!msg;
+  el.innerHTML=msg?esc(msg)+
+    ' <button data-action="goto" data-view="sync">前往雲端同步</button>':"";
+}
 function saveLocal(){
-  try{localStorage.setItem(LS_KEY,JSON.stringify(state))}catch(e){toast("本機儲存空間不足，請先匯出備份")}
+  if(storageProtect)return false; /* 不拿空白資料覆寫讀不出來的舊資料 */
+  var json;
+  try{json=JSON.stringify(state)}
+  catch(e){localSaveError="資料序列化失敗，請先匯出 JSON 備份。";updateStorageBanner();return false}
+  var ok=false,quota=false;
+  try{
+    localStorage.setItem(LS_KEY,json);
+    ok=localStorage.getItem(LS_KEY)===json; /* 寫完讀回驗證，真的存進去才算數 */
+    storageWritable=true;
+  }catch(e){
+    try{localStorage.getItem(LS_KEY);quota=true}catch(e2){storageWritable=false}
+  }
+  if(ok){
+    if(localSaveError){localSaveError="";updateStorageBanner()}
+  }else{
+    var msg=quota
+      ?"資料太大，本機快取存不下，已改存備份資料庫。建議連接 Google Drive 或匯出 JSON，雙重保險。"
+      :"這個環境不允許保存資料，重新整理後就會消失。請改用 GitHub Pages 網址開啟，或先匯出 JSON 備份。";
+    if(localSaveError!==msg){
+      localSaveError=msg;
+      /* 延後提示，避免被操作成功的 toast 蓋掉而沒看到 */
+      setTimeout(function(){if(localSaveError===msg)toast(msg)},700);
+    }
+    updateStorageBanner();
+  }
+  mirrorToIDB(json,!ok);
+  if(typeof updateSyncPill==="function")updateSyncPill();
+  return ok;
 }
 function commit(opts){
+  storageProtect=false;userEditedSinceLoad=true;
   state.updatedAt=Date.now();
   state.settings.dirty=true;
   saveLocal();
@@ -1107,6 +1246,7 @@ function renderChrome(){
   var fab=document.querySelector(".fab");
   if(fab)fab.style.display=ui.view==="game"?"none":"";
   updateSyncPill();
+  updateStorageBanner();
 }
 function render(){
   disposeRoom3D();
@@ -1858,9 +1998,17 @@ function ensureGame(s){
   }
   var d=freshGame(0),g=s.game;
   Object.keys(d).forEach(function(k){if(g[k]===undefined)g[k]=d[k]});
-  GAME_ROOMS.forEach(function(r){
-    if(!Array.isArray(g.placed[r.id]))g.placed[r.id]=[];
-    if(!g.surfaces[r.id])g.surfaces[r.id]={wall:null,floor:null};
+  if(!g.placed||typeof g.placed!=="object")g.placed={main:[],attic:[],garden:[]};
+  if(!g.surfaces||typeof g.surfaces!=="object")g.surfaces={};
+  if(!g.themeBonus||typeof g.themeBonus!=="object")g.themeBonus={};
+  if(!Array.isArray(g.tasksClaimed))g.tasksClaimed=[];
+  /* 注意：載入存檔時 GAME_ROOMS 可能還沒定義（定義在檔案後段），
+     不能直接用它，否則丟例外會讓整份存檔被當成損毀而清掉。 */
+  var roomIds=(typeof GAME_ROOMS!=="undefined"&&GAME_ROOMS)
+    ?GAME_ROOMS.map(function(r){return r.id}):["main","attic","garden"];
+  roomIds.forEach(function(roomId){
+    if(!Array.isArray(g.placed[roomId]))g.placed[roomId]=[];
+    if(!g.surfaces[roomId])g.surfaces[roomId]={wall:null,floor:null};
   });
   if(!g.owned||typeof g.owned!=="object")g.owned={};
   if(!g.care||typeof g.care!=="object")g.care={date:"",feed:0,water:0,play:0};
@@ -5742,7 +5890,7 @@ function accountTxDelta(t,acc){
   }
   return round2(d);
 }
-function accountTxRow(t,acc){
+function accountTxRow(t,acc,balAfter){
   var cat=categoryById(t.categoryId);
   var icon=t.type==="transfer"?"🔁":(cat?cat.icon:"🧺");
   var bg=t.type==="transfer"?"var(--teal-soft)":(cat?cat.color+"26":"var(--surface2)");
@@ -5756,12 +5904,14 @@ function accountTxRow(t,acc){
   if(t.recurringId)sub.push("週期");
   var tags=(t.tags||[]).map(function(x){return '<span class="tag">#'+esc(x)+"</span>"}).join("");
   var orig=t.currency!==acc.currency?"<span>"+esc(fmtMoney(t.amount,t.currency))+"</span>":"";
-  return '<button class="tx" data-action="edit-tx" data-id="'+esc(t.id)+'" aria-label="編輯 '+esc(txTitle(t))+'">'+
+  var balNote=balAfter!=null?'<span class="bal num">餘額 '+esc(fmtMoney(balAfter,acc.currency))+"</span>":"";
+  return '<button class="tx" data-action="edit-tx" data-id="'+esc(t.id)+'" aria-label="編輯 '+esc(txTitle(t))+
+    (balAfter!=null?"，此筆後餘額 "+esc(fmtMoney(balAfter,acc.currency)):"")+'">'+
     '<span class="ic" style="background:'+esc(bg)+'">'+esc(icon)+"</span>"+
     '<span class="grow"><span class="tt">'+esc(txTitle(t))+"</span>"+
     '<span class="ts" style="display:block">'+esc(sub.join(" · "))+(tags?" "+tags:"")+"</span></span>"+
     '<span class="ta"><b class="num '+(d>0?"pos":d<0?"neg":"")+'">'+(d>0?"+":d<0?"-":"")+
-    esc(fmtMoney(Math.abs(d),acc.currency))+"</b>"+orig+"</span></button>";
+    esc(fmtMoney(Math.abs(d),acc.currency))+"</b>"+balNote+orig+"</span></button>";
 }
 /* 非編輯模式點帳戶：顯示該帳戶明細 */
 function viewAccountDetail(acc){
@@ -5769,6 +5919,12 @@ function viewAccountDetail(acc){
   var list=sortedTx(state.transactions.filter(function(t){
     return t.accountId===acc.id||t.toAccountId===acc.id;
   }));
+  /* 每筆交易後的帳戶餘額：清單由新到舊，最新一筆就是目前餘額，往下逐筆扣回該筆增減 */
+  var balAfter={},running=bal;
+  list.forEach(function(t){
+    balAfter[t.id]=running;
+    running=round2(running-accountTxDelta(t,acc));
+  });
   var groups={},order=[];
   list.forEach(function(t){
     if(!groups[t.date]){groups[t.date]=[];order.push(t.date)}
@@ -5783,14 +5939,15 @@ function viewAccountDetail(acc){
     return '<div class="daygroup"><div class="dg-head"><span>'+esc(date)+" 週"+weekdayName(date)+"</span>"+
       '<span class="sums num"><span class="pos">+'+esc(fmtNum(round2(inc),acc.currency))+
       '</span> <span class="neg">-'+esc(fmtNum(round2(exp),acc.currency))+"</span></span></div>"+
-      groups[date].map(function(t){return accountTxRow(t,acc)}).join("")+"</div>";
+      groups[date].map(function(t){return accountTxRow(t,acc,balAfter[t.id])}).join("")+"</div>";
   }).join("");
   var opening=+acc.opening||0;
   var openingRow=opening?'<div class="tx"><span class="ic" style="background:var(--surface2)">🏁</span>'+
     '<span class="grow"><span class="tt">期初餘額</span>'+
     '<span class="ts" style="display:block">開始記帳前帳戶裡已有的錢</span></span>'+
     '<span class="ta"><b class="num '+(opening>0?"pos":"neg")+'">'+(opening>0?"+":"-")+
-    esc(fmtMoney(Math.abs(opening),acc.currency))+"</b></span></div>":"";
+    esc(fmtMoney(Math.abs(opening),acc.currency))+'</b><span class="bal num">餘額 '+
+    esc(fmtMoney(opening,acc.currency))+"</span></span></div>":"";
   return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="account-back" style="margin-left:0" aria-label="回到帳戶列表">‹ 帳戶</button>'+
     '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
     esc(acc.icon||"💵")+" "+esc(acc.name)+"</span></h1>"+
@@ -5970,6 +6127,8 @@ function viewMore(){
 
 /* ---------------- sync view ---------------- */
 function syncStatusInfo(){
+  if(localSaveError)return {cls:"err",text:"本機儲存失敗"};
+  if(storageWritable===false)return {cls:"err",text:"無法保存資料"};
   if(syncBusy)return {cls:"busy",text:"儲存中…"};
   if(syncError)return {cls:"err",text:"同步失敗，點此查看"};
   if(accessToken){
@@ -5998,6 +6157,11 @@ function viewSync(){
   '<section class="card"><h2>同步狀態</h2>'+
     '<p style="margin:6px 0 4px"><b>'+esc(status)+"</b></p>"+
     (syncError?'<p class="neg small">⚠️ '+esc(syncError)+"</p>":"")+
+    '<p class="small '+(localSaveError||storageWritable===false?"neg":"muted")+'">本機儲存：'+
+    esc(localSaveError?localSaveError
+      :storageWritable===false?"這個環境不允許保存，重新整理後資料會消失，請用 GitHub Pages 網址開啟。"
+      :storageProtect?"舊資料讀取失敗，已保留不覆寫；連接 Drive 或匯入備份可還原。"
+      :"正常（本機快取＋備份資料庫雙份，重新整理不會消失）")+"</p>"+
     '<p class="small muted">帳本資料會存成你 Google Drive 裡的一個檔案（'+esc(DRIVE_FILE_NAME)+
     '），權限只限這個程式自己建立的檔案，看不到你雲端裡的其他內容。程式放在公開 GitHub 也沒關係，別人打開只會連到他自己的雲端。</p>'+
     '<div class="row wrap" style="margin-top:10px">'+
@@ -7520,7 +7684,7 @@ document.addEventListener("click",function(ev){
     case "sync-download":downloadFromDrive();break;
     case "clientid-save":{
       var cid=($("#clientIdInput")||{}).value||"";
-      state.settings.clientId=cid.trim();saveLocal();render();
+      state.settings.clientId=cid.trim();userEditedSinceLoad=true;saveLocal();render();
       toast(cid.trim()?"Client ID 已儲存，按「連接 Google Drive」開始":"Client ID 已清除");
       break}
     case "sync-mode-save":{
@@ -7528,7 +7692,7 @@ document.addEventListener("click",function(ev){
       var mins=parseInt(($("#intervalMin")||{}).value,10);
       state.settings.syncMode=mode;
       if(mins>=1&&mins<=60)state.settings.intervalMin=mins;
-      saveLocal();restartIntervalTimer();render();
+      userEditedSinceLoad=true;saveLocal();restartIntervalTimer();render();
       toast(mode==="auto"?"已改為每次動作自動儲存":mode==="interval"?"已改為每 "+state.settings.intervalMin+" 分鐘定時儲存":"已改為手動儲存");
       scheduleSync();break}
     case "conflict-local":
@@ -7769,10 +7933,10 @@ document.addEventListener("keydown",function(ev){
 window.addEventListener("online",function(){
   if(accessToken&&state.settings.dirty)uploadToDrive({});
 });
-window.addEventListener("beforeunload",function(){saveLocal()});
+window.addEventListener("beforeunload",function(){saveLocal();flushIDB()});
 document.addEventListener("visibilitychange",function(){
   if(document.hidden){
-    saveLocal();
+    saveLocal();flushIDB();
     if(accessToken&&state.settings.dirty&&state.settings.syncMode==="auto")uploadToDrive({});
   }
 });
@@ -7784,6 +7948,10 @@ document.addEventListener("visibilitychange",function(){
   saveLocal();
   restartIntervalTimer();
   render();
+  restoreFromIDB();
+  if(navigator.storage&&navigator.storage.persist){
+    try{navigator.storage.persist().catch(function(){})}catch(e){}
+  }
   if(made>0)toast("已自動記帳 "+made+" 筆週期收支 🔁");
 })();
 </script>
