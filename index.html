@@ -609,6 +609,43 @@ button.yt-row:hover{background:var(--surface2)}
 .rankrow .ramt{text-align:right;white-space:nowrap}
 .rankrow .ramt .pct{color:var(--muted);font-size:.76rem;font-weight:700;margin-left:6px}
 @media(max-width:430px){.rankrow{grid-template-columns:minmax(72px,1fr) 1.4fr auto;font-size:.84rem;gap:7px}}
+
+/* ---------- 帳戶分組 / 每月結餘 / 日期設定 / 明細版面 ---------- */
+.acc-group-head{display:flex;align-items:center;gap:8px;margin:0 2px 4px}
+.acc-group-head .gname{font-weight:900}
+.acc-group-head .gcount{font-size:.72rem;color:var(--muted);font-weight:700}
+.acc-group-head .gsum{margin-left:auto;font-weight:900;white-space:nowrap}
+.accrow{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
+.accrow:last-child{border-bottom:0}
+.accrow .listrow{border-bottom:0;flex:1;min-width:0}
+.move-btns{display:flex;flex-direction:column;gap:4px;flex:none}
+.move-btns button{width:38px;height:30px;min-height:30px;border-radius:9px;background:var(--surface2);
+  border:1px solid var(--line);font-size:.8rem;font-weight:900;color:var(--teal-dark)}
+.move-btns button:disabled{opacity:.35;cursor:not-allowed}
+.monthrow{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px 4px;border-bottom:1px solid var(--line)}
+.monthrow:last-child{border-bottom:0}
+.monthrow .grow{min-width:0}
+.monthrow .mt{font-weight:900}
+.monthrow .ms{font-size:.78rem;color:var(--muted);display:block;margin-top:2px;line-height:1.5}
+.monthrow .mend{text-align:right;flex:none}
+.monthrow .mend .lab{font-size:.7rem;color:var(--muted);font-weight:700;display:block}
+.list-page .card{padding:10px 14px}
+.searchbar{align-items:stretch}
+.searchbar input{height:46px}
+.searchbar .list-month-select{flex:none;width:142px;max-width:42vw;border:1.5px solid var(--line);
+  background:var(--surface);border-radius:14px;padding:10px;box-shadow:var(--shadow-sm);height:46px}
+.tx .tt{display:block}
+.tx .ta{max-width:44%}
+.donut{width:196px;height:196px}
+.donut .center{padding:38px}
+.donut .center b{font-size:1.02rem}
+.date-setting-row{display:grid;grid-template-columns:1fr 152px;gap:10px;align-items:center;
+  padding:10px 2px;border-bottom:1px dashed var(--line)}
+.date-setting-row select{width:100%;border:1.5px solid var(--line);background:var(--surface2);
+  border-radius:11px;padding:9px 10px;font-weight:800;min-height:44px}
+.date-setting-row .dsl b{display:block}
+.date-setting-row .dsl span{font-size:.78rem;color:var(--muted);line-height:1.5}
+@media(max-width:430px){.date-setting-row{grid-template-columns:1fr 130px}}
 </style>
 </head>
 <body>
@@ -777,6 +814,7 @@ function seedState(){
     categories:cats,transactions:[],budgets:[],recurring:[],rates:rates,game:freshGame(0),
     settings:{
       activeLedgerId:ledgerId,syncMode:"auto",intervalMin:5,
+      monthStartDay:1,weekStartDay:0,monthStartAdjust:"none",
       clientId:DEFAULT_GOOGLE_CLIENT_ID||"",driveFileId:"",
       lastSyncAt:0,lastDriveModifiedTime:"",lastSyncedUpdatedAt:0,dirty:false
     }
@@ -946,7 +984,7 @@ function commit(opts){
   saveLocal();
   updateSyncPill();
   scheduleSync();
-  if(!opts||opts.render!==false)render();
+  if(!opts||opts.render!==false)render(opts);
 }
 function activeLedger(){
   var l=state.ledgers.filter(function(x){return x.id===state.settings.activeLedgerId})[0];
@@ -1160,10 +1198,56 @@ function totalAssets(baseCurrency){
   });
   return round2(sum);
 }
+/* ---- 月份期別：月開始日（1–28）＋假日調整 ----
+   期別以 ym（例如 2026-08）標示，實際範圍是該月開始日到下一個
+   期別開始日前一天。開始日遇週六日可提前到前一個週五、或往後
+   到下一個週一。預設每月 1 日不調整 = 一般曆月。 */
+function dateSettings(){
+  var st=(typeof state!=="undefined"&&state&&state.settings)||{};
+  var d=parseInt(st.monthStartDay,10);if(!(d>=1&&d<=28))d=1;
+  var w=parseInt(st.weekStartDay,10);if(!(w>=0&&w<=6))w=0;
+  var adj=["none","early","late"].indexOf(st.monthStartAdjust)>=0?st.monthStartAdjust:"none";
+  return {monthStartDay:d,weekStartDay:w,monthStartAdjust:adj};
+}
+function addDays(dateStr,n){var d=parseDate(dateStr);d.setDate(d.getDate()+n);return fmtDate(d)}
+function periodStartDate(ym){
+  var st=dateSettings(),p=ym.split("-");
+  var d=new Date(+p[0],(+p[1])-1,st.monthStartDay),dow=d.getDay();
+  if(st.monthStartAdjust==="early"&&(dow===0||dow===6))d.setDate(d.getDate()-(dow===0?2:1));
+  else if(st.monthStartAdjust==="late"&&(dow===0||dow===6))d.setDate(d.getDate()+(dow===0?1:2));
+  return fmtDate(d);
+}
+function periodRange(ym){
+  var start=periodStartDate(ym),next=periodStartDate(addMonths(ym,1));
+  return {start:start,end:addDays(next,-1),nextStart:next};
+}
+function periodLength(ym){
+  var r=periodRange(ym);
+  return Math.round((parseDate(r.end)-parseDate(r.start))/86400000)+1;
+}
+function isCalendarMonthPeriod(){
+  var st=dateSettings();return st.monthStartDay===1&&st.monthStartAdjust==="none";
+}
+function periodKeyOfDate(dateStr){
+  if(isCalendarMonthPeriod())return monthKey(dateStr);
+  var ym=monthKey(dateStr);
+  /* 假日調整可能把起始日推到上／下個月（例如 28 日往後推到下月 2 日），
+     期別可能和曆月差兩個月，所以用迴圈找真正包含這天的期別 */
+  while(dateStr<periodStartDate(ym))ym=addMonths(ym,-1);
+  while(dateStr>=periodStartDate(addMonths(ym,1)))ym=addMonths(ym,1);
+  return ym;
+}
+function currentPeriodKey(){return periodKeyOfDate(todayStr())}
+function shortDate(dateStr){var p=dateStr.split("-");return (+p[1])+"/"+(+p[2])}
+function periodRangeLabel(ym){var r=periodRange(ym);return shortDate(r.start)+"–"+shortDate(r.end)}
+function periodLabel(ym){
+  var p=ym.split("-"),base=(+p[0])+" 年 "+(+p[1])+" 月";
+  return isCalendarMonthPeriod()?base:base+"（"+periodRangeLabel(ym)+"）";
+}
 function monthTotals(ledgerId,ym){
-  var inc=0,exp=0;
+  var inc=0,exp=0,r=periodRange(ym);
   ledgerTx(ledgerId).forEach(function(t){
-    if(monthKey(t.date)!==ym)return;
+    if(t.date<r.start||t.date>r.end)return;
     if(t.type==="income")inc+=t.baseAmount;
     else if(t.type==="expense")exp+=t.baseAmount;
   });
@@ -1182,14 +1266,14 @@ function dayTotals(ledgerId,date){
 /* ---------------- UI state ---------------- */
 var ui={
   view:"game",
-  month:monthKey(todayStr()),
+  month:currentPeriodKey(),
   selectedDate:todayStr(),
   search:"",listType:"all",listMonth:"all",
-  chartMonth:monthKey(todayStr()),chartKind:"expense",chartMode:"month",chartYear:new Date().getFullYear(),
-  chartLevel:"parent",chartDrill:null,
+  chartMonth:currentPeriodKey(),chartKind:"expense",chartMode:"month",chartYear:+currentPeriodKey().slice(0,4),
+  chartLevel:"parent",chartDrills:{},
   gameTab:"room",gameRoom:"main",gameTheme:-1,gameCat:"all",gameSearch:"",
   gameShopLimit:60,gameCatalogTheme:0,gameSel:null,gameEdit:false,radialPos:null,gameSpeech:null,
-  accountEdit:false,accountDetail:null
+  accountEdit:false,accountDetail:null,accountMonth:null
 };
 var ICONS={
   calendar:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
@@ -1268,7 +1352,8 @@ function renderChrome(){
   updateSyncPill();
   updateStorageBanner();
 }
-function render(){
+function render(opts){
+  var keepY=(opts&&opts.keepScroll)?window.scrollY:0;
   disposeRoom3D();
   renderChrome();
   var app=$("#app");
@@ -1276,10 +1361,10 @@ function render(){
     budgets:viewBudgets,recurring:viewRecurring,manage:viewManage,sync:viewSync,more:viewMore,
     game:viewGame,tasks:viewTasks};
   app.innerHTML=(views[ui.view]||viewGame)();
-  window.scrollTo(0,0);
+  window.scrollTo(0,keepY);
   startRoom();
 }
-function goto(view){ui.view=view;ui.gameSel=null;ui.gameEdit=false;ui.accountEdit=false;ui.accountDetail=null;if(view==="game")ui.gameTab="room";render()}
+function goto(view){ui.view=view;ui.gameSel=null;ui.gameEdit=false;ui.accountEdit=false;ui.accountDetail=null;ui.accountMonth=null;if(view==="game")ui.gameTab="room";render()}
 
 /* ---------------- transaction row ---------------- */
 function txTitle(t){
@@ -2283,7 +2368,7 @@ function gameRewardForTx(tx){
 }
 function dailyTasks(){
   var g=game();gameDayReset(g);
-  var today=todayStr(),ym=monthKey(today);
+  var today=todayStr(),ym=currentPeriodKey();
   var ledger=activeLedger(),base=ledger.baseCurrency;
   var todayTx=state.transactions.filter(function(t){return t.date===today});
   var todayExp=todayTx.filter(function(t){return t.type==="expense"});
@@ -2293,7 +2378,7 @@ function dailyTasks(){
     return /飲料|咖啡|手搖|奶茶|珍珠/.test(name);
   });
   var budget=state.budgets.filter(function(b){return b.ledgerId===ledger.id&&!b.categoryId})[0];
-  var dayTarget=budget&&budget.amount>0?budget.amount/daysInMonth(ym):goalInBase(500);
+  var dayTarget=budget&&budget.amount>0?budget.amount/periodLength(ym):goalInBase(500);
   var todaySpend=dayTotals(ledger.id,today).expense;
   var monthNet=monthTotals(ledger.id,ym).balance;
   var defs=[
@@ -7941,9 +8026,9 @@ function viewCalendar(){
   var ym=ui.month,tot=monthTotals(ledger.id,ym);
   var assets=totalAssets(base);
   var p=ym.split("-"),year=+p[0],mon=+p[1];
-  var firstDow=new Date(year,mon-1,1).getDay();
-  var dim=daysInMonth(ym);
-  var prevDim=daysInMonth(addMonths(ym,-1));
+  var range=periodRange(ym),weekStart=dateSettings().weekStartDay;
+  var lead=(parseDate(range.start).getDay()-weekStart+7)%7;
+  var periodDays=periodLength(ym);
   /* 每日收支類型（綠點收入、紅點支出、灰點轉帳；0 元也算一筆紀錄） */
   var flags={};
   ledgerTx(ledger.id).forEach(function(t){
@@ -7951,15 +8036,16 @@ function viewCalendar(){
     f[t.type]=true;
   });
   var cells="";
-  ["日","一","二","三","四","五","六"].forEach(function(d,i){
-    cells+='<div class="dow'+(i===0?" sun":i===6?" sat":"")+'">'+d+"</div>";
-  });
-  var totalCells=Math.ceil((firstDow+dim)/7)*7;
+  for(var k=0;k<7;k++){
+    var dow=(weekStart+k)%7;
+    cells+='<div class="dow'+(dow===0?" sun":dow===6?" sat":"")+'">'+"日一二三四五六"[dow]+"</div>";
+  }
+  var totalCells=Math.ceil((lead+periodDays)/7)*7;
+  var firstCell=addDays(range.start,-lead);
   for(var i=0;i<totalCells;i++){
-    var dayNum=i-firstDow+1,dateStr,other=false;
-    if(dayNum<1){dateStr=addMonths(ym,-1)+"-"+pad(prevDim+dayNum);other=true;dayNum=prevDim+dayNum}
-    else if(dayNum>dim){dateStr=addMonths(ym,1)+"-"+pad(dayNum-dim);other=true;dayNum=dayNum-dim}
-    else dateStr=ym+"-"+pad(dayNum);
+    var dateStr=addDays(firstCell,i);
+    var dayNum=+dateStr.slice(8);
+    var other=dateStr<range.start||dateStr>range.end;
     var f=flags[dateStr]||{};
     var dots=(f.income?'<i class="d-inc"></i>':"")+(f.expense?'<i class="d-exp"></i>':"")+(f.transfer?'<i class="d-tr"></i>':"");
     var label=dateStr+(f.income?"，有收入":"")+(f.expense?"，有支出":"")+(f.transfer?"，有轉帳":"");
@@ -7982,14 +8068,14 @@ function viewCalendar(){
   }
   return '<div class="cal-page">'+
   '<div class="summary cal-summary">'+
-    '<div class="sumcard hero"><div class="lab">🐟 '+mon+' 月結餘（'+esc(base)+'）</div><div class="val num">'+esc(fmtMoney(tot.balance,base))+"</div></div>"+
+    '<div class="sumcard hero"><div class="lab">🐟 '+mon+' 月結餘'+(isCalendarMonthPeriod()?"":" "+periodRangeLabel(ym))+'（'+esc(base)+'）</div><div class="val num">'+esc(fmtMoney(tot.balance,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">收入</div><div class="val num pos">+'+esc(fmtNum(tot.income,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">支出</div><div class="val num neg">-'+esc(fmtNum(tot.expense,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">總資產</div><div class="val num">'+esc(fmtMoney(assets,base))+"</div></div>"+
   "</div>"+
   '<section class="card cal-card" aria-label="行事曆">'+
     '<div class="monthbar"><button class="iconbtn" data-action="month-move" data-n="-1" aria-label="上個月">‹</button>'+
-    '<div class="mtitle num">'+year+" 年 "+mon+" 月</div>"+
+    '<div class="mtitle num">'+esc(periodLabel(ym))+"</div>"+
     '<button class="chip" data-action="month-today">今天</button>'+
     '<button class="iconbtn" data-action="month-move" data-n="1" aria-label="下個月">›</button></div>'+
     '<div class="cal">'+cells+"</div>"+
@@ -8011,9 +8097,10 @@ function viewCalendar(){
 function viewList(){
   var ledger=activeLedger(),base=ledger.baseCurrency;
   var q=ui.search.trim().toLowerCase();
+  var listRange=ui.listMonth!=="all"?periodRange(ui.listMonth):null;
   var list=ledgerTx(ledger.id).filter(function(t){
     if(ui.listType!=="all"&&t.type!==ui.listType)return false;
-    if(ui.listMonth!=="all"&&monthKey(t.date)!==ui.listMonth)return false;
+    if(listRange&&(t.date<listRange.start||t.date>listRange.end))return false;
     if(!q)return true;
     var hay=[txTitle(t),categoryPathLabel(categoryById(t.categoryId)),t.note||"",String(t.amount),
       (t.tags||[]).join(" "),t.parentCategory||"",t.member||"",
@@ -8022,9 +8109,9 @@ function viewList(){
   });
   list=sortedTx(list);
   var months={};
-  ledgerTx(ledger.id).forEach(function(t){months[monthKey(t.date)]=true});
+  ledgerTx(ledger.id).forEach(function(t){months[periodKeyOfDate(t.date)]=true});
   var monthOpts='<option value="all">全部月份</option>'+Object.keys(months).sort().reverse().map(function(m){
-    return '<option value="'+m+'"'+(ui.listMonth===m?" selected":"")+">"+m.replace("-"," 年 ")+" 月</option>";
+    return '<option value="'+m+'"'+(ui.listMonth===m?" selected":"")+">"+esc(periodLabel(m))+"</option>";
   }).join("");
   var groups={},order=[];
   list.forEach(function(t){
@@ -8040,14 +8127,14 @@ function viewList(){
   var typeChips=[["all","全部"],["expense","支出"],["income","收入"],["transfer","轉帳"]].map(function(c){
     return '<button class="chip'+(ui.listType===c[0]?" on":"")+'" data-action="list-type" data-type="'+c[0]+'">'+c[1]+"</button>";
   }).join("");
-  return '<h1 class="viewtitle">明細<span style="margin-left:auto;display:flex;gap:8px">'+
+  return '<div class="list-page"><h1 class="viewtitle">明細<span style="margin-left:auto;display:flex;gap:8px">'+
     '<button class="btn ghost sm" data-action="import-csv" aria-label="匯入天天記帳 CSV">⬆ 匯入</button>'+
     '<button class="btn ghost sm" data-action="export-csv" aria-label="匯出 CSV">⬇ CSV</button></span></h1>'+
     '<div class="searchbar"><input id="searchInput" type="search" placeholder="搜尋備註、分類、標籤、帳戶…" value="'+esc(ui.search)+'" aria-label="搜尋明細">'+
-    '<select id="listMonth" aria-label="月份篩選" style="border:1.5px solid var(--line);background:var(--surface);border-radius:14px;padding:10px;box-shadow:var(--shadow-sm)">'+monthOpts+"</select></div>"+
+    '<select id="listMonth" class="list-month-select" aria-label="月份篩選">'+monthOpts+"</select></div>"+
     '<div class="row wrap" style="margin-bottom:12px">'+typeChips+
     '<span class="small muted" style="margin-left:auto">共 '+list.length+" 筆</span></div>"+
-    '<section class="card">'+(body||'<div class="empty"><span class="big">🔍</span>找不到符合的紀錄</div>')+"</section>";
+    '<section class="card">'+(body||'<div class="empty"><span class="big">🔍</span>找不到符合的紀錄</div>')+"</section></div>";
 }
 
 
@@ -8122,23 +8209,25 @@ function viewChartsYear(ledger,base){
     '<div class="yt-row total"><span class="ym">'+year+' 年</span><span class="num pos">+'+esc(fmtNum(tot.income,base))+'</span>'+
     '<span class="num neg">-'+esc(fmtNum(tot.expense,base))+'</span><span class="num">'+esc(fmtMoney(tot.net,base))+'</span></div></section>'+
   parentRankingCard(ledger,base,year+" 年大類別排行",function(t){
-    return +t.date.slice(0,4)===year});
+    return +periodKeyOfDate(t.date).slice(0,4)===year});
 }
 function viewChartsYears(ledger,base){
-  var years={};years[new Date().getFullYear()]=true;
-  ledgerTx(ledger.id).forEach(function(t){years[+t.date.slice(0,4)]=true});
-  var list=Object.keys(years).map(Number).sort();
+  var years={};years[+currentPeriodKey().slice(0,4)]=true;
+  ledgerTx(ledger.id).forEach(function(t){years[+periodKeyOfDate(t.date).slice(0,4)]=true});
+  var list=Object.keys(years).map(Number).sort(function(a,b){return a-b});
   var rows=list.map(function(y){
     var tot=sumMonths(yearMonths(ledger.id,y));
     return {label:y+" 年",year:y,income:tot.income,expense:tot.expense,net:tot.net};
   });
   var items=rows.map(function(r){return {label:String(r.year),income:r.income,expense:r.expense,net:r.net}});
   var grand=sumMonths(rows);
-  return '<section class="card"><h2>歷年收支</h2>'+groupedBarsSVG(items,base)+'</section>'+
+  /* 每年明細倒序：最新一年在最上面（柱狀圖維持時間順序） */
+  var tableRows=rows.slice().reverse();
+  return '<section class="card"><h2>歷年收支</h2>'+groupedBarsSVG(items,base)+"</section>"+
   '<section class="card"><h2>每年明細</h2><p class="small muted" style="margin-top:0">點年份可以看那一年的每月收支。</p>'+
-    yearTableRows(rows,base,{action:"chart-goto-year",value:function(r){return r.year}})+
-    '<div class="yt-row total"><span class="ym">全部</span><span class="num pos">+'+esc(fmtNum(grand.income,base))+'</span>'+
-    '<span class="num neg">-'+esc(fmtNum(grand.expense,base))+'</span><span class="num">'+esc(fmtMoney(grand.net,base))+'</span></div></section>';
+    yearTableRows(tableRows,base,{action:"chart-goto-year",value:function(r){return r.year}})+
+    '<div class="yt-row total"><span class="ym">全部</span><span class="num pos">+'+esc(fmtNum(grand.income,base))+"</span>"+
+    '<span class="num neg">-'+esc(fmtNum(grand.expense,base))+'</span><span class="num">'+esc(fmtMoney(grand.net,base))+"</span></div></section>";
 }
 
 /* 依大類別或小類別彙總分類金額；children 是每個大類別底下的小類別明細 */
@@ -8147,34 +8236,50 @@ function categorySlices(ledgerId,kind,filterFn,level){
   ledgerTx(ledgerId).forEach(function(t){
     if(t.type!==kind||!filterFn(t))return;
     var cat=categoryById(t.categoryId),top=topCategoryOf(t.categoryId);
-    var key=level==="parent"?(top?top.id:"none"):(cat?cat.id:"none");
+    var topKey=top?top.id:"none",childKey=cat?cat.id:"none";
+    var key=level==="parent"?topKey:childKey;
     if(!byKey[key]){
       var src=level==="parent"?top:cat;
       byKey[key]={id:key,name:src?src.name:"未分類",icon:src?src.icon:"🧺",
-        color:src?src.color:"#999",amount:0,
+        color:src?src.color:"#999999",amount:0,parentId:topKey,
         parentName:(level!=="parent"&&cat&&top&&top!==cat)?top.name:""};
     }
     byKey[key].amount+=t.baseAmount;total+=t.baseAmount;
-    var topKey=top?top.id:"none",childKey=cat?cat.id:"none";
     children[topKey]=children[topKey]||{};
     if(!children[topKey][childKey]){
-      children[topKey][childKey]={id:childKey,
+      children[topKey][childKey]={id:childKey,parentId:topKey,
         name:cat?(cat===top?cat.name+"（大類別本身）":cat.name):"未分類",
-        icon:cat?cat.icon:"🧺",color:cat?cat.color:"#999",amount:0};
+        icon:cat?cat.icon:"🧺",color:cat?cat.color:"#999999",amount:0};
     }
     children[topKey][childKey].amount+=t.baseAmount;
   });
   var slices=Object.keys(byKey).map(function(k){return byKey[k]})
     .sort(function(a,b){return b.amount-a.amount});
-  /* 圖表依排名配色，避免相鄰區塊同色分不出來 */
-  slices.forEach(function(s,i){s.color=PALETTE[i%PALETTE.length]});
+  /* 大類別依排名配色；小類別用所屬大類別的同色系，只差深淺 */
+  var parentTotals={};
+  Object.keys(children).forEach(function(k){
+    parentTotals[k]=0;
+    Object.keys(children[k]).forEach(function(ck){parentTotals[k]+=children[k][ck].amount});
+  });
+  var parentColor={};
+  Object.keys(parentTotals).sort(function(a,b){return parentTotals[b]-parentTotals[a]})
+    .forEach(function(k,i){parentColor[k]=PALETTE[i%PALETTE.length]});
+  var shadeSteps=[-14,16,-28,30,-40,44,-52,56,-62,66];
   Object.keys(children).forEach(function(k){
     children[k]=Object.keys(children[k]).map(function(ck){return children[k][ck]})
       .sort(function(a,b){return b.amount-a.amount});
-    children[k].forEach(function(c,i){c.color=PALETTE[i%PALETTE.length]});
+    children[k].forEach(function(c,i){
+      c.color=shade(parentColor[k]||"#999999",shadeSteps[Math.min(i,shadeSteps.length-1)]);
+    });
+  });
+  slices.forEach(function(s){
+    if(level==="parent"){s.color=parentColor[s.id]||s.color;return}
+    var found=(children[s.parentId]||[]).filter(function(c){return c.id===s.id})[0];
+    s.color=found?found.color:(parentColor[s.parentId]||s.color);
   });
   return {slices:slices,total:total,children:children};
 }
+
 function parentRankingCard(ledger,base,title,filterFn){
   var kind=ui.chartKind;
   var agg=categorySlices(ledger.id,kind,filterFn,"parent");
@@ -8202,47 +8307,63 @@ function viewCharts(){
   if(ui.chartMode==="year")return '<h1 class="viewtitle">圖表</h1>'+modeSeg+viewChartsYear(ledger,base);
   if(ui.chartMode==="years")return '<h1 class="viewtitle">圖表</h1>'+modeSeg+viewChartsYears(ledger,base);
   var kind=ui.chartKind,level=ui.chartLevel;
-  var agg=categorySlices(ledger.id,kind,function(t){return monthKey(t.date)===ym},level);
+  var range=periodRange(ym);
+  var inPeriod=function(t){return t.date>=range.start&&t.date<=range.end};
+  var agg=categorySlices(ledger.id,kind,inPeriod,level);
+  var parentAgg=level==="parent"?agg:categorySlices(ledger.id,kind,inPeriod,"parent");
   var slices=agg.slices,total=agg.total;
-  var R=70,C=2*Math.PI*R,acc=0;
-  var circles=slices.map(function(s){
-    var frac=total>0?s.amount/total:0;
-    var el='<circle cx="84" cy="84" r="'+R+'" fill="none" stroke="'+esc(s.color)+'" stroke-width="26" '+
-      'stroke-dasharray="'+(frac*C).toFixed(1)+" "+C.toFixed(1)+'" stroke-dashoffset="'+(-acc*C).toFixed(1)+'"/>';
-    acc+=frac;return el;
-  }).join("");
-  if(!slices.length)circles='<circle cx="84" cy="84" r="'+R+'" fill="none" stroke="var(--line)" stroke-width="26"/>';
-  var legend=slices.map(function(s){
-    var inner='<span class="sw" style="background:'+esc(s.color)+'"></span>'+
-      '<span class="grow">'+esc(s.icon)+" "+esc(s.name)+
-      (s.parentName?'<span class="parentlab">'+esc(s.parentName)+"</span>":"")+"</span>"+
-      '<span class="muted small num">'+(total>0?Math.round(s.amount/total*100):0)+'%</span>'+
-      '<b class="num">'+esc(fmtMoney(s.amount,base))+"</b>";
+  /* 兩層圓環：內圈大類別、外圈小類別（同色系深淺），角度對齊 */
+  function ring(items,r,width){
+    var C=2*Math.PI*r,acc=0;
+    return items.map(function(it){
+      var frac=total>0?it.amount/total:0;
+      var dash=frac>0?Math.max(0.8,frac*C-1.2):0;
+      var el='<circle cx="98" cy="98" r="'+r+'" fill="none" stroke="'+esc(it.color)+'" stroke-width="'+width+'" '+
+        'stroke-dasharray="'+dash.toFixed(1)+" "+C.toFixed(1)+'" stroke-dashoffset="'+(-acc*C).toFixed(1)+'">'+
+        "<title>"+esc(it.icon+" "+it.name+" "+fmtMoney(it.amount,base))+"</title></circle>";
+      acc+=frac;return el;
+    }).join("");
+  }
+  var outerItems=[];
+  parentAgg.slices.forEach(function(ps){
+    (parentAgg.children[ps.id]||[]).forEach(function(c){outerItems.push(c)});
+  });
+  var circles=ring(parentAgg.slices,66,22)+ring(outerItems,88,16);
+  if(!slices.length)circles='<circle cx="98" cy="98" r="66" fill="none" stroke="var(--line)" stroke-width="22"/>'+
+    '<circle cx="98" cy="98" r="88" fill="none" stroke="var(--line)" stroke-width="16" opacity=".55"/>';
+  var legend=slices.map(function(sl){
+    var inner='<span class="sw" style="background:'+esc(sl.color)+'"></span>'+
+      '<span class="grow">'+esc(sl.icon)+" "+esc(sl.name)+
+      (sl.parentName?'<span class="parentlab">'+esc(sl.parentName)+"</span>":"")+"</span>"+
+      '<span class="muted small num">'+(total>0?Math.round(sl.amount/total*100):0)+'%</span>'+
+      '<b class="num">'+esc(fmtMoney(sl.amount,base))+"</b>";
     if(level!=="parent")return '<div class="li">'+inner+"</div>";
-    var open=ui.chartDrill===s.id;
-    var subs=open?(agg.children[s.id]||[]).map(function(c){
+    var open=!!ui.chartDrills[sl.id];
+    var subs=open?(agg.children[sl.id]||[]).map(function(c){
       return '<div class="li"><span class="sw" style="background:'+esc(c.color)+'"></span>'+
         '<span class="grow">'+esc(c.icon)+" "+esc(c.name)+'</span>'+
-        '<span class="muted small num">'+(s.amount>0?Math.round(c.amount/s.amount*100):0)+'%</span>'+
+        '<span class="muted small num">'+(sl.amount>0?Math.round(c.amount/sl.amount*100):0)+'%</span>'+
         '<b class="num">'+esc(fmtMoney(c.amount,base))+"</b></div>";
     }).join(""):"";
-    return '<button class="li" data-action="chart-drill" data-id="'+esc(s.id)+'" aria-expanded="'+open+
-      '" aria-label="'+esc(s.name)+'，點按'+(open?"收起":"展開")+'小類別明細">'+inner+
+    return '<button class="li" data-action="chart-drill" data-id="'+esc(sl.id)+'" aria-expanded="'+open+
+      '" aria-label="'+esc(sl.name)+'，點按'+(open?"收起":"展開")+'小類別明細">'+inner+
       '<span class="chev" aria-hidden="true">'+(open?"▾":"›")+"</span></button>"+
       (open?'<div class="subrows">'+subs+"</div>":"");
   }).join("")||'<p class="muted">這個月還沒有'+(kind==="expense"?"支出":"收入")+"紀錄。</p>";
-  /* daily bars */
-  var dim=daysInMonth(ym),daily=[],maxD=0;
-  for(var d=1;d<=dim;d++){
-    var v=dayTotals(ledger.id,ym+"-"+pad(d)).expense;
+  /* daily bars（依期別日期） */
+  var dates=[];
+  for(var dstr=range.start;dstr<=range.end;dstr=addDays(dstr,1))dates.push(dstr);
+  var daily=[],maxD=0;
+  dates.forEach(function(ds){
+    var v=dayTotals(ledger.id,ds).expense;
     daily.push(v);if(v>maxD)maxD=v;
-  }
+  });
   var bars=daily.map(function(v,i){
     var h=maxD>0?Math.max(2,v/maxD*100):2;
-    return '<div class="col" title="'+(i+1)+' 日支出 '+esc(fmtMoney(v,base))+'"><div class="bar" style="height:'+h+'%"></div></div>';
+    return '<div class="col" title="'+dates[i]+' 支出 '+esc(fmtMoney(v,base))+'"><div class="bar" style="height:'+h+'%"></div></div>';
   }).join("");
   var barLabels=daily.map(function(v,i){
-    return "<span>"+(i===0||(i+1)%10===0||i===dim-1?(i+1):"")+"</span>";
+    return "<span>"+(i===0||(i+1)%10===0||i===dates.length-1?(+dates[i].slice(8)):"")+"</span>";
   }).join("");
   /* last 6 months */
   var months6=[],maxM=0;
@@ -8263,10 +8384,9 @@ function viewCharts(){
       '</span><span class="num neg">-'+esc(fmtNum(x.exp,base))+'</span><b class="num '+(x.inc-x.exp>=0?"pos":"neg")+'">'+
       esc(fmtMoney(x.inc-x.exp,base))+"</b></div>";
   }).join("");
-  var p=ym.split("-");
   return '<h1 class="viewtitle">圖表</h1>'+modeSeg+
   '<div class="monthbar card" style="padding:10px 14px"><button class="iconbtn" data-action="chart-month" data-n="-1" aria-label="上個月">‹</button>'+
-    '<div class="mtitle num">'+p[0]+" 年 "+(+p[1])+" 月</div>"+
+    '<div class="mtitle num">'+esc(periodLabel(ym))+"</div>"+
     '<button class="iconbtn" data-action="chart-month" data-n="1" aria-label="下個月">›</button></div>'+
   '<section class="card"><div class="row" style="margin-bottom:10px"><h2 class="grow">分類佔比</h2>'+
     '<button class="chip'+(kind==="expense"?" on":"")+'" data-action="chart-kind" data-kind="expense">支出</button>'+
@@ -8274,8 +8394,9 @@ function viewCharts(){
     '<div class="seg seg2" role="tablist" aria-label="分類層級" style="margin-bottom:12px">'+
     '<button class="'+(level==="parent"?"on-tr":"")+'" data-action="chart-level" data-level="parent">大類別</button>'+
     '<button class="'+(level==="child"?"on-tr":"")+'" data-action="chart-level" data-level="child">小類別</button></div>'+
-    (level==="parent"&&slices.length?'<p class="small muted" style="margin:-4px 0 10px">點大類別可以展開看底下小類別的花費。</p>':"")+
-    '<div class="donut-wrap"><div class="donut"><svg width="168" height="168" viewBox="0 0 168 168" role="img" aria-label="分類佔比圓環圖">'+circles+"</svg>"+
+    (slices.length?'<p class="small muted" style="margin:-4px 0 10px">圓環內圈是大類別、外圈是小類別，小類別用大類別的同色系深淺區分。'+
+      (level==="parent"?"點大類別展開小類別明細，可以同時展開多個。":"")+"</p>":"")+
+    '<div class="donut-wrap"><div class="donut"><svg width="196" height="196" viewBox="0 0 196 196" role="img" aria-label="分類佔比兩層圓環圖，內圈大類別、外圈小類別">'+circles+"</svg>"+
     '<div class="center"><span class="small muted">'+(kind==="expense"?"總支出":"總收入")+'</span><b class="num">'+esc(fmtMoney(total,base))+"</b></div></div>"+
     '<div class="legend">'+legend+"</div></div></section>"+
   '<section class="card"><h2>每日支出</h2><p class="small muted" style="margin:0">最高單日 '+esc(fmtMoney(maxD,base))+"</p>"+
@@ -8287,6 +8408,23 @@ function viewCharts(){
 
 /* ---------------- accounts view ---------------- */
 var ACCOUNT_TYPES={cash:"現金",bank:"銀行",credit:"信用卡",ewallet:"電子錢包",investment:"投資",other:"其他"};
+var ACCOUNT_TYPE_ORDER=["cash","bank","credit","ewallet","investment","other"];
+var ACCOUNT_TYPE_ICONS={cash:"💵",bank:"🏦",credit:"💳",ewallet:"👛",investment:"📈",other:"🧺"};
+function accountTypeKey(a){return ACCOUNT_TYPES[a.type]?a.type:"other"}
+/* 依類型群組排序；群組內維持使用者排的順序（state.accounts 的先後） */
+function sortedAccounts(list){
+  return list.slice().sort(function(a,b){
+    return ACCOUNT_TYPE_ORDER.indexOf(accountTypeKey(a))-ACCOUNT_TYPE_ORDER.indexOf(accountTypeKey(b));
+  });
+}
+function groupedAccounts(list){
+  var sorted=sortedAccounts(list),groups=[];
+  ACCOUNT_TYPE_ORDER.forEach(function(type){
+    var items=sorted.filter(function(a){return accountTypeKey(a)===type});
+    if(items.length)groups.push({type:type,items:items});
+  });
+  return groups;
+}
 /* 這筆紀錄對某帳戶造成的增減（帳戶幣別），與 accountBalance 同一套算法 */
 function accountTxDelta(t,acc){
   var d=0;
@@ -8321,7 +8459,7 @@ function accountTxRow(t,acc,balAfter){
     '<span class="ta"><b class="num '+(d>0?"pos":d<0?"neg":"")+'">'+(d>0?"+":d<0?"-":"")+
     esc(fmtMoney(Math.abs(d),acc.currency))+"</b>"+balNote+orig+"</span></button>";
 }
-/* 非編輯模式點帳戶：顯示該帳戶明細 */
+/* 非編輯模式點帳戶：先看每月收支與月底結餘，點月份再看明細 */
 function viewAccountDetail(acc){
   var bal=accountBalance(acc);
   var list=sortedTx(state.transactions.filter(function(t){
@@ -8333,22 +8471,6 @@ function viewAccountDetail(acc){
     balAfter[t.id]=running;
     running=round2(running-accountTxDelta(t,acc));
   });
-  var groups={},order=[];
-  list.forEach(function(t){
-    if(!groups[t.date]){groups[t.date]=[];order.push(t.date)}
-    groups[t.date].push(t);
-  });
-  var body=order.map(function(date){
-    var inc=0,exp=0;
-    groups[date].forEach(function(t){
-      var d=accountTxDelta(t,acc);
-      if(d>0)inc+=d;else exp-=d;
-    });
-    return '<div class="daygroup"><div class="dg-head"><span>'+esc(date)+" 週"+weekdayName(date)+"</span>"+
-      '<span class="sums num"><span class="pos">+'+esc(fmtNum(round2(inc),acc.currency))+
-      '</span> <span class="neg">-'+esc(fmtNum(round2(exp),acc.currency))+"</span></span></div>"+
-      groups[date].map(function(t){return accountTxRow(t,acc,balAfter[t.id])}).join("")+"</div>";
-  }).join("");
   var opening=+acc.opening||0;
   var openingRow=opening?'<div class="tx"><span class="ic" style="background:var(--surface2)">🏁</span>'+
     '<span class="grow"><span class="tt">期初餘額</span>'+
@@ -8356,22 +8478,86 @@ function viewAccountDetail(acc){
     '<span class="ta"><b class="num '+(opening>0?"pos":"neg")+'">'+(opening>0?"+":"-")+
     esc(fmtMoney(Math.abs(opening),acc.currency))+'</b><span class="bal num">餘額 '+
     esc(fmtMoney(opening,acc.currency))+"</span></span></div>":"";
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="account-back" style="margin-left:0" aria-label="回到帳戶列表">‹ 帳戶</button>'+
+  /* 依期別（月開始日）彙總每月收入／支出（含轉帳進出）與月底結餘 */
+  var byPeriod={};
+  list.forEach(function(t){
+    var pk=periodKeyOfDate(t.date);
+    var b=byPeriod[pk]||(byPeriod[pk]={ym:pk,inc:0,exp:0,count:0});
+    var d=accountTxDelta(t,acc);
+    if(d>0)b.inc+=d;else b.exp-=d;
+    b.count++;
+  });
+  var curPk=currentPeriodKey();
+  if(list.length&&!byPeriod[curPk])byPeriod[curPk]={ym:curPk,inc:0,exp:0,count:0};
+  var months=Object.keys(byPeriod).sort().reverse().map(function(pk){
+    var b=byPeriod[pk],end=periodRange(pk).end,endBal=opening;
+    list.forEach(function(t){if(t.date<=end)endBal+=accountTxDelta(t,acc)});
+    b.inc=round2(b.inc);b.exp=round2(b.exp);b.endBal=round2(endBal);
+    return b;
+  });
+  var selMonth=ui.accountMonth?months.filter(function(m){return m.ym===ui.accountMonth})[0]:null;
+  var title='<h1 class="viewtitle">'+
+    (selMonth
+      ?'<button class="btn ghost sm" data-action="account-month-back" style="margin-left:0" aria-label="回到每月結餘">‹ 每月</button>'
+      :'<button class="btn ghost sm" data-action="account-back" style="margin-left:0" aria-label="回到帳戶列表">‹ 帳戶</button>')+
     '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
-    esc(acc.icon||"💵")+" "+esc(acc.name)+"</span></h1>"+
+    esc(acc.icon||"💵")+" "+esc(acc.name)+"</span></h1>";
+  if(selMonth){
+    var r=periodRange(selMonth.ym);
+    var mTx=list.filter(function(t){return t.date>=r.start&&t.date<=r.end});
+    var groups={},order=[];
+    mTx.forEach(function(t){
+      if(!groups[t.date]){groups[t.date]=[];order.push(t.date)}
+      groups[t.date].push(t);
+    });
+    var body=order.map(function(date){
+      var inc=0,exp=0;
+      groups[date].forEach(function(t){
+        var d=accountTxDelta(t,acc);
+        if(d>0)inc+=d;else exp-=d;
+      });
+      return '<div class="daygroup"><div class="dg-head"><span>'+esc(date)+" 週"+weekdayName(date)+"</span>"+
+        '<span class="sums num"><span class="pos">+'+esc(fmtNum(round2(inc),acc.currency))+
+        '</span> <span class="neg">-'+esc(fmtNum(round2(exp),acc.currency))+"</span></span></div>"+
+        groups[date].map(function(t){return accountTxRow(t,acc,balAfter[t.id])}).join("")+"</div>";
+    }).join("");
+    var earliest=months.length?months[months.length-1].ym:null;
+    return title+
+    '<div class="sumcard hero acc-net"><div class="lab">'+esc(periodLabel(selMonth.ym))+' · 月底結餘</div>'+
+      '<div class="val num">'+esc(fmtMoney(selMonth.endBal,acc.currency))+"</div></div>"+
+    '<div class="acc-sub">'+
+      '<div class="sumcard"><div class="lab">收入（含轉入）</div><div class="val num pos">+'+esc(fmtNum(selMonth.inc,acc.currency))+"</div></div>"+
+      '<div class="sumcard"><div class="lab">支出（含轉出）</div><div class="val num neg">-'+esc(fmtNum(selMonth.exp,acc.currency))+"</div></div></div>"+
+    '<p class="small muted" style="margin:0 2px 10px">共 '+mTx.length+" 筆紀錄（含轉帳），點任一筆可以編輯。</p>"+
+    '<section class="card">'+(body||'<div class="empty"><span class="big">🐠</span>這個月還沒有紀錄</div>')+
+      (selMonth.ym===earliest?openingRow:"")+"</section>";
+  }
+  var monthRows=months.map(function(m){
+    return '<button class="monthrow" data-action="account-month" data-v="'+esc(m.ym)+
+      '" aria-label="查看 '+esc(periodLabel(m.ym))+' 明細">'+
+      '<span class="grow"><span class="mt">'+esc(periodLabel(m.ym))+(m.ym===curPk?"（本期）":"")+"</span>"+
+      '<span class="ms"><span class="pos">收入 +'+esc(fmtNum(m.inc,acc.currency))+'</span> · '+
+      '<span class="neg">支出 -'+esc(fmtNum(m.exp,acc.currency))+"</span> · "+m.count+" 筆</span></span>"+
+      '<span class="mend"><span class="lab">月底結餘</span><b class="num '+(m.endBal<0?"neg":"")+'">'+
+      esc(fmtMoney(m.endBal,acc.currency))+"</b></span>"+
+      '<span aria-hidden="true" style="flex:none;color:var(--muted)">›</span></button>';
+  }).join("");
+  return title+
   '<div class="sumcard hero acc-net"><div class="lab">目前餘額 · '+
     esc(ACCOUNT_TYPES[acc.type]||acc.type)+" · "+esc(acc.currency)+
     (acc.archived?" · 已封存":"")+(acc.includeInAssets===false?" · 不計入資產":"")+"</div>"+
     '<div class="val num">'+esc(fmtMoney(bal,acc.currency))+"</div></div>"+
-  '<p class="small muted" style="margin:0 2px 10px">共 '+list.length+" 筆紀錄（含轉帳），點任一筆可以編輯。</p>"+
-  '<section class="card">'+(body||'<div class="empty"><span class="big">🐠</span>這個帳戶還沒有紀錄</div>')+
+  '<p class="small muted" style="margin:0 2px 10px">每月收支與月底結餘'+
+    (isCalendarMonthPeriod()?"":"（依月開始日分期）")+
+    "，收入／支出含轉帳進出，點月份看明細。共 "+list.length+" 筆紀錄。</p>"+
+  '<section class="card">'+(monthRows||'<div class="empty"><span class="big">🐠</span>這個帳戶還沒有紀錄</div>')+
     openingRow+"</section>";
 }
 function viewAccounts(){
   if(ui.accountDetail){
     var detailAcc=accountById(ui.accountDetail);
     if(detailAcc)return viewAccountDetail(detailAcc);
-    ui.accountDetail=null;
+    ui.accountDetail=null;ui.accountMonth=null;
   }
   var base=activeLedger().baseCurrency;
   var assets=totalAssets(base);
@@ -8382,17 +8568,41 @@ function viewAccounts(){
     if(v>=0)pos+=v;else negSum+=v;
   });
   var edit=!!ui.accountEdit;
-  var rows=state.accounts.map(function(a){
+  var visible=state.accounts.filter(function(a){return !a.archived});
+  var archivedCount=state.accounts.length-visible.length;
+  function accRow(a,idx,groupLen){
     var bal=accountBalance(a);
     var conv=a.currency!==base?'<span class="tiny muted" style="display:block">≈ '+esc(fmtMoney(convert(bal,a.currency,base),base))+"</span>":"";
-    return '<button class="listrow" data-action="'+(edit?"edit-account":"account-detail")+'" data-id="'+esc(a.id)+'" '+
-      'aria-label="'+(edit?"編輯帳戶 ":"查看帳戶明細 ")+esc(a.name)+'" '+(a.archived?'style="opacity:.45"':"")+">"+
+    var main='<button class="listrow" data-action="'+(edit?"edit-account":"account-detail")+'" data-id="'+esc(a.id)+'" '+
+      'aria-label="'+(edit?"編輯帳戶 ":"查看帳戶每月結餘 ")+esc(a.name)+'">'+
       '<span class="ic" style="background:'+esc(a.color||"#0e7c86")+'26">'+esc(a.icon||"💵")+"</span>"+
       '<span class="grow"><b>'+esc(a.name)+'</b><span class="small muted" style="display:block">'+
-        esc(ACCOUNT_TYPES[a.type]||a.type)+" · "+esc(a.currency)+(a.archived?" · 已封存":"")+
-        (a.includeInAssets===false?" · 不計入資產":"")+"</span></span>"+
+        esc(a.currency)+(a.includeInAssets===false?" · 不計入資產":"")+"</span></span>"+
       '<span style="text-align:right"><b class="num '+(bal<0?"neg":"")+'">'+esc(fmtMoney(bal,a.currency))+"</b>"+conv+"</span>"+
       '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+(edit?"✏️":"›")+"</span></button>";
+    if(!edit)return main;
+    return '<div class="accrow">'+main+
+      '<span class="move-btns">'+
+      '<button data-action="account-move" data-id="'+esc(a.id)+'" data-dir="-1" '+(idx===0?"disabled":"")+
+        ' aria-label="把 '+esc(a.name)+' 往上移">↑</button>'+
+      '<button data-action="account-move" data-id="'+esc(a.id)+'" data-dir="1" '+(idx===groupLen-1?"disabled":"")+
+        ' aria-label="把 '+esc(a.name)+' 往下移">↓</button>'+
+      "</span></div>";
+  }
+  var groupCards=groupedAccounts(visible).map(function(g){
+    var subtotal=0,approx=false;
+    g.items.forEach(function(a){
+      subtotal+=convert(accountBalance(a),a.currency,base);
+      if(a.currency!==base)approx=true;
+    });
+    subtotal=round2(subtotal);
+    return '<section class="card" aria-label="'+esc(ACCOUNT_TYPES[g.type])+'帳戶">'+
+      '<div class="acc-group-head"><span aria-hidden="true">'+ACCOUNT_TYPE_ICONS[g.type]+'</span>'+
+      '<span class="gname">'+esc(ACCOUNT_TYPES[g.type])+'</span>'+
+      '<span class="gcount">'+g.items.length+' 個帳戶</span>'+
+      '<span class="gsum num '+(subtotal<0?"neg":"")+'">'+(approx?"≈ ":"")+esc(fmtMoney(subtotal,base))+"</span></div>"+
+      g.items.map(function(a,idx){return accRow(a,idx,g.items.length)}).join("")+
+      "</section>";
   }).join("");
   return '<h1 class="viewtitle">帳戶<span class="title-actions">'+
     '<button class="btn sm" data-action="edit-account">＋ 新增帳戶</button>'+
@@ -8402,22 +8612,26 @@ function viewAccounts(){
   '<div class="acc-sub">'+
     '<div class="sumcard"><div class="lab">資產</div><div class="val num pos">'+esc(fmtMoney(pos,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">負債／應繳</div><div class="val num neg">'+esc(fmtMoney(negSum,base))+"</div></div></div>"+
-  (edit?'<p class="small muted" style="margin:0 2px 10px">編輯模式：點帳戶進入設定畫面；按「完成」回到看明細。</p>':"")+
-  '<section class="card">'+(rows||'<div class="empty">還沒有帳戶</div>')+"</section>";
+  (edit?'<p class="small muted" style="margin:0 2px 10px">編輯模式：點帳戶進入設定畫面，右邊 ↑ ↓ 調整同群組內的排序；按「完成」回到看每月結餘。已封存帳戶在「更多」裡管理。</p>'
+    :(archivedCount?'<p class="small muted" style="margin:0 2px 10px">已封存的 '+archivedCount+' 個帳戶不在這裡顯示，可到「更多」移出封存。</p>':""))+
+  (groupCards||'<section class="card"><div class="empty">還沒有帳戶</div></section>');
 }
 
 /* ---------------- budgets view ---------------- */
 function viewBudgets(){
-  var ledger=activeLedger(),base=ledger.baseCurrency,ym=monthKey(todayStr());
+  var ledger=activeLedger(),base=ledger.baseCurrency,ym=currentPeriodKey();
   var tot=monthTotals(ledger.id,ym);
-  var dim=daysInMonth(ym),todayDay=new Date().getDate();
-  var dailyAvg=todayDay>0?tot.expense/todayDay:0;
+  var dim=periodLength(ym);
+  var elapsed=Math.max(1,Math.min(dim,
+    Math.round((parseDate(todayStr())-parseDate(periodRange(ym).start))/86400000)+1));
+  var dailyAvg=tot.expense/elapsed;
   var projected=dailyAvg*dim;
   var list=state.budgets.filter(function(b){return b.ledgerId===ledger.id});
   var rows=list.map(function(b){
     var spent=0;
+    var bRange=periodRange(ym);
     ledgerTx(ledger.id).forEach(function(t){
-      if(t.type!=="expense"||monthKey(t.date)!==ym)return;
+      if(t.type!=="expense"||t.date<bRange.start||t.date>bRange.end)return;
       if(b.categoryId&&!categoryInScope(t.categoryId,b.categoryId))return;
       spent+=t.baseAmount;
     });
@@ -8439,7 +8653,7 @@ function viewBudgets(){
     '<div class="sumcard"><div class="lab">每日平均</div><div class="val num">'+esc(fmtMoney(dailyAvg,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">月底預估</div><div class="val num">'+esc(fmtMoney(projected,base))+"</div></div></div>"+
   '<section class="card"><h2>'+esc(ledger.name)+" · 每月預算</h2>"+
-  '<p class="small muted">預算每月自動套用；可以設總預算，也可以幫大類別（涵蓋全部小類別）或單一小類別設上限。</p>'+
+  '<p class="small muted">預算每月自動套用（本期：'+esc(periodLabel(ym))+'）；可以設總預算，也可以幫大類別（涵蓋全部小類別）或單一小類別設上限。</p>'+
   (rows||'<div class="empty"><span class="big">🎯</span>還沒有預算，點右上角新增</div>')+"</section>";
 }
 
@@ -8607,12 +8821,51 @@ function viewMore(){
     ["sync","☁️","雲端同步","Google Drive 自動儲存"],
     ["charts","📊","圖表","分類佔比與收支趨勢"]
   ];
+  var ds=dateSettings();
+  var monthStartOpts="";
+  for(var d=1;d<=28;d++)
+    monthStartOpts+='<option value="'+d+'"'+(ds.monthStartDay===d?" selected":"")+">每月 "+d+" 日</option>";
+  var weekStartOpts=[[1,"週一"],[2,"週二"],[3,"週三"],[4,"週四"],[5,"週五"],[6,"週六"],[0,"週日"]]
+    .map(function(w){
+      return '<option value="'+w[0]+'"'+(ds.weekStartDay===w[0]?" selected":"")+">"+w[1]+"</option>";
+    }).join("");
+  var adjustOpts=[["none","不調整"],["early","提前"],["late","往後"]].map(function(o){
+    return '<option value="'+o[0]+'"'+(ds.monthStartAdjust===o[0]?" selected":"")+">"+o[1]+"</option>";
+  }).join("");
+  var curPk=currentPeriodKey();
+  var archived=sortedAccounts(state.accounts.filter(function(a){return a.archived}));
+  var archivedRows=archived.map(function(a){
+    var bal=accountBalance(a);
+    return '<div class="listrow">'+
+      '<span class="ic" style="background:'+esc(a.color||"#0e7c86")+'26">'+esc(a.icon||"💵")+"</span>"+
+      '<span class="grow"><b>'+esc(a.name)+'</b><span class="small muted" style="display:block">'+
+        esc(ACCOUNT_TYPES[accountTypeKey(a)])+" · "+esc(a.currency)+"</span></span>"+
+      '<b class="num '+(bal<0?"neg":"")+'">'+esc(fmtMoney(bal,a.currency))+"</b>"+
+      '<button class="btn ghost sm" data-action="unarchive-account" data-id="'+esc(a.id)+
+        '" aria-label="把 '+esc(a.name)+' 移出封存">移出封存</button></div>';
+  }).join("");
   return '<h1 class="viewtitle">更多</h1><div class="menu-grid">'+
     items.map(function(i){
       return '<button class="menu-item" data-action="goto" data-view="'+i[0]+'"><span class="mi">'+i[1]+"</span>"+i[2]+"<span>"+i[3]+"</span></button>";
     }).join("")+
     '<button class="menu-item" style="grid-column:1/-1;min-height:0" data-action="import-csv"><span class="mi">📥</span>匯入天天記帳<span>收支、轉帳兩種匯出 CSV 都可以，先預覽再匯入，重複的會自動略過</span></button>'+
     "</div>"+
+    '<section class="card" aria-label="日期設定" style="margin-top:14px"><h2>📅 日期設定</h2>'+
+    '<div class="date-setting-row"><span class="dsl"><b>月開始日</b>'+
+      '<span>每月的期別從這天開始，影響行事曆、明細、圖表、預算與帳戶每月結餘。選 1–28 日，每個月都有這一天。</span></span>'+
+      '<select data-change="date-setting" data-key="monthStartDay" aria-label="月開始日">'+monthStartOpts+"</select></div>"+
+    '<div class="date-setting-row"><span class="dsl"><b>週開始日</b>'+
+      '<span>行事曆每週第一欄是星期幾。</span></span>'+
+      '<select data-change="date-setting" data-key="weekStartDay" aria-label="週開始日">'+weekStartOpts+"</select></div>"+
+    '<div class="date-setting-row"><span class="dsl"><b>月開始日遇週末</b>'+
+      '<span>不調整：照原日期。提前：起始日遇週六日，改到前面最後一個週五。往後：改到後面第一個週一。</span></span>'+
+      '<select data-change="date-setting" data-key="monthStartAdjust" aria-label="月開始日遇週末調整">'+adjustOpts+"</select></div>"+
+    '<p class="small muted" style="margin:10px 2px 0">目前這一期是 <b>'+esc(periodLabel(curPk))+"</b>"+
+      (isCalendarMonthPeriod()?"（"+periodRangeLabel(curPk)+"）":"")+"。</p></section>"+
+    '<section class="card" aria-label="已封存帳戶"><h2>🗄️ 已封存帳戶</h2>'+
+    '<p class="small muted" style="margin:4px 0 6px">封存的帳戶不會出現在記帳／帳戶頁面，舊紀錄保留；要恢復使用就移出封存。</p>'+
+    (archivedRows||'<p class="small muted" style="margin:0 2px">目前沒有已封存帳戶。</p>')+
+    "</section>"+
     '<section class="card" aria-label="顯示與主畫面"><h2>📱 顯示與主畫面</h2>'+
     '<p class="small muted" style="margin:4px 0 10px">'+
     (isStandaloneApp()
@@ -8729,11 +8982,16 @@ function currencyOptions(selected,short){
   }).join("");
 }
 function accountOptions(selected,excludeId){
-  return state.accounts.filter(function(a){return !a.archived||a.id===selected}).map(function(a){
-    return '<option value="'+esc(a.id)+'"'+(a.id===selected?" selected":"")+(a.id===excludeId?" disabled":"")+">"+
-      esc(a.icon||"")+" "+esc(a.name)+"（"+esc(a.currency)+"）</option>";
+  var usable=state.accounts.filter(function(a){return !a.archived||a.id===selected});
+  return groupedAccounts(usable).map(function(g){
+    return '<optgroup label="'+esc(ACCOUNT_TYPE_ICONS[g.type]+" "+ACCOUNT_TYPES[g.type])+'">'+
+      g.items.map(function(a){
+        return '<option value="'+esc(a.id)+'"'+(a.id===selected?" selected":"")+(a.id===excludeId?" disabled":"")+">"+
+          esc(a.icon||"")+" "+esc(a.name)+"（"+esc(a.currency)+"）</option>";
+      }).join("")+"</optgroup>";
   }).join("");
 }
+
 function ledgerOptions(selected){
   return state.ledgers.map(function(l){
     return '<option value="'+esc(l.id)+'"'+(l.id===selected?" selected":"")+">"+esc(l.icon||"🐟")+" "+esc(l.name)+"</option>";
@@ -9037,7 +9295,7 @@ function saveTx(){
     var idx=state.transactions.findIndex(function(x){return x.id===draft.id});
     if(idx>=0){tx.recurringId=state.transactions[idx].recurringId;state.transactions[idx]=tx}
   }else state.transactions.push(tx);
-  ui.selectedDate=draft.date;ui.month=monthKey(draft.date);
+  ui.selectedDate=draft.date;ui.month=periodKeyOfDate(draft.date);
   var rewardMsg=draft.id?null:gameRewardForTx(tx);
   closeModal();commit();
   toast(rewardMsg||("已儲存"+(accessToken?"，雲端同步中":"")));
@@ -9058,7 +9316,7 @@ function openAccountEditor(id){
     '<input id="fOpening" type="number" step="any" value="'+esc(a?a.opening:0)+'"></div>'+
     (a?'<p class="small muted">目前餘額 '+esc(fmtMoney(accountBalance(a),a.currency))+"（期初餘額＋所有紀錄自動計算）</p>":"")+
     '<label class="radio-card"><input type="checkbox" id="fInclude"'+(!a||a.includeInAssets!==false?" checked":"")+'><span><b>計入總資產</b><span>關閉後這個帳戶不算進淨資產</span></span></label>'+
-    (a?'<label class="radio-card"><input type="checkbox" id="fArchived"'+(a.archived?" checked":"")+'><span><b>封存帳戶</b><span>不再出現在記帳選單，舊紀錄保留</span></span></label>':"")+
+    (a?'<label class="radio-card"><input type="checkbox" id="fArchived"'+(a.archived?" checked":"")+'><span><b>封存帳戶</b><span>不再出現在記帳選單與帳戶列表，舊紀錄保留；要恢復到「更多」移出封存</span></span></label>':"")+
     '<div class="actions">'+(a?'<button class="btn danger" data-action="form-delete">刪除</button>':"")+
     '<button class="btn ghost" data-action="close-modal">取消</button><button class="btn" data-action="form-save">儲存</button></div>');
 }
@@ -9969,7 +10227,7 @@ function applyImportedState(obj,sourceLabel){
   state=obj;
   if(!state.ledgers.some(function(l){return l.id===state.settings.activeLedgerId}))
     state.settings.activeLedgerId=state.ledgers[0].id;
-  ui.month=monthKey(todayStr());ui.selectedDate=todayStr();ui.chartMonth=ui.month;
+  ui.month=currentPeriodKey();ui.selectedDate=todayStr();ui.chartMonth=ui.month;ui.accountMonth=null;ui.chartDrills={};
   var made=generateRecurring();
   commit();
   toast(sourceLabel+"完成"+(made?"，補記 "+made+" 筆週期收支":""));
@@ -10244,18 +10502,19 @@ document.addEventListener("click",function(ev){
     case "edit-tx":openTxEditor(el.getAttribute("data-id"));break;
     case "pick-day":{
       var d=el.getAttribute("data-date");
-      ui.selectedDate=d;ui.month=monthKey(d);render();break}
-    case "month-move":ui.month=addMonths(ui.month,+el.getAttribute("data-n"));render();break;
-    case "month-today":ui.month=monthKey(todayStr());ui.selectedDate=todayStr();render();break;
-    case "list-type":ui.listType=el.getAttribute("data-type");render();break;
-    case "chart-month":ui.chartMonth=addMonths(ui.chartMonth,+el.getAttribute("data-n"));ui.chartDrill=null;render();break;
-    case "chart-kind":ui.chartKind=el.getAttribute("data-kind");ui.chartDrill=null;render();break;
-    case "chart-level":ui.chartLevel=el.getAttribute("data-level");ui.chartDrill=null;render();break;
+      ui.selectedDate=d;ui.month=periodKeyOfDate(d);render({keepScroll:true});break}
+    case "month-move":ui.month=addMonths(ui.month,+el.getAttribute("data-n"));render({keepScroll:true});break;
+    case "month-today":ui.month=currentPeriodKey();ui.selectedDate=todayStr();render({keepScroll:true});break;
+    case "list-type":ui.listType=el.getAttribute("data-type");render({keepScroll:true});break;
+    case "chart-month":ui.chartMonth=addMonths(ui.chartMonth,+el.getAttribute("data-n"));ui.chartDrills={};render({keepScroll:true});break;
+    case "chart-kind":ui.chartKind=el.getAttribute("data-kind");ui.chartDrills={};render({keepScroll:true});break;
+    case "chart-level":ui.chartLevel=el.getAttribute("data-level");ui.chartDrills={};render({keepScroll:true});break;
     case "chart-drill":{
       var did=el.getAttribute("data-id");
-      ui.chartDrill=ui.chartDrill===did?null:did;render();break}
+      if(ui.chartDrills[did])delete ui.chartDrills[did];else ui.chartDrills[did]=true;
+      render({keepScroll:true});break}
     case "chart-mode":ui.chartMode=el.getAttribute("data-mode");render();break;
-    case "chart-year":ui.chartYear+=+el.getAttribute("data-n");render();break;
+    case "chart-year":ui.chartYear+=+el.getAttribute("data-n");render({keepScroll:true});break;
     case "chart-goto-month":ui.chartMonth=el.getAttribute("data-v");ui.chartMode="month";render();break;
     case "chart-goto-year":ui.chartYear=+el.getAttribute("data-v");ui.chartMode="year";render();break;
     case "close-modal":closeModal();break;
@@ -10291,9 +10550,33 @@ document.addEventListener("click",function(ev){
         commit();toast("已刪除");
       },true);break}
     case "edit-account":openAccountEditor(el.getAttribute("data-id"));break;
-    case "account-edit-toggle":ui.accountEdit=!ui.accountEdit;render();break;
-    case "account-detail":ui.accountDetail=el.getAttribute("data-id");render();break;
-    case "account-back":ui.accountDetail=null;render();break;
+    case "account-edit-toggle":ui.accountEdit=!ui.accountEdit;render({keepScroll:true});break;
+    case "account-detail":ui.accountDetail=el.getAttribute("data-id");ui.accountMonth=null;render();break;
+    case "account-back":ui.accountDetail=null;ui.accountMonth=null;render();break;
+    case "account-month":ui.accountMonth=el.getAttribute("data-v");render();break;
+    case "account-month-back":ui.accountMonth=null;render();break;
+    case "account-move":{
+      var mvId=el.getAttribute("data-id"),mvDir=+el.getAttribute("data-dir");
+      var mvAcc=accountById(mvId);
+      if(mvAcc){
+        var peers=state.accounts.filter(function(a){
+          return !a.archived&&accountTypeKey(a)===accountTypeKey(mvAcc)});
+        var peerIdx=peers.indexOf(mvAcc),swapWith=peers[peerIdx+mvDir];
+        if(swapWith){
+          var i1=state.accounts.indexOf(mvAcc),i2=state.accounts.indexOf(swapWith);
+          state.accounts[i1]=swapWith;state.accounts[i2]=mvAcc;
+          commit({keepScroll:true});
+        }
+      }
+      break}
+    case "unarchive-account":{
+      var unAcc=accountById(el.getAttribute("data-id"));
+      if(unAcc){
+        unAcc.archived=false;
+        commit({keepScroll:true});
+        toast("「"+unAcc.name+"」已移出封存，回到帳戶列表囉");
+      }
+      break}
     case "edit-ledger":openLedgerEditor(el.getAttribute("data-id"));break;
     case "edit-category":openCategoryEditor(el.getAttribute("data-id"),
         {parentId:el.getAttribute("data-parent"),type:el.getAttribute("data-type")});break;
@@ -10518,7 +10801,8 @@ document.addEventListener("click",function(ev){
         confirmModal("真的要清除嗎？","這是最後確認，清除後無法復原。","清除全部",function(){
           var cid=state.settings.clientId;
           state=seedState();state.settings.clientId=cid;
-          ui.view="game";ui.gameTab="room";ui.month=monthKey(todayStr());ui.selectedDate=todayStr();
+          ui.view="game";ui.gameTab="room";ui.month=currentPeriodKey();ui.chartMonth=ui.month;
+          ui.selectedDate=todayStr();ui.accountDetail=null;ui.accountMonth=null;ui.chartDrills={};
           commit();toast("已清除，重新開始");
         },true);
       },true);break;
@@ -10530,7 +10814,20 @@ document.addEventListener("change",function(ev){
     state.settings.activeLedgerId=el.value;
     commit();toast("已切換到「"+activeLedger().name+"」");
   }else if(el.id==="listMonth"){
-    ui.listMonth=el.value;render();
+    ui.listMonth=el.value;render({keepScroll:true});
+  }else if(el.getAttribute&&el.getAttribute("data-change")==="date-setting"){
+    var dkey=el.getAttribute("data-key");
+    if(dkey==="monthStartDay")
+      state.settings.monthStartDay=Math.min(28,Math.max(1,parseInt(el.value,10)||1));
+    else if(dkey==="weekStartDay"){
+      var wv=parseInt(el.value,10);
+      state.settings.weekStartDay=(wv>=0&&wv<=6)?wv:0;
+    }else if(dkey==="monthStartAdjust")
+      state.settings.monthStartAdjust=["none","early","late"].indexOf(el.value)>=0?el.value:"none";
+    ui.month=currentPeriodKey();ui.chartMonth=ui.month;ui.listMonth="all";
+    ui.accountMonth=null;ui.chartDrills={};
+    commit({keepScroll:true});
+    toast("日期設定已儲存，目前這一期是 "+periodLabel(ui.month));
   }else if(el.getAttribute&&el.getAttribute("data-change")==="rec-toggle"){
     var r=state.recurring.filter(function(x){return x.id===el.getAttribute("data-id")})[0];
     if(r){r.active=el.checked;commit();toast(r.active?"週期收支已啟用":"週期收支已暫停")}
