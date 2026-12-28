@@ -60,7 +60,7 @@ a{color:var(--teal)}
 .small{font-size:.82rem} .tiny{font-size:.72rem}
 
 /* ---------- layout ---------- */
-.shell{display:flex;max-width:1180px;margin:0 auto;min-height:100vh}
+.shell{display:flex;max-width:1180px;margin:0 auto;min-height:100vh;min-height:100dvh}
 .sidebar{display:none}
 .main{flex:1;min-width:0;padding:14px 14px 8px;max-width:860px;margin:0 auto;width:100%}
 @media(min-width:900px){
@@ -480,10 +480,17 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:7px;p
   body.view-game .topbar{display:none}
   .game-tabs{display:none}
   .game-head{margin-bottom:9px}
-  /* 房間舞台吃滿剩餘高度（約畫面 70% 以上），下方只留一排照顧 dock */
-  .room-page{gap:8px;
-    height:calc(100dvh - var(--bottombar) - var(--subbar) - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) - 22px)}
+  /* 房間舞台吃滿剩餘高度（約畫面 70% 以上），下方只留一排照顧 dock。
+     整頁鎖在可視高度內不可捲動，避免手機出現多餘 scrollbar；
+     高度全用 flex 分配，不再用 100dvh 硬減各列高度（工具列伸縮/小數捨入都會多出 1px 捲動）。 */
+  html:has(body.game-room){height:100dvh;overflow:hidden}
+  body.game-room{height:100dvh;overflow:hidden;overscroll-behavior:none}
+  body.game-room .shell{min-height:0;height:100%}
+  body.game-room .main{display:flex;flex-direction:column;height:100%;min-height:0}
+  body.game-room #app{flex:1;min-height:0;display:flex;flex-direction:column}
+  .room-page{gap:8px;flex:1;min-height:0}
   .room-page .room-stage{flex:1;min-height:0;height:auto}
+  .room-page .room-dock,.room-page .editbar{flex:none}
   .room-hud{max-width:68%}
   .room-hint{top:148px}
   .room-dialogue{left:10px;bottom:10px;padding:13px 12px 8px;max-width:calc(100% - 202px)}
@@ -1239,7 +1246,8 @@ function totalAssets(baseCurrency){
 
 /* ---------------- 投資 / 股票 ----------------
    持股由交易紀錄（state.investments）重播計算：買進加成本（含手續費）、
-   賣出以平均成本沖減並計已實現損益、現金股利計收入、股票股利加股數、
+   賣出以平均成本沖減並計已實現損益、現金股利實收淨額（股利－股息手續費）
+   從總成本扣除（平均成本降低）、股票股利加股數、
    分割／合併調整股數但總成本不變。現價由使用者手動更新（買賣時自動帶入成交價），
    市值 = 股數 × 現價；還沒更新過現價時先以平均成本估計。
    買賣會同步一筆交割轉帳（交割帳戶 ↔ 投資帳戶，日期為交割日），
@@ -1345,7 +1353,7 @@ function computeHoldings(acc){
     if(!sym)return;
     var h=map[sym];
     if(!h){
-      h=map[sym]={symbol:sym,name:"",shares:0,cost:0,realized:0,dividends:0,trades:[]};
+      h=map[sym]={symbol:sym,name:"",shares:0,cost:0,realized:0,dividends:0,dividendFees:0,trades:[]};
       order.push(sym);
     }
     if(t.name)h.name=t.name;
@@ -1362,7 +1370,12 @@ function computeHoldings(acc){
       h.shares-=shares;h.cost-=soldCost;sellProceeds+=proceeds;
       if(h.shares<=0.0000001){h.shares=Math.max(0,h.shares);if(h.shares===0)h.cost=0}
     }else if(t.kind==="dividend"){
-      h.dividends+=+t.cashAmount||0;
+      /* 股息也有手續費（匯費等）：實收淨額＝現金股利－手續費，
+         淨額從總成本扣除，平均成本跟著降低；手續費等於把成本加回來。 */
+      var divNet=(+t.cashAmount||0)-(+t.fee||0);
+      h.dividends+=divNet;
+      h.dividendFees+=+t.fee||0;
+      h.cost-=divNet;
       h.shares+=+t.stockShares||0;
     }else if(t.kind==="split"){
       var factor=+t.splitFactor||1;
@@ -1372,11 +1385,12 @@ function computeHoldings(acc){
   var holdings=order.map(function(sym){
     var h=map[sym];
     h.shares=Math.round(h.shares*1000000)/1000000;
-    h.cost=round2(Math.max(0,h.cost));
+    h.cost=round2(h.cost);
     h.realized=round2(h.realized);h.dividends=round2(h.dividends);
+    h.dividendFees=round2(h.dividendFees);
     h.avgCost=h.shares>0?h.cost/h.shares:0;
     var stored=storedStockPrice(sym,acc.currency);
-    h.currentPrice=stored?+stored.price:h.avgCost;
+    h.currentPrice=stored?+stored.price:Math.max(0,h.avgCost);
     h.priceUpdatedAt=stored?stored.updatedAt:null;
     h.marketValue=round2(h.shares*h.currentPrice);
     h.unrealized=round2(h.marketValue-h.cost);
@@ -1384,8 +1398,9 @@ function computeHoldings(acc){
     return h;
   });
   var open=holdings.filter(function(h){return h.shares>0});
-  var mv=0,cost=0,realized=0,dividends=0;
-  holdings.forEach(function(h){realized+=h.realized;dividends+=h.dividends});
+  var mv=0,cost=0,realized=0,dividends=0,dividendFees=0;
+  holdings.forEach(function(h){realized+=h.realized;dividends+=h.dividends;
+    dividendFees+=h.dividendFees});
   open.forEach(function(h){mv+=h.marketValue;cost+=h.cost});
   return {
     holdings:holdings,open:open,
@@ -1393,7 +1408,7 @@ function computeHoldings(acc){
     marketValue:round2(mv),cost:round2(cost),
     unrealized:round2(mv-cost),
     unrealizedPct:cost>0?(mv-cost)/cost*100:null,
-    realized:round2(realized),dividends:round2(dividends),
+    realized:round2(realized),dividends:round2(dividends),dividendFees:round2(dividendFees),
     buyTotal:round2(buyTotal),sellProceeds:round2(sellProceeds)
   };
 }
@@ -1424,7 +1439,7 @@ function tradeCashTotal(t){
   var shares=+t.shares||0,price=+t.price||0,fee=+t.fee||0,tax=+t.tax||0;
   if(t.kind==="buy")return round2(shares*price+fee);
   if(t.kind==="sell")return round2(shares*price-fee-tax);
-  if(t.kind==="dividend")return round2(+t.cashAmount||0);
+  if(t.kind==="dividend")return round2((+t.cashAmount||0)-(+t.fee||0));
   return 0;
 }
 /* 檢查一組交易（依日期重播）賣出股數不會超過當時持股 */
@@ -1482,7 +1497,8 @@ function syncTradeTx(trade){
       tags:["投資"],investmentTradeId:trade.id,
       createdAt:trade.createdAt||Date.now(),updatedAt:Date.now()
     };
-  }else if(trade.kind==="dividend"&&(+trade.cashAmount||0)>0){
+  }else if(trade.kind==="dividend"&&tradeCashTotal(trade)>0){
+    var divNet=tradeCashTotal(trade);
     var target=settleAcc||acc;
     var cat=state.categories.filter(function(c){
       return c.type==="income"&&c.name==="股息"})[0]
@@ -1491,12 +1507,15 @@ function syncTradeTx(trade){
     tx={
       id:uid("tx"),ledgerId:ledger.id,type:"income",
       date:trade.tradeDate,
-      amount:round2(+trade.cashAmount),currency:acc.currency,
+      amount:divNet,currency:acc.currency,
       categoryId:cat?cat.id:null,
       accountId:target.id,toAccountId:null,toAmount:null,
-      baseAmount:round2(convert(+trade.cashAmount,acc.currency,base)),
-      accountAmount:round2(convert(+trade.cashAmount,acc.currency,target.currency)),
-      note:label+" 現金股利"+(trade.note?" · "+trade.note:""),
+      baseAmount:round2(convert(divNet,acc.currency,base)),
+      accountAmount:round2(convert(divNet,acc.currency,target.currency)),
+      note:label+" 現金股利 "+fmtMoney(+trade.cashAmount||0,acc.currency)+
+        ((+trade.fee||0)>0?" －手續費 "+fmtMoney(+trade.fee,acc.currency)+
+          " ＝實收 "+fmtMoney(divNet,acc.currency):"")+
+        (trade.note?" · "+trade.note:""),
       tags:["投資"],investmentTradeId:trade.id,
       createdAt:trade.createdAt||Date.now(),updatedAt:Date.now()
     };
@@ -1655,14 +1674,16 @@ function renderChrome(){
       ">"+esc(x.label)+"</button>";
   }).join("");
   subEl.style.gridTemplateColumns="repeat("+Math.max(1,subs.length)+",1fr)";
-  document.body.className="view-"+ui.view+(subs.length?" has-sub":"");
+  document.body.className="view-"+ui.view+(subs.length?" has-sub":"")+
+    (ui.view==="game"&&ui.gameTab==="room"?" game-room":"");
   var fab=document.querySelector(".fab");
   if(fab)fab.style.display=(ui.view==="game"||ui.view==="investment")?"none":"";
   updateSyncPill();
   updateStorageBanner();
 }
 function render(opts){
-  var keepY=(opts&&opts.keepScroll)?window.scrollY:0;
+  var keepY=(opts&&typeof opts.scrollY==="number")?opts.scrollY
+    :(opts&&opts.keepScroll)?window.scrollY:0;
   disposeRoom3D();
   renderChrome();
   var app=$("#app");
@@ -8971,7 +8992,9 @@ function tradeHistoryRow(acc,t){
       " · 交割 "+(t.settleDate||"")+" "+fmtMoney(tradeCashTotal(t),acc.currency);
   }else if(t.kind==="dividend"){
     var parts=[];
-    if(+t.cashAmount>0)parts.push("現金股利 "+fmtMoney(t.cashAmount,acc.currency));
+    if(+t.cashAmount>0)parts.push("現金股利 "+fmtMoney(t.cashAmount,acc.currency)+
+      ((+t.fee||0)>0?" · 手續費 "+fmtMoney(t.fee,acc.currency)+
+        " · 實收 "+fmtMoney(tradeCashTotal(t),acc.currency):""));
     if(+t.stockShares>0)parts.push("股票股利 "+fmtShares(t.stockShares)+" 股");
     detail=parts.join(" · ");
   }else if(t.kind==="split"){
@@ -9024,7 +9047,9 @@ function viewInvestment(){
             "（"+esc(fmtPct(h.unrealizedPct))+"）</b></span>"+
           '<span>已實現損益<b class="num '+(h.realized>0?"pos":h.realized<0?"neg":"")+'">'+
             (h.realized>0?"+":"")+esc(fmtMoney(h.realized,acc3.currency))+"</b></span>"+
-          "<span>累計股息<b class=\"num\">"+esc(fmtMoney(h.dividends,acc3.currency))+"</b></span>"+
+          "<span>累計股息（實收）<b class=\"num\">"+esc(fmtMoney(h.dividends,acc3.currency))+
+            (h.dividendFees?"<small class=\"muted\"> 已扣手續費 "+
+              esc(fmtMoney(h.dividendFees,acc3.currency))+"</small>":"")+"</b></span>"+
           "</div>"+
           '<div class="inv-price-row"><div class="field" style="flex:1;margin:0">'+
             '<label for="invCurrentPrice">更新現價（'+esc(acc3.currency)+'）'+
@@ -9203,11 +9228,17 @@ function openStockTradeEditor(kind,accountId,symbol,tradeId){
       '<div class="field"><label for="invStockDividend">股票股利股數</label>'+
       '<input id="invStockDividend" type="number" step="any" min="0" inputmode="decimal" value="'+
         esc(t?t.stockShares||"":"")+'" placeholder="沒有就留空"></div></div>'+
+    '<div class="field"><label for="invDividendFee">股息手續費（匯費等，從現金股利扣除，'+
+        esc(acc.currency)+'）</label>'+
+      '<input id="invDividendFee" type="number" step="any" min="0" inputmode="decimal" value="'+
+        esc(t&&+t.fee?+t.fee:"")+'" placeholder="沒有就留空，例如：10"></div>'+
     '<div class="field"><label for="invSettlement">現金股利入帳帳戶</label>'+
       '<select id="invSettlement">'+
         settlementOptions(acc,t?t.settlementAccountId:acc.settlementAccountId)+"</select></div>"+
-    '<p class="small muted" style="margin:0 0 10px">現金股利會記一筆股息收入到入帳帳戶；'+
-      "股票股利只增加股數，總成本不變、平均成本會降低。</p>"+
+    '<p class="small" id="invSummary" style="margin:0 0 10px;line-height:1.7"></p>'+
+    '<p class="small muted" style="margin:0 0 10px">現金股利實收淨額（股利－手續費）會記一筆股息收入到入帳帳戶，'+
+      "並從這檔股票的總成本扣除，平均成本跟著降低；"+
+      "股票股利只增加股數，總成本不變、平均成本也會降低。</p>"+
     noteField+actions;
   }else if(kind==="split"){
     var mode=t?(+t.splitFactor>=1?"split":"merge"):"split";
@@ -9274,6 +9305,21 @@ function updateInvForm(changedId){
           (invFormVal("invSettleDate")?"（"+esc(invFormVal("invSettleDate"))+" 交割）":"")
         :"填入股數與價格後，手續費會依這個帳戶的設定自動計算。";
     }
+  }else if(invCtx.kind==="dividend"){
+    if(summary){
+      var cash=parseFloat(invFormVal("invCashDividend"))||0;
+      var dfee=parseFloat(invFormVal("invDividendFee"))||0;
+      var stockSh=parseFloat(invFormVal("invStockDividend"))||0;
+      if(cash>0){
+        summary.innerHTML="現金股利 <b class=\"num\">"+esc(fmtMoney(cash,acc.currency))+"</b>"+
+          (dfee>0?" －手續費 <b class=\"num\">"+esc(fmtMoney(dfee,acc.currency))+"</b>":"")+
+          "<br>實收 <b class=\"num\">"+esc(fmtMoney(cash-dfee,acc.currency))+"</b>"+
+          "，將從總成本扣除這筆實收金額"+
+          (stockSh>0?"；股票股利 "+fmtShares(stockSh)+" 股只增加股數":"")+"。";
+      }else if(stockSh>0){
+        summary.textContent="股票股利 "+fmtShares(stockSh)+" 股：只增加股數，總成本不變、平均成本降低。";
+      }else summary.textContent="填入現金股利後，會預覽扣除手續費後的實收與成本影響。";
+    }
   }else if(invCtx.kind==="split"){
     var mode=invFormVal("invSplitMode")||"split";
     var label=document.getElementById("invSplitRatioLabel");
@@ -9325,10 +9371,16 @@ function saveStockTrade(){
   }else if(kind==="dividend"){
     trade.cashAmount=parseFloat(invFormVal("invCashDividend"))||0;
     trade.stockShares=parseFloat(invFormVal("invStockDividend"))||0;
+    trade.fee=parseFloat(invFormVal("invDividendFee"))||0;
     trade.settlementAccountId=invFormVal("invSettlement")||null;
-    if(trade.cashAmount<0||trade.stockShares<0){toast("股利不能是負數");return}
+    if(trade.cashAmount<0||trade.stockShares<0||trade.fee<0){
+      toast("股利與手續費不能是負數");return}
     if(!(trade.cashAmount>0)&&!(trade.stockShares>0)){
       toast("請填現金股利或股票股利股數");return}
+    if(trade.fee>0&&!(trade.cashAmount>0)){
+      toast("股息手續費是從現金股利扣除的，請連同現金股利一起填");return}
+    if(trade.fee>trade.cashAmount){
+      toast("股息手續費不能大於現金股利");return}
   }else if(kind==="split"){
     var mode=invFormVal("invSplitMode")||"split";
     var ratio=parseFloat(invFormVal("invSplitRatio"));
@@ -9354,10 +9406,12 @@ function saveStockTrade(){
   ui.view="investment";
   ui.investAccountId=acc.id;
   ui.investSymbol=fromDetail?symbol:null;
-  closeModal();commit();
+  closeModal();commit({scrollY:modalReturnScrollY||0});
   toast(tradeKindLabel(trade)+" "+symbol+" 已儲存"+
     ((kind==="buy"||kind==="sell")
-      ?"，"+trade.settleDate+" 交割 "+fmtMoney(tradeCashTotal(trade),acc.currency):""));
+      ?"，"+trade.settleDate+" 交割 "+fmtMoney(tradeCashTotal(trade),acc.currency)
+      :kind==="dividend"&&tradeCashTotal(trade)>0
+        ?"，實收 "+fmtMoney(tradeCashTotal(trade),acc.currency)+" 已從總成本扣除":""));
 }
 function deleteStockTrade(tradeId){
   var trade=(state.investments||[]).filter(function(x){return x.id===tradeId})[0];
@@ -9786,7 +9840,9 @@ function viewSync(){
 
 /* ---------------- modal helpers ---------------- */
 var confirmCallback=null;
+var modalReturnScrollY=null; /* 開啟編輯彈窗前的捲動位置，儲存後回到原處，不要跳到最上面 */
 function openModal(html,cls){
+  if(!$("#modalRoot").innerHTML)modalReturnScrollY=window.scrollY;
   $("#modalRoot").innerHTML='<div class="overlay" data-action="overlay"><div class="sheet '+(cls||"")+'" role="dialog" aria-modal="true">'+html+"</div></div>";
   $$("#modalRoot .field label[for]").forEach(function(lab){
     var target=document.getElementById(lab.getAttribute("for"));
@@ -10136,7 +10192,7 @@ function saveTx(){
   }else state.transactions.push(tx);
   ui.selectedDate=draft.date;ui.month=periodKeyOfDate(draft.date);
   var rewardMsg=draft.id?null:gameRewardForTx(tx);
-  closeModal();commit();
+  closeModal();commit({scrollY:modalReturnScrollY||0});
   toast(rewardMsg||("已儲存"+(accessToken?"，雲端同步中":"")));
 }
 
@@ -10378,9 +10434,9 @@ function saveForm(){
     if(id)Object.assign(state.recurring.filter(function(x){return x.id===id})[0],rdata);
     else state.recurring.push(Object.assign({id:uid("rec")},rdata));
   }
-  formCtx=null;closeModal();commit();
+  formCtx=null;closeModal();commit({scrollY:modalReturnScrollY||0});
   var made=generateRecurring();
-  if(made>0){commit();toast("已儲存，並自動記了 "+made+" 筆到期項目")}
+  if(made>0){commit({scrollY:modalReturnScrollY||0});toast("已儲存，並自動記了 "+made+" 筆到期項目")}
   else toast("已儲存");
 }
 function deleteForm(){
@@ -10423,7 +10479,7 @@ function deleteForm(){
     }else if(kind==="recurring"){
       state.recurring=state.recurring.filter(function(r){return r.id!==id});
     }
-    formCtx=null;closeModal();commit();toast("已刪除");
+    formCtx=null;closeModal();commit({scrollY:modalReturnScrollY||0});toast("已刪除");
   };
   var names={account:"帳戶",ledger:"帳本（裡面的紀錄、預算、週期收支會一起刪除）",category:"分類",budget:"預算",recurring:"週期收支"};
   confirmModal("確定刪除？","要刪除這個"+names[kind]+"嗎？刪除後會同步到雲端，無法復原。","刪除",doDelete,true);
@@ -11450,7 +11506,7 @@ document.addEventListener("click",function(ev){
       var txId=draft.id;
       confirmModal("刪除這筆紀錄？","刪除後會同步到雲端，無法復原。","刪除",function(){
         state.transactions=state.transactions.filter(function(t){return t.id!==txId});
-        commit();toast("已刪除");
+        commit({scrollY:modalReturnScrollY||0});toast("已刪除");
       },true);break}
     case "edit-account":openAccountEditor(el.getAttribute("data-id"));break;
     case "account-edit-toggle":ui.accountEdit=!ui.accountEdit;render({keepScroll:true});break;
@@ -11552,14 +11608,14 @@ document.addEventListener("click",function(ev){
         var v=parseFloat(inp.value);
         if(v>0)state.rates[inp.getAttribute("data-rate")]=v;else bad=true;
       });
-      commit();toast(bad?"部分匯率不正確，已略過":"匯率已儲存");break}
+      commit({keepScroll:true});toast(bad?"部分匯率不正確，已略過":"匯率已儲存");break}
     case "sync-connect":connectDrive();break;
     case "sync-disconnect":disconnectDrive();break;
     case "sync-now":uploadToDrive({manual:true,force:false});break;
     case "sync-download":downloadFromDrive();break;
     case "clientid-save":{
       var cid=($("#clientIdInput")||{}).value||"";
-      state.settings.clientId=cid.trim();userEditedSinceLoad=true;saveLocal();render();
+      state.settings.clientId=cid.trim();userEditedSinceLoad=true;saveLocal();render({keepScroll:true});
       toast(cid.trim()?"Client ID 已儲存，按「連接 Google Drive」開始":"Client ID 已清除");
       break}
     case "sync-mode-save":{
@@ -11567,7 +11623,7 @@ document.addEventListener("click",function(ev){
       var mins=parseInt(($("#intervalMin")||{}).value,10);
       state.settings.syncMode=mode;
       if(mins>=1&&mins<=60)state.settings.intervalMin=mins;
-      userEditedSinceLoad=true;saveLocal();restartIntervalTimer();render();
+      userEditedSinceLoad=true;saveLocal();restartIntervalTimer();render({keepScroll:true});
       toast(mode==="auto"?"已改為每次動作自動儲存":mode==="interval"?"已改為每 "+state.settings.intervalMin+" 分鐘定時儲存":"已改為手動儲存");
       scheduleSync();break}
     case "conflict-local":
@@ -11816,7 +11872,7 @@ document.addEventListener("change",function(ev){
 });
 var searchDebounce=null;
 document.addEventListener("input",function(ev){
-  if(invCtx&&/^inv(Symbol|Shares|Price|Fee|Tax|SplitRatio|TradeDate|SettleDate)$/
+  if(invCtx&&/^inv(Symbol|Shares|Price|Fee|Tax|SplitRatio|TradeDate|SettleDate|CashDividend|DividendFee|StockDividend)$/
       .test(ev.target.id||"")){
     updateInvForm(ev.target.id);
     return;
