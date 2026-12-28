@@ -247,6 +247,8 @@ body.has-sub .fab{bottom:calc(var(--bottombar) + var(--subbar) + max(env(safe-ar
 .donut-wrap{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
 .donut{position:relative;width:168px;height:168px;flex:none;margin:0 auto}
 .donut svg{transform:rotate(-90deg)}
+.donut svg.ringlabels{transform:none;position:absolute;inset:0;pointer-events:none}
+.donut .ringlabel{font-family:inherit;font-weight:800;paint-order:stroke;stroke-linejoin:round}
 .donut .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
 .donut .center b{font-size:1.12rem}
 .legend{flex:1;min-width:210px}
@@ -8663,6 +8665,37 @@ function viewCharts(){
   var circles=ring(parentAgg.slices,66,22)+ring(outerItems,88,16);
   if(!slices.length)circles='<circle cx="98" cy="98" r="66" fill="none" stroke="var(--line)" stroke-width="22"/>'+
     '<circle cx="98" cy="98" r="88" fill="none" stroke="var(--line)" stroke-width="16" opacity=".55"/>';
+  /* 內圈大類別佔比超過 10% 時，把名字沿圓環切線直接標在內圈上；
+     字級依弧長縮放塞進扇形，文字明暗依扇形顏色選，確保看得清 */
+  function ringLabels(items){
+    var acc=0;
+    return items.map(function(it){
+      var frac=total>0?it.amount/total:0,mid=acc+frac/2;acc+=frac;
+      if(frac<=0.10)return "";
+      var ang=(mid*360-90)*Math.PI/180;
+      var x=98+66*Math.cos(ang),y=98+66*Math.sin(ang);
+      var rot=mid*360;
+      if(rot>180)rot-=360;if(rot>90)rot-=180;if(rot<-90)rot+=180;
+      var units=0;
+      for(var i=0;i<it.name.length;i++)units+=it.name.charCodeAt(i)<128?0.55:1;
+      var fs=Math.max(8,Math.min(11.5,(frac*2*Math.PI*66-6)/Math.max(units,1)));
+      var m=/^#([0-9a-f]{6})$/i.exec(it.color||""),lum=0.3;
+      if(m){
+        var n=parseInt(m[1],16);
+        var ch=[(n>>16)&255,(n>>8)&255,n&255].map(function(v){
+          v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4);
+        });
+        lum=0.2126*ch[0]+0.7152*ch[1]+0.0722*ch[2];
+      }
+      var light=lum>0.36;
+      return '<text class="ringlabel" x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+
+        '" font-size="'+fs.toFixed(1)+'" fill="'+(light?"#43300f":"#ffffff")+
+        '" stroke="'+(light?"rgba(255,255,255,.55)":"rgba(0,0,0,.30)")+
+        '" stroke-width="2.6" text-anchor="middle" dominant-baseline="central" transform="rotate('+
+        rot.toFixed(1)+" "+x.toFixed(1)+" "+y.toFixed(1)+')">'+esc(it.name)+"</text>";
+    }).join("");
+  }
+  var ringLabelSvg=slices.length?ringLabels(parentAgg.slices):"";
   var legend=slices.map(function(sl){
     var inner='<span class="sw" style="background:'+esc(sl.color)+'"></span>'+
       '<span class="grow">'+esc(sl.icon)+" "+esc(sl.name)+
@@ -8726,9 +8759,10 @@ function viewCharts(){
     '<div class="seg seg2" role="tablist" aria-label="分類層級" style="margin-bottom:12px">'+
     '<button class="'+(level==="parent"?"on-tr":"")+'" data-action="chart-level" data-level="parent">大類別</button>'+
     '<button class="'+(level==="child"?"on-tr":"")+'" data-action="chart-level" data-level="child">小類別</button></div>'+
-    (slices.length?'<p class="small muted" style="margin:-4px 0 10px">圓環內圈是大類別、外圈是小類別，小類別用大類別的同色系深淺區分。'+
+    (slices.length?'<p class="small muted" style="margin:-4px 0 10px">圓環內圈是大類別、外圈是小類別，小類別用大類別的同色系深淺區分，佔比超過 10% 的大類別會直接標在內圈上。'+
       (level==="parent"?"點大類別展開小類別明細，可以同時展開多個。":"")+"</p>":"")+
     '<div class="donut-wrap"><div class="donut"><svg width="196" height="196" viewBox="0 0 196 196" role="img" aria-label="分類佔比兩層圓環圖，內圈大類別、外圈小類別">'+circles+"</svg>"+
+    (ringLabelSvg?'<svg class="ringlabels" width="196" height="196" viewBox="0 0 196 196" aria-hidden="true">'+ringLabelSvg+"</svg>":"")+
     '<div class="center"><span class="small muted">'+(kind==="expense"?"總支出":"總收入")+'</span><b class="num">'+esc(fmtMoney(total,base))+"</b></div></div>"+
     '<div class="legend">'+legend+"</div></div></section>"+
   '<section class="card"><h2>每日支出</h2><p class="small muted" style="margin:0">最高單日 '+esc(fmtMoney(maxD,base))+"</p>"+
