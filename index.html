@@ -847,7 +847,7 @@ function seedState(){
     settings:{
       activeLedgerId:ledgerId,syncMode:"auto",intervalMin:5,
       monthStartDay:1,weekStartDay:0,monthStartAdjust:"none",
-      investmentFees:defaultFeeConfig(),settlementHolidays:[],
+      investmentFees:defaultFeeConfig(),settlementHolidays:[],autoStockPrices:true,
       clientId:DEFAULT_GOOGLE_CLIENT_ID||"",driveFileId:"",
       lastSyncAt:0,lastDriveModifiedTime:"",lastSyncedUpdatedAt:0,dirty:false
     }
@@ -958,6 +958,7 @@ function restoreFromIDB(){
       var made=0;
       try{made=generateRecurring()}catch(e){}
       if(made>0){state.settings.dirty=true;state.updatedAt=Date.now()}
+      applyAutoStockPrices();
       saveLocal();render();
       toast("已從本機備份還原你的資料 🐾");
     }else if(!storageProtect&&(state.updatedAt||0)>0){
@@ -1250,7 +1251,9 @@ function totalAssets(baseCurrency){
    持股由交易紀錄（state.investments）重播計算：買進加成本（含手續費）、
    賣出以平均成本沖減並計已實現損益、現金股利實收淨額（股利－股息手續費）
    從總成本扣除（平均成本降低）、股票股利加股數、
-   分割／合併調整股數但總成本不變。現價由使用者手動更新（買賣時自動帶入成交價），
+   分割／合併調整股數但總成本不變。現價來源：GitHub 排程每個交易日收盤後
+   抓全市場收盤價寫入 assets/prices.json，開啟時自動套用；也可以手動更新
+   （買賣時自動帶入成交價），手動／成交價比收盤價新時不會被舊收盤價覆蓋。
    市值 = 股數 × 現價；還沒更新過現價時先以平均成本估計。
    買賣會同步一筆交割轉帳（交割帳戶 ↔ 投資帳戶，日期為交割日），
    現金股利同步一筆收入；投資帳戶餘額 = 股票市值 + 未投資現金，
@@ -1337,15 +1340,26 @@ function storedStockPrice(symbol,currency){
   var p=(state.stockPrices||{})[stockPriceKey(symbol,currency)];
   return (p&&+p.price>0)?p:null;
 }
-/* 分割／合併時現價同步調整（分割 1 變 2，現價除以 2），市值才不會跳一倍 */
+/* 分割／合併時現價同步調整（分割 1 變 2，現價除以 2），市值才不會跳一倍；
+   調整後的價格視同手動更新，避免分割前的舊收盤價又被排程套回來 */
 function adjustStoredPriceForSplit(symbol,currency,factor){
   var stored=storedStockPrice(symbol,currency);
-  if(stored&&factor>0)setStoredStockPrice(symbol,currency,+stored.price/factor);
+  if(stored&&factor>0)setStoredStockPrice(symbol,currency,+stored.price/factor,
+    {source:"manual"});
 }
-function setStoredStockPrice(symbol,currency,price){
+/* 現價紀錄帶來源與「價格所屬時間」asOf：auto＝排程收盤價（asOf 為收盤日
+   13:30），manual＝手動更新，trade＝買賣成交價。排程套用時只覆蓋比收盤價
+   舊的紀錄，使用者手動更新的新價格不會被舊收盤價蓋掉。 */
+function setStoredStockPrice(symbol,currency,price,opts){
   if(!(price>0))return;
+  opts=opts||{};
   if(!state.stockPrices||typeof state.stockPrices!=="object")state.stockPrices={};
-  state.stockPrices[stockPriceKey(symbol,currency)]={price:+price,updatedAt:Date.now()};
+  state.stockPrices[stockPriceKey(symbol,currency)]={
+    price:+price,updatedAt:Date.now(),
+    source:opts.source||"manual",
+    priceDate:opts.priceDate||null,
+    asOf:opts.asOf||Date.now()
+  };
 }
 /* 重播某投資帳戶全部交易，算出每檔持股與帳戶彙總 */
 function computeHoldings(acc){
@@ -1394,6 +1408,8 @@ function computeHoldings(acc){
     var stored=storedStockPrice(sym,acc.currency);
     h.currentPrice=stored?+stored.price:Math.max(0,h.avgCost);
     h.priceUpdatedAt=stored?stored.updatedAt:null;
+    h.priceSource=stored?(stored.source||"manual"):null;
+    h.priceDate=stored?(stored.priceDate||null):null;
     h.marketValue=round2(h.shares*h.currentPrice);
     h.unrealized=round2(h.marketValue-h.cost);
     h.unrealizedPct=h.cost>0?h.unrealized/h.cost*100:null;
@@ -1418,6 +1434,176 @@ function investmentAccounts(){
   return sortedAccounts(state.accounts.filter(function(a){
     return !a.archived&&accountTypeKey(a)==="investment";
   }));
+}
+
+/* ---------------- 股價自動更新（GitHub 排程） ----------------
+   倉庫裡的排程（.github/workflows/update-stock-prices.yml）每個交易日
+   收盤後抓證交所＋櫃買中心全市場收盤價，寫入 assets/prices.json；
+   這裡開啟時讀那個檔，把收盤價套用到持股。抓全市場所以不用維護
+   持股清單、代號也不會出現在倉庫裡；非台股另外列在
+   assets/stock-symbols.json，排程會抓進 prices.json 的 extra 區。 */
+var autoPriceState={status:"idle",data:null,covered:0,missing:[]};
+function autoPricesEnabled(){
+  return !state.settings||state.settings.autoStockPrices!==false;
+}
+function autoQuoteFor(symbol){
+  var d=autoPriceState.data;
+  if(!d)return null;
+  var sym=String(symbol||"").toUpperCase();
+  var ex=(d.extra||{})[sym];
+  if(ex&&+ex.price>0)return {price:+ex.price,date:ex.date||null,
+    currency:ex.currency||"USD",asOf:+ex.asOf||0,market:"extra"};
+  var tw=(d.twse||{})[sym],tp=(d.tpex||{})[sym],hit=tw||tp;
+  if(hit&&+hit[0]>0)return {price:+hit[0],date:hit[1]||null,currency:"TWD",
+    asOf:hit[1]?Date.parse(hit[1]+"T13:30:00+08:00"):0,
+    market:tw?"twse":"tpex"};
+  return null;
+}
+function autoPriceDataReady(){
+  var d=autoPriceState.data;
+  return !!(d&&(Object.keys(d.twse||{}).length||Object.keys(d.tpex||{}).length||
+    Object.keys(d.extra||{}).length));
+}
+/* 把排程收盤價套用到所有投資帳戶的持股；只覆蓋比收盤價舊的現價紀錄。
+   回傳實際變更檔數；不標記 dirty（每台裝置開啟時都會自己讀股價檔）。 */
+function applyAutoStockPrices(){
+  autoPriceState.covered=0;autoPriceState.missing=[];
+  if(!autoPricesEnabled()||!autoPriceDataReady())return 0;
+  var changed=0,missingSeen={};
+  investmentAccounts().forEach(function(acc){
+    computeHoldings(acc).open.forEach(function(h){
+      var q=autoQuoteFor(h.symbol);
+      if(!q||q.currency!==acc.currency){
+        if(!missingSeen[h.symbol]){
+          missingSeen[h.symbol]=true;autoPriceState.missing.push(h.symbol);
+        }
+        return;
+      }
+      autoPriceState.covered++;
+      var stored=storedStockPrice(h.symbol,acc.currency);
+      var storedAsOf=stored?(+stored.asOf||+stored.updatedAt||0):0;
+      var shouldApply=!stored||q.asOf>storedAsOf||
+        (q.asOf===storedAsOf&&stored.source!=="auto");
+      if(shouldApply&&(!stored||+stored.price!==q.price||
+          stored.source!=="auto"||stored.priceDate!==q.date)){
+        setStoredStockPrice(h.symbol,acc.currency,q.price,
+          {source:"auto",priceDate:q.date,asOf:q.asOf});
+        changed++;
+      }
+    });
+  });
+  if(changed)saveLocal();
+  return changed;
+}
+function fetchAutoStockPrices(opts){
+  opts=opts||{};
+  if(autoPriceState.status==="loading")return;
+  if(!autoPricesEnabled()&&!opts.manual)return;
+  autoPriceState.status="loading";
+  if(opts.manual)toast("正在讀取排程股價…");
+  fetch("data:application/json;base64,eyJkYXRlcyI6e30sImV4dHJhIjp7fSwidHBleCI6e30sInR3c2UiOnt9LCJ1cGRhdGVkQXQiOm51bGx9"+(opts.manual?"?t="+Date.now():""),
+      {cache:opts.manual?"no-store":"default"})
+    .then(function(r){
+      if(!r.ok)throw new Error("HTTP "+r.status);
+      return r.json();
+    })
+    .then(function(data){
+      if(!data||typeof data!=="object")throw new Error("股價檔格式錯誤");
+      autoPriceState.data=data;
+      autoPriceState.status=autoPriceDataReady()?"ok":"empty";
+      var changed=applyAutoStockPrices();
+      if(opts.manual){
+        if(autoPriceState.status==="empty")
+          toast("股價檔還是空的，排程還沒跑過（設定方式在「更多 → 股價自動更新」）");
+        else toast("已讀取最新收盤價，更新 "+changed+" 檔持股 📈");
+      }
+      if(ui.view==="investment"||ui.view==="more")render({keepScroll:true});
+    })
+    .catch(function(){
+      autoPriceState.status="error";
+      if(opts.manual)
+        toast("讀不到 assets/prices.json，排程可能還沒設定好（見「更多 → 股價自動更新」）");
+      if(ui.view==="investment"||ui.view==="more")render({keepScroll:true});
+    });
+}
+function fmtShortDate(dateStr){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(dateStr||""))return dateStr||"";
+  return (+dateStr.slice(5,7))+"/"+(+dateStr.slice(8,10));
+}
+/* 持股現價來源標籤：12/28 收盤／手動更新 12/29 10:00／成交價／以成本估計 */
+function priceSourceLabel(h){
+  if(!h.priceUpdatedAt)return "以成本估計";
+  if(h.priceSource==="auto")
+    return (h.priceDate?fmtShortDate(h.priceDate)+" ":"")+"收盤";
+  if(h.priceSource==="trade")return "成交價";
+  return "手動更新 "+fmtTime(h.priceUpdatedAt);
+}
+/* 自動更新狀態一句話（投資頁與「更多」共用） */
+function autoPriceStatusText(){
+  if(!autoPricesEnabled())
+    return "股價自動更新已關閉，現價維持目前數值，可在持股頁手動更新。";
+  var d=autoPriceState.data,dates=(d&&d.dates)||{};
+  if(autoPriceState.status==="ok"){
+    var parts=[];
+    if(dates.twse)parts.push("上市 "+fmtShortDate(dates.twse));
+    if(dates.tpex)parts.push("上櫃 "+fmtShortDate(dates.tpex));
+    var text="股價自動更新中："+(parts.length?parts.join("、")+" 收盤價":"收盤價")+
+      "（每個交易日收盤後由 GitHub 排程更新，開啟記帳本自動套用）";
+    if(autoPriceState.covered)
+      text+="，涵蓋 "+autoPriceState.covered+" 檔持股";
+    text+="。";
+    if(autoPriceState.missing.length)
+      text+="以下持股不在股價檔裡："+autoPriceState.missing.join("、")+
+        "（非台股要加進 assets/stock-symbols.json，見「更多 → 股價自動更新」）。";
+    return text;
+  }
+  if(autoPriceState.status==="loading")return "正在讀取排程股價…";
+  if(autoPriceState.status==="empty")
+    return "排程股價檔還是空的，GitHub 排程還沒跑過。設定方式在「更多 → 股價自動更新」；"+
+      "在那之前現價先用手動更新的數值。";
+  if(autoPriceState.status==="error")
+    return "讀不到排程股價檔 assets/prices.json，現價先用手動更新的數值。"+
+      "設定方式在「更多 → 股價自動更新」。";
+  return "股價會在每個交易日收盤後由 GitHub 排程自動更新。";
+}
+/* 目前持股裡需要另外抓的非台股代號（產生 stock-symbols.json 用） */
+function extraSymbolsNeeded(){
+  var seen={},out=[];
+  investmentAccounts().forEach(function(acc){
+    computeHoldings(acc).open.forEach(function(h){
+      var q=autoQuoteFor(h.symbol);
+      if((!q||q.currency!==acc.currency)&&!seen[h.symbol]){
+        seen[h.symbol]=true;out.push(h.symbol);
+      }
+    });
+  });
+  return out;
+}
+function downloadWorkflowFile(){
+  fetch("data:application/octet-stream;base64,IyBGaXNoIE1vbmV5IEJvb2sg6IKh5YO56Ieq5YuV5pu05paw5o6S56iLCiMKIyDmlL7nva7kvY3nva7vvJrlgInluqvnmoQgLmdpdGh1Yi93b3JrZmxvd3MvdXBkYXRlLXN0b2NrLXByaWNlcy55bWwKIyDvvIhhc3NldHMvIOijoemAmeS7veaYr+WCmeS7veiIh+S4i+i8ieeUqO+8jOecn+ato+Wft+ihjOeahOaYryAuZ2l0aHViL3dvcmtmbG93cy8g6YKj5Lu977yM5YWp5Lu95YWn5a6555u45ZCM77yJCiMKIyDmr4/lgIvkuqTmmJPml6Xlj7DljJfmmYLplpMgMTU6MTDjgIExNzoxMCDmipPorYnkuqTmiYDvvIvmq4PosrfkuK3lv4PnmoTlhajluILloLTmlLbnm6Tlg7nvvIwKIyDlr6vlhaUgYXNzZXRzL3ByaWNlcy5qc29uIOS4piBjb21taXQg5Zue5YCJ5bqr77yb6KiY5biz5pys6ZaL5ZWf5pmC5pyD6Ieq5YuV5aWX55So5Yiw5oyB6IKh44CCCiMg5oqT55qE5piv5YWo5biC5aC077yM5omA5Lul5LiN6ZyA6KaB44CB5Lmf5LiN5pyD5oqK5Lu75L2V5YCL5Lq65oyB6IKh5Luj6Jmf5a+r6YCy5YCJ5bqr77yMCiMg5paw6LK355qE5LiK5biC77yP5LiK5quD6IKh56Wo5pyD6Ieq5YuV5ra16JOL44CCCiMKIyDpnZ7lj7DogqHvvIjnvo7ogqHnrYnvvInvvJrmiorku6PomZ/liqDpgLIgYXNzZXRzL3N0b2NrLXN5bWJvbHMuanNvbiDnmoQgc3ltYm9scyDmuIXllq7vvIwKIyDmjpLnqIvmnIPlj6blpJbnlKggWWFob28gRmluYW5jZSDmipPmlLbnm6Tlg7nvvIzkuIDotbflr6vpgLIgcHJpY2VzLmpzb24g55qEIGV4dHJhIOWNgOOAggoKbmFtZTog5pu05paw6IKh5YO5CgpvbjoKICBzY2hlZHVsZToKICAgICMgVVRDIDA3OjEw44CBMDk6MTAgPSDlj7DljJcgMTU6MTDjgIExNzoxMO+8jOmAseS4gOWIsOmAseS6lO+8iOWPsOiCoSAxMzozMCDmlLbnm6TvvIkKICAgIC0gY3JvbjogIjEwIDcsOSAqICogMS01IgogIHdvcmtmbG93X2Rpc3BhdGNoOiB7fSAjIOS5n+WPr+S7peWcqOWAieW6qyBBY3Rpb25zIOmggeaJi+WLleWft+ihjAoKcGVybWlzc2lvbnM6CiAgY29udGVudHM6IHdyaXRlCgpjb25jdXJyZW5jeToKICBncm91cDogdXBkYXRlLXN0b2NrLXByaWNlcwogIGNhbmNlbC1pbi1wcm9ncmVzczogZmFsc2UKCmpvYnM6CiAgdXBkYXRlOgogICAgcnVucy1vbjogdWJ1bnR1LWxhdGVzdAogICAgc3RlcHM6CiAgICAgIC0gdXNlczogYWN0aW9ucy9jaGVja291dEB2NAoKICAgICAgLSBuYW1lOiDmipPlj5bmlLbnm6Tlg7nkuKbmm7TmlrAgYXNzZXRzL3ByaWNlcy5qc29uCiAgICAgICAgcnVuOiB8CiAgICAgICAgICBweXRob24zIC0gPDwnUFknCiAgICAgICAgICBpbXBvcnQganNvbiwgb3MsIHN5cywgdGltZSwgdXJsbGliLnBhcnNlLCB1cmxsaWIucmVxdWVzdAogICAgICAgICAgZnJvbSBkYXRldGltZSBpbXBvcnQgZGF0ZXRpbWUsIHRpbWVkZWx0YSwgdGltZXpvbmUKCiAgICAgICAgICBUQUlQRUkgPSB0aW1lem9uZSh0aW1lZGVsdGEoaG91cnM9OCkpCiAgICAgICAgICBQUklDRVNfUEFUSCA9ICJhc3NldHMvcHJpY2VzLmpzb24iCiAgICAgICAgICBTWU1CT0xTX1BBVEggPSAiYXNzZXRzL3N0b2NrLXN5bWJvbHMuanNvbiIKICAgICAgICAgIEhFQURFUlMgPSB7IlVzZXItQWdlbnQiOiAiTW96aWxsYS81LjAgKGNvbXBhdGlibGU7IEZpc2hNb25leUJvb2sgcHJpY2UgdXBkYXRlcikifQoKICAgICAgICAgIGRlZiBmZXRjaF9qc29uKHVybCwgdGltZW91dD05MCk6CiAgICAgICAgICAgICAgbGFzdCA9IE5vbmUKICAgICAgICAgICAgICBmb3IgYXR0ZW1wdCBpbiByYW5nZSgzKToKICAgICAgICAgICAgICAgICAgdHJ5OgogICAgICAgICAgICAgICAgICAgICAgcmVxID0gdXJsbGliLnJlcXVlc3QuUmVxdWVzdCh1cmwsIGhlYWRlcnM9SEVBREVSUykKICAgICAgICAgICAgICAgICAgICAgIHdpdGggdXJsbGliLnJlcXVlc3QudXJsb3BlbihyZXEsIHRpbWVvdXQ9dGltZW91dCkgYXMgcmVzcDoKICAgICAgICAgICAgICAgICAgICAgICAgICByZXR1cm4ganNvbi5sb2FkcyhyZXNwLnJlYWQoKS5kZWNvZGUoInV0Zi04IikpCiAgICAgICAgICAgICAgICAgIGV4Y2VwdCBFeGNlcHRpb24gYXMgZToKICAgICAgICAgICAgICAgICAgICAgIGxhc3QgPSBlCiAgICAgICAgICAgICAgICAgICAgICBwcmludCgi5oqT5Y+W5aSx5pWX77yI56ysICVkIOasoe+8iSVz77yaJXMiICUgKGF0dGVtcHQgKyAxLCB1cmwsIGUpKQogICAgICAgICAgICAgICAgICAgICAgdGltZS5zbGVlcCg1ICogKGF0dGVtcHQgKyAxKSkKICAgICAgICAgICAgICByYWlzZSBsYXN0CgogICAgICAgICAgZGVmIHJvY19kYXRlKHMpOgogICAgICAgICAgICAgICMg5rCR5ZyL5pel5pyfICIxMTUxMjI4IiAtPiAiMjAyNi0xMi0yOCIKICAgICAgICAgICAgICBzID0gc3RyKHMpLnN0cmlwKCkKICAgICAgICAgICAgICByZXR1cm4gIiUwNGQtJTAyZC0lMDJkIiAlIChpbnQoc1s6LTRdKSArIDE5MTEsIGludChzWy00Oi0yXSksIGludChzWy0yOl0pKQoKICAgICAgICAgIGRlZiBwYXJzZV9wcmljZSh2KToKICAgICAgICAgICAgICB0cnk6CiAgICAgICAgICAgICAgICAgIHAgPSBmbG9hdChzdHIodikucmVwbGFjZSgiLCIsICIiKS5zdHJpcCgpKQogICAgICAgICAgICAgIGV4Y2VwdCBFeGNlcHRpb246CiAgICAgICAgICAgICAgICAgIHJldHVybiBOb25lCiAgICAgICAgICAgICAgcmV0dXJuIHAgaWYgcCA+IDAgZWxzZSBOb25lCgogICAgICAgICAgZGVmIGxvYWRfanNvbihwYXRoKToKICAgICAgICAgICAgICB0cnk6CiAgICAgICAgICAgICAgICAgIHdpdGggb3BlbihwYXRoLCBlbmNvZGluZz0idXRmLTgiKSBhcyBmOgogICAgICAgICAgICAgICAgICAgICAgZCA9IGpzb24ubG9hZChmKQogICAgICAgICAgICAgICAgICByZXR1cm4gZCBpZiBpc2luc3RhbmNlKGQsIGRpY3QpIGVsc2Uge30KICAgICAgICAgICAgICBleGNlcHQgRXhjZXB0aW9uOgogICAgICAgICAgICAgICAgICByZXR1cm4ge30KCiAgICAgICAgICBleGlzdGluZyA9IGxvYWRfanNvbihQUklDRVNfUEFUSCkKICAgICAgICAgIGV4aXN0aW5nX2RhdGVzID0gZXhpc3RpbmcuZ2V0KCJkYXRlcyIpIG9yIHt9CiAgICAgICAgICByZXN1bHQgPSB7InVwZGF0ZWRBdCI6IE5vbmUsICJkYXRlcyI6IHt9LCAidHdzZSI6IHt9LCAidHBleCI6IHt9LCAiZXh0cmEiOiB7fX0KICAgICAgICAgIGVycm9ycyA9IFtdCiAgICAgICAgICBmcmVzaCA9IDAKCiAgICAgICAgICAjIC0tLS0g5LiK5biC77ya6K2J5Lqk5omA5YWo5biC5aC05pS255uk5YO5IC0tLS0KICAgICAgICAgIHRyeToKICAgICAgICAgICAgICByb3dzID0gZmV0Y2hfanNvbigiaHR0cHM6Ly9vcGVuYXBpLnR3c2UuY29tLnR3L3YxL2V4Y2hhbmdlUmVwb3J0L1NUT0NLX0RBWV9BTEwiKQogICAgICAgICAgICAgIGJvb2sgPSB7fQogICAgICAgICAgICAgIGZvciByIGluIHJvd3M6CiAgICAgICAgICAgICAgICAgIGNvZGUgPSBzdHIoci5nZXQoIkNvZGUiLCAiIikpLnN0cmlwKCkudXBwZXIoKQogICAgICAgICAgICAgICAgICBwcmljZSA9IHBhcnNlX3ByaWNlKHIuZ2V0KCJDbG9zaW5nUHJpY2UiKSkKICAgICAgICAgICAgICAgICAgaWYgY29kZSBhbmQgcHJpY2U6CiAgICAgICAgICAgICAgICAgICAgICBib29rW2NvZGVdID0gW3ByaWNlLCByb2NfZGF0ZShyLmdldCgiRGF0ZSIsICIiKSldCiAgICAgICAgICAgICAgaWYgbGVuKGJvb2spIDwgNTAwOgogICAgICAgICAgICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCLkuIrluILos4fmlpnnrYbmlbjnlbDluLjvvJolZCIgJSBsZW4oYm9vaykpCiAgICAgICAgICAgICAgcmVzdWx0WyJ0d3NlIl0gPSBib29rCiAgICAgICAgICAgICAgcmVzdWx0WyJkYXRlcyJdWyJ0d3NlIl0gPSBtYXgodlsxXSBmb3IgdiBpbiBib29rLnZhbHVlcygpKQogICAgICAgICAgICAgIGZyZXNoICs9IDEKICAgICAgICAgICAgICBwcmludCgi5LiK5biCICVkIOaqlO+8jOaUtuebpOaXpSAlcyIgJSAobGVuKGJvb2spLCByZXN1bHRbImRhdGVzIl1bInR3c2UiXSkpCiAgICAgICAgICBleGNlcHQgRXhjZXB0aW9uIGFzIGU6CiAgICAgICAgICAgICAgZXJyb3JzLmFwcGVuZCgi5LiK5biC5oqT5Y+W5aSx5pWX77yaJXMiICUgZSkKICAgICAgICAgICAgICByZXN1bHRbInR3c2UiXSA9IGV4aXN0aW5nLmdldCgidHdzZSIpIG9yIHt9CiAgICAgICAgICAgICAgaWYgZXhpc3RpbmdfZGF0ZXMuZ2V0KCJ0d3NlIik6CiAgICAgICAgICAgICAgICAgIHJlc3VsdFsiZGF0ZXMiXVsidHdzZSJdID0gZXhpc3RpbmdfZGF0ZXNbInR3c2UiXQoKICAgICAgICAgICMgLS0tLSDkuIrmq4PvvJrmq4PosrfkuK3lv4PlhajluILloLTmlLbnm6Tlg7kgLS0tLQogICAgICAgICAgdHJ5OgogICAgICAgICAgICAgIHJvd3MgPSBmZXRjaF9qc29uKCJodHRwczovL3d3dy50cGV4Lm9yZy50dy9vcGVuYXBpL3YxL3RwZXhfbWFpbmJvYXJkX2RhaWx5X2Nsb3NlX3F1b3RlcyIpCiAgICAgICAgICAgICAgYm9vayA9IHt9CiAgICAgICAgICAgICAgZm9yIHIgaW4gcm93czoKICAgICAgICAgICAgICAgICAgY29kZSA9IHN0cihyLmdldCgiU2VjdXJpdGllc0NvbXBhbnlDb2RlIiwgIiIpKS5zdHJpcCgpLnVwcGVyKCkKICAgICAgICAgICAgICAgICAgcHJpY2UgPSBwYXJzZV9wcmljZShyLmdldCgiQ2xvc2UiKSkKICAgICAgICAgICAgICAgICAgaWYgY29kZSBhbmQgcHJpY2U6CiAgICAgICAgICAgICAgICAgICAgICBib29rW2NvZGVdID0gW3ByaWNlLCByb2NfZGF0ZShyLmdldCgiRGF0ZSIsICIiKSldCiAgICAgICAgICAgICAgaWYgbGVuKGJvb2spIDwgMTAwMDoKICAgICAgICAgICAgICAgICAgcmFpc2UgVmFsdWVFcnJvcigi5LiK5quD6LOH5paZ562G5pW455Ww5bi477yaJWQiICUgbGVuKGJvb2spKQogICAgICAgICAgICAgIHJlc3VsdFsidHBleCJdID0gYm9vawogICAgICAgICAgICAgIHJlc3VsdFsiZGF0ZXMiXVsidHBleCJdID0gbWF4KHZbMV0gZm9yIHYgaW4gYm9vay52YWx1ZXMoKSkKICAgICAgICAgICAgICBmcmVzaCArPSAxCiAgICAgICAgICAgICAgcHJpbnQoIuS4iuargyAlZCDmqpTvvIzmlLbnm6Tml6UgJXMiICUgKGxlbihib29rKSwgcmVzdWx0WyJkYXRlcyJdWyJ0cGV4Il0pKQogICAgICAgICAgZXhjZXB0IEV4Y2VwdGlvbiBhcyBlOgogICAgICAgICAgICAgIGVycm9ycy5hcHBlbmQoIuS4iuarg+aKk+WPluWkseaVl++8miVzIiAlIGUpCiAgICAgICAgICAgICAgcmVzdWx0WyJ0cGV4Il0gPSBleGlzdGluZy5nZXQoInRwZXgiKSBvciB7fQogICAgICAgICAgICAgIGlmIGV4aXN0aW5nX2RhdGVzLmdldCgidHBleCIpOgogICAgICAgICAgICAgICAgICByZXN1bHRbImRhdGVzIl1bInRwZXgiXSA9IGV4aXN0aW5nX2RhdGVzWyJ0cGV4Il0KCiAgICAgICAgICAjIC0tLS0g6Z2e5Y+w6IKh77yaYXNzZXRzL3N0b2NrLXN5bWJvbHMuanNvbiDmuIXllq7vvIznlKggWWFob28gRmluYW5jZSDmipMgLS0tLQogICAgICAgICAgc3ltYm9scyA9IFtdCiAgICAgICAgICByYXdfc3ltYm9scyA9IGxvYWRfanNvbihTWU1CT0xTX1BBVEgpLmdldCgic3ltYm9scyIpIG9yIFtdCiAgICAgICAgICBmb3IgaXRlbSBpbiByYXdfc3ltYm9sczoKICAgICAgICAgICAgICBzeW0gPSBpdGVtLmdldCgic3ltYm9sIikgaWYgaXNpbnN0YW5jZShpdGVtLCBkaWN0KSBlbHNlIGl0ZW0KICAgICAgICAgICAgICBzeW0gPSBzdHIoc3ltIG9yICIiKS5zdHJpcCgpLnVwcGVyKCkKICAgICAgICAgICAgICBpZiBzeW0gYW5kIHN5bSBub3QgaW4gc3ltYm9sczoKICAgICAgICAgICAgICAgICAgc3ltYm9scy5hcHBlbmQoc3ltKQogICAgICAgICAgb2xkX2V4dHJhID0gZXhpc3RpbmcuZ2V0KCJleHRyYSIpIG9yIHt9CiAgICAgICAgICBleHRyYSA9IHt9CiAgICAgICAgICBmb3Igc3ltIGluIHN5bWJvbHM6CiAgICAgICAgICAgICAgdHJ5OgogICAgICAgICAgICAgICAgICB1cmwgPSAoImh0dHBzOi8vcXVlcnkxLmZpbmFuY2UueWFob28uY29tL3Y4L2ZpbmFuY2UvY2hhcnQvIgogICAgICAgICAgICAgICAgICAgICAgICAgKyB1cmxsaWIucGFyc2UucXVvdGUoc3ltLCBzYWZlPSIiKSArICI/cmFuZ2U9NWQmaW50ZXJ2YWw9MWQiKQogICAgICAgICAgICAgICAgICBtZXRhID0gZmV0Y2hfanNvbih1cmwsIHRpbWVvdXQ9MzApWyJjaGFydCJdWyJyZXN1bHQiXVswXVsibWV0YSJdCiAgICAgICAgICAgICAgICAgIHByaWNlID0gcGFyc2VfcHJpY2UobWV0YS5nZXQoInJlZ3VsYXJNYXJrZXRQcmljZSIpKQogICAgICAgICAgICAgICAgICB0cyA9IG1ldGEuZ2V0KCJyZWd1bGFyTWFya2V0VGltZSIpCiAgICAgICAgICAgICAgICAgIGlmIG5vdCBwcmljZSBvciBub3QgdHM6CiAgICAgICAgICAgICAgICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCJZYWhvbyDlm57lgrPos4fmlpnkuI3lrozmlbQiKQogICAgICAgICAgICAgICAgICBvZmZzZXQgPSBtZXRhLmdldCgiZ210b2Zmc2V0Iikgb3IgMAogICAgICAgICAgICAgICAgICBkYXRlID0gZGF0ZXRpbWUuZnJvbXRpbWVzdGFtcCh0cyArIG9mZnNldCwgdHo9dGltZXpvbmUudXRjKS5zdHJmdGltZSgiJVktJW0tJWQiKQogICAgICAgICAgICAgICAgICBleHRyYVtzeW1dID0gewogICAgICAgICAgICAgICAgICAgICAgInByaWNlIjogcHJpY2UsCiAgICAgICAgICAgICAgICAgICAgICAiZGF0ZSI6IGRhdGUsCiAgICAgICAgICAgICAgICAgICAgICAiY3VycmVuY3kiOiBtZXRhLmdldCgiY3VycmVuY3kiKSBvciAiVVNEIiwKICAgICAgICAgICAgICAgICAgICAgICJuYW1lIjogbWV0YS5nZXQoInNob3J0TmFtZSIpIG9yIHN5bSwKICAgICAgICAgICAgICAgICAgICAgICJhc09mIjogaW50KHRzICogMTAwMCksCiAgICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgICAgcHJpbnQoIumdnuWPsOiCoSAlc++8miVzICVz77yIJXPvvIkiICUgKHN5bSwgZXh0cmFbc3ltXVsiY3VycmVuY3kiXSwgcHJpY2UsIGRhdGUpKQogICAgICAgICAgICAgIGV4Y2VwdCBFeGNlcHRpb24gYXMgZToKICAgICAgICAgICAgICAgICAgcHJpbnQoIjo6d2FybmluZzo66Z2e5Y+w6IKhICVzIOaKk+WPluWkseaVl++8miVzIiAlIChzeW0sIGUpKQogICAgICAgICAgICAgICAgICBpZiBzeW0gaW4gb2xkX2V4dHJhOgogICAgICAgICAgICAgICAgICAgICAgZXh0cmFbc3ltXSA9IG9sZF9leHRyYVtzeW1dCiAgICAgICAgICByZXN1bHRbImV4dHJhIl0gPSBleHRyYQoKICAgICAgICAgIGZvciBtc2cgaW4gZXJyb3JzOgogICAgICAgICAgICAgIHByaW50KCI6Ondhcm5pbmc6OiIgKyBtc2cpCiAgICAgICAgICBpZiBmcmVzaCA9PSAwOgogICAgICAgICAgICAgIHByaW50KCLkuIrluILoiIfkuIrmq4Ppg73mipPkuI3liLDvvIzkv53nlZnoiIrnmoQgcHJpY2VzLmpzb24g5LiN5YuVIikKICAgICAgICAgICAgICBzeXMuZXhpdCgxKQoKICAgICAgICAgICMg5YWn5a655rKS6K6K77yI5L6L5aaC5YGH5pel77yJ5bCx5LiN5a+r5qqU77yM6YG/5YWN54Sh5oSP576p55qEIGNvbW1pdAogICAgICAgICAga2V5cyA9ICgiZGF0ZXMiLCAidHdzZSIsICJ0cGV4IiwgImV4dHJhIikKICAgICAgICAgIGlmIGFsbChleGlzdGluZy5nZXQoaykgPT0gcmVzdWx0LmdldChrKSBmb3IgayBpbiBrZXlzKToKICAgICAgICAgICAgICBwcmludCgi6IKh5YO55YWn5a656IiH54++5pyJ5qqU5qGI55u45ZCM77yM5LiN6ZyA6KaB5pu05pawIikKICAgICAgICAgICAgICBzeXMuZXhpdCgwKQoKICAgICAgICAgIHJlc3VsdFsidXBkYXRlZEF0Il0gPSBkYXRldGltZS5ub3coVEFJUEVJKS5pc29mb3JtYXQodGltZXNwZWM9InNlY29uZHMiKQogICAgICAgICAgb3MubWFrZWRpcnMoImFzc2V0cyIsIGV4aXN0X29rPVRydWUpCiAgICAgICAgICB3aXRoIG9wZW4oUFJJQ0VTX1BBVEgsICJ3IiwgZW5jb2Rpbmc9InV0Zi04IikgYXMgZjoKICAgICAgICAgICAgICBqc29uLmR1bXAocmVzdWx0LCBmLCBlbnN1cmVfYXNjaWk9RmFsc2UsIHNlcGFyYXRvcnM9KCIsIiwgIjoiKSwgc29ydF9rZXlzPVRydWUpCiAgICAgICAgICAgICAgZi53cml0ZSgiXG4iKQogICAgICAgICAgcHJpbnQoIuW3suWvq+WFpSAlc++8iOS4iuW4giAlZCDmqpTjgIHkuIrmq4MgJWQg5qqU44CB6Z2e5Y+w6IKhICVkIOaqlO+8iSIKICAgICAgICAgICAgICAgICUgKFBSSUNFU19QQVRILCBsZW4ocmVzdWx0WyJ0d3NlIl0pLCBsZW4ocmVzdWx0WyJ0cGV4Il0pLCBsZW4ocmVzdWx0WyJleHRyYSJdKSkpCiAgICAgICAgICBQWQoKICAgICAgLSBuYW1lOiDmnInorormm7TmiY0gY29tbWl0IOWbnuWAieW6qwogICAgICAgIHJ1bjogfAogICAgICAgICAgZ2l0IGNvbmZpZyB1c2VyLm5hbWUgImdpdGh1Yi1hY3Rpb25zW2JvdF0iCiAgICAgICAgICBnaXQgY29uZmlnIHVzZXIuZW1haWwgIjQxODk4MjgyK2dpdGh1Yi1hY3Rpb25zW2JvdF1AdXNlcnMubm9yZXBseS5naXRodWIuY29tIgogICAgICAgICAgZ2l0IGFkZCBhc3NldHMvcHJpY2VzLmpzb24KICAgICAgICAgIGlmIGdpdCBkaWZmIC0tY2FjaGVkIC0tcXVpZXQ7IHRoZW4KICAgICAgICAgICAgZWNobyAi6IKh5YO55rKS5pyJ6K6K5YyW77yM5LiN6ZyA6KaBIGNvbW1pdCIKICAgICAgICAgIGVsc2UKICAgICAgICAgICAgZ2l0IGNvbW1pdCAtbSAi6Ieq5YuV5pu05paw6IKh5YO5ICQoVFo9QXNpYS9UYWlwZWkgZGF0ZSAnKyVZLSVtLSVkICVIOiVNJykiCiAgICAgICAgICAgIGdpdCBwdXNoCiAgICAgICAgICBmaQo=",{cache:"no-store"})
+    .then(function(r){
+      if(!r.ok)throw new Error("HTTP "+r.status);
+      return r.text();
+    })
+    .then(function(text){
+      downloadFile("update-stock-prices.yml",text,"text/yaml;charset=utf-8");
+      toast("排程檔已下載，放到倉庫的 .github/workflows/ 資料夾裡");
+    })
+    .catch(function(){toast("排程檔下載失敗，請確認 data:application/octet-stream;base64,IyBGaXNoIE1vbmV5IEJvb2sg6IKh5YO56Ieq5YuV5pu05paw5o6S56iLCiMKIyDmlL7nva7kvY3nva7vvJrlgInluqvnmoQgLmdpdGh1Yi93b3JrZmxvd3MvdXBkYXRlLXN0b2NrLXByaWNlcy55bWwKIyDvvIhhc3NldHMvIOijoemAmeS7veaYr+WCmeS7veiIh+S4i+i8ieeUqO+8jOecn+ato+Wft+ihjOeahOaYryAuZ2l0aHViL3dvcmtmbG93cy8g6YKj5Lu977yM5YWp5Lu95YWn5a6555u45ZCM77yJCiMKIyDmr4/lgIvkuqTmmJPml6Xlj7DljJfmmYLplpMgMTU6MTDjgIExNzoxMCDmipPorYnkuqTmiYDvvIvmq4PosrfkuK3lv4PnmoTlhajluILloLTmlLbnm6Tlg7nvvIwKIyDlr6vlhaUgYXNzZXRzL3ByaWNlcy5qc29uIOS4piBjb21taXQg5Zue5YCJ5bqr77yb6KiY5biz5pys6ZaL5ZWf5pmC5pyD6Ieq5YuV5aWX55So5Yiw5oyB6IKh44CCCiMg5oqT55qE5piv5YWo5biC5aC077yM5omA5Lul5LiN6ZyA6KaB44CB5Lmf5LiN5pyD5oqK5Lu75L2V5YCL5Lq65oyB6IKh5Luj6Jmf5a+r6YCy5YCJ5bqr77yMCiMg5paw6LK355qE5LiK5biC77yP5LiK5quD6IKh56Wo5pyD6Ieq5YuV5ra16JOL44CCCiMKIyDpnZ7lj7DogqHvvIjnvo7ogqHnrYnvvInvvJrmiorku6PomZ/liqDpgLIgYXNzZXRzL3N0b2NrLXN5bWJvbHMuanNvbiDnmoQgc3ltYm9scyDmuIXllq7vvIwKIyDmjpLnqIvmnIPlj6blpJbnlKggWWFob28gRmluYW5jZSDmipPmlLbnm6Tlg7nvvIzkuIDotbflr6vpgLIgcHJpY2VzLmpzb24g55qEIGV4dHJhIOWNgOOAggoKbmFtZTog5pu05paw6IKh5YO5CgpvbjoKICBzY2hlZHVsZToKICAgICMgVVRDIDA3OjEw44CBMDk6MTAgPSDlj7DljJcgMTU6MTDjgIExNzoxMO+8jOmAseS4gOWIsOmAseS6lO+8iOWPsOiCoSAxMzozMCDmlLbnm6TvvIkKICAgIC0gY3JvbjogIjEwIDcsOSAqICogMS01IgogIHdvcmtmbG93X2Rpc3BhdGNoOiB7fSAjIOS5n+WPr+S7peWcqOWAieW6qyBBY3Rpb25zIOmggeaJi+WLleWft+ihjAoKcGVybWlzc2lvbnM6CiAgY29udGVudHM6IHdyaXRlCgpjb25jdXJyZW5jeToKICBncm91cDogdXBkYXRlLXN0b2NrLXByaWNlcwogIGNhbmNlbC1pbi1wcm9ncmVzczogZmFsc2UKCmpvYnM6CiAgdXBkYXRlOgogICAgcnVucy1vbjogdWJ1bnR1LWxhdGVzdAogICAgc3RlcHM6CiAgICAgIC0gdXNlczogYWN0aW9ucy9jaGVja291dEB2NAoKICAgICAgLSBuYW1lOiDmipPlj5bmlLbnm6Tlg7nkuKbmm7TmlrAgYXNzZXRzL3ByaWNlcy5qc29uCiAgICAgICAgcnVuOiB8CiAgICAgICAgICBweXRob24zIC0gPDwnUFknCiAgICAgICAgICBpbXBvcnQganNvbiwgb3MsIHN5cywgdGltZSwgdXJsbGliLnBhcnNlLCB1cmxsaWIucmVxdWVzdAogICAgICAgICAgZnJvbSBkYXRldGltZSBpbXBvcnQgZGF0ZXRpbWUsIHRpbWVkZWx0YSwgdGltZXpvbmUKCiAgICAgICAgICBUQUlQRUkgPSB0aW1lem9uZSh0aW1lZGVsdGEoaG91cnM9OCkpCiAgICAgICAgICBQUklDRVNfUEFUSCA9ICJhc3NldHMvcHJpY2VzLmpzb24iCiAgICAgICAgICBTWU1CT0xTX1BBVEggPSAiYXNzZXRzL3N0b2NrLXN5bWJvbHMuanNvbiIKICAgICAgICAgIEhFQURFUlMgPSB7IlVzZXItQWdlbnQiOiAiTW96aWxsYS81LjAgKGNvbXBhdGlibGU7IEZpc2hNb25leUJvb2sgcHJpY2UgdXBkYXRlcikifQoKICAgICAgICAgIGRlZiBmZXRjaF9qc29uKHVybCwgdGltZW91dD05MCk6CiAgICAgICAgICAgICAgbGFzdCA9IE5vbmUKICAgICAgICAgICAgICBmb3IgYXR0ZW1wdCBpbiByYW5nZSgzKToKICAgICAgICAgICAgICAgICAgdHJ5OgogICAgICAgICAgICAgICAgICAgICAgcmVxID0gdXJsbGliLnJlcXVlc3QuUmVxdWVzdCh1cmwsIGhlYWRlcnM9SEVBREVSUykKICAgICAgICAgICAgICAgICAgICAgIHdpdGggdXJsbGliLnJlcXVlc3QudXJsb3BlbihyZXEsIHRpbWVvdXQ9dGltZW91dCkgYXMgcmVzcDoKICAgICAgICAgICAgICAgICAgICAgICAgICByZXR1cm4ganNvbi5sb2FkcyhyZXNwLnJlYWQoKS5kZWNvZGUoInV0Zi04IikpCiAgICAgICAgICAgICAgICAgIGV4Y2VwdCBFeGNlcHRpb24gYXMgZToKICAgICAgICAgICAgICAgICAgICAgIGxhc3QgPSBlCiAgICAgICAgICAgICAgICAgICAgICBwcmludCgi5oqT5Y+W5aSx5pWX77yI56ysICVkIOasoe+8iSVz77yaJXMiICUgKGF0dGVtcHQgKyAxLCB1cmwsIGUpKQogICAgICAgICAgICAgICAgICAgICAgdGltZS5zbGVlcCg1ICogKGF0dGVtcHQgKyAxKSkKICAgICAgICAgICAgICByYWlzZSBsYXN0CgogICAgICAgICAgZGVmIHJvY19kYXRlKHMpOgogICAgICAgICAgICAgICMg5rCR5ZyL5pel5pyfICIxMTUxMjI4IiAtPiAiMjAyNi0xMi0yOCIKICAgICAgICAgICAgICBzID0gc3RyKHMpLnN0cmlwKCkKICAgICAgICAgICAgICByZXR1cm4gIiUwNGQtJTAyZC0lMDJkIiAlIChpbnQoc1s6LTRdKSArIDE5MTEsIGludChzWy00Oi0yXSksIGludChzWy0yOl0pKQoKICAgICAgICAgIGRlZiBwYXJzZV9wcmljZSh2KToKICAgICAgICAgICAgICB0cnk6CiAgICAgICAgICAgICAgICAgIHAgPSBmbG9hdChzdHIodikucmVwbGFjZSgiLCIsICIiKS5zdHJpcCgpKQogICAgICAgICAgICAgIGV4Y2VwdCBFeGNlcHRpb246CiAgICAgICAgICAgICAgICAgIHJldHVybiBOb25lCiAgICAgICAgICAgICAgcmV0dXJuIHAgaWYgcCA+IDAgZWxzZSBOb25lCgogICAgICAgICAgZGVmIGxvYWRfanNvbihwYXRoKToKICAgICAgICAgICAgICB0cnk6CiAgICAgICAgICAgICAgICAgIHdpdGggb3BlbihwYXRoLCBlbmNvZGluZz0idXRmLTgiKSBhcyBmOgogICAgICAgICAgICAgICAgICAgICAgZCA9IGpzb24ubG9hZChmKQogICAgICAgICAgICAgICAgICByZXR1cm4gZCBpZiBpc2luc3RhbmNlKGQsIGRpY3QpIGVsc2Uge30KICAgICAgICAgICAgICBleGNlcHQgRXhjZXB0aW9uOgogICAgICAgICAgICAgICAgICByZXR1cm4ge30KCiAgICAgICAgICBleGlzdGluZyA9IGxvYWRfanNvbihQUklDRVNfUEFUSCkKICAgICAgICAgIGV4aXN0aW5nX2RhdGVzID0gZXhpc3RpbmcuZ2V0KCJkYXRlcyIpIG9yIHt9CiAgICAgICAgICByZXN1bHQgPSB7InVwZGF0ZWRBdCI6IE5vbmUsICJkYXRlcyI6IHt9LCAidHdzZSI6IHt9LCAidHBleCI6IHt9LCAiZXh0cmEiOiB7fX0KICAgICAgICAgIGVycm9ycyA9IFtdCiAgICAgICAgICBmcmVzaCA9IDAKCiAgICAgICAgICAjIC0tLS0g5LiK5biC77ya6K2J5Lqk5omA5YWo5biC5aC05pS255uk5YO5IC0tLS0KICAgICAgICAgIHRyeToKICAgICAgICAgICAgICByb3dzID0gZmV0Y2hfanNvbigiaHR0cHM6Ly9vcGVuYXBpLnR3c2UuY29tLnR3L3YxL2V4Y2hhbmdlUmVwb3J0L1NUT0NLX0RBWV9BTEwiKQogICAgICAgICAgICAgIGJvb2sgPSB7fQogICAgICAgICAgICAgIGZvciByIGluIHJvd3M6CiAgICAgICAgICAgICAgICAgIGNvZGUgPSBzdHIoci5nZXQoIkNvZGUiLCAiIikpLnN0cmlwKCkudXBwZXIoKQogICAgICAgICAgICAgICAgICBwcmljZSA9IHBhcnNlX3ByaWNlKHIuZ2V0KCJDbG9zaW5nUHJpY2UiKSkKICAgICAgICAgICAgICAgICAgaWYgY29kZSBhbmQgcHJpY2U6CiAgICAgICAgICAgICAgICAgICAgICBib29rW2NvZGVdID0gW3ByaWNlLCByb2NfZGF0ZShyLmdldCgiRGF0ZSIsICIiKSldCiAgICAgICAgICAgICAgaWYgbGVuKGJvb2spIDwgNTAwOgogICAgICAgICAgICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCLkuIrluILos4fmlpnnrYbmlbjnlbDluLjvvJolZCIgJSBsZW4oYm9vaykpCiAgICAgICAgICAgICAgcmVzdWx0WyJ0d3NlIl0gPSBib29rCiAgICAgICAgICAgICAgcmVzdWx0WyJkYXRlcyJdWyJ0d3NlIl0gPSBtYXgodlsxXSBmb3IgdiBpbiBib29rLnZhbHVlcygpKQogICAgICAgICAgICAgIGZyZXNoICs9IDEKICAgICAgICAgICAgICBwcmludCgi5LiK5biCICVkIOaqlO+8jOaUtuebpOaXpSAlcyIgJSAobGVuKGJvb2spLCByZXN1bHRbImRhdGVzIl1bInR3c2UiXSkpCiAgICAgICAgICBleGNlcHQgRXhjZXB0aW9uIGFzIGU6CiAgICAgICAgICAgICAgZXJyb3JzLmFwcGVuZCgi5LiK5biC5oqT5Y+W5aSx5pWX77yaJXMiICUgZSkKICAgICAgICAgICAgICByZXN1bHRbInR3c2UiXSA9IGV4aXN0aW5nLmdldCgidHdzZSIpIG9yIHt9CiAgICAgICAgICAgICAgaWYgZXhpc3RpbmdfZGF0ZXMuZ2V0KCJ0d3NlIik6CiAgICAgICAgICAgICAgICAgIHJlc3VsdFsiZGF0ZXMiXVsidHdzZSJdID0gZXhpc3RpbmdfZGF0ZXNbInR3c2UiXQoKICAgICAgICAgICMgLS0tLSDkuIrmq4PvvJrmq4PosrfkuK3lv4PlhajluILloLTmlLbnm6Tlg7kgLS0tLQogICAgICAgICAgdHJ5OgogICAgICAgICAgICAgIHJvd3MgPSBmZXRjaF9qc29uKCJodHRwczovL3d3dy50cGV4Lm9yZy50dy9vcGVuYXBpL3YxL3RwZXhfbWFpbmJvYXJkX2RhaWx5X2Nsb3NlX3F1b3RlcyIpCiAgICAgICAgICAgICAgYm9vayA9IHt9CiAgICAgICAgICAgICAgZm9yIHIgaW4gcm93czoKICAgICAgICAgICAgICAgICAgY29kZSA9IHN0cihyLmdldCgiU2VjdXJpdGllc0NvbXBhbnlDb2RlIiwgIiIpKS5zdHJpcCgpLnVwcGVyKCkKICAgICAgICAgICAgICAgICAgcHJpY2UgPSBwYXJzZV9wcmljZShyLmdldCgiQ2xvc2UiKSkKICAgICAgICAgICAgICAgICAgaWYgY29kZSBhbmQgcHJpY2U6CiAgICAgICAgICAgICAgICAgICAgICBib29rW2NvZGVdID0gW3ByaWNlLCByb2NfZGF0ZShyLmdldCgiRGF0ZSIsICIiKSldCiAgICAgICAgICAgICAgaWYgbGVuKGJvb2spIDwgMTAwMDoKICAgICAgICAgICAgICAgICAgcmFpc2UgVmFsdWVFcnJvcigi5LiK5quD6LOH5paZ562G5pW455Ww5bi477yaJWQiICUgbGVuKGJvb2spKQogICAgICAgICAgICAgIHJlc3VsdFsidHBleCJdID0gYm9vawogICAgICAgICAgICAgIHJlc3VsdFsiZGF0ZXMiXVsidHBleCJdID0gbWF4KHZbMV0gZm9yIHYgaW4gYm9vay52YWx1ZXMoKSkKICAgICAgICAgICAgICBmcmVzaCArPSAxCiAgICAgICAgICAgICAgcHJpbnQoIuS4iuargyAlZCDmqpTvvIzmlLbnm6Tml6UgJXMiICUgKGxlbihib29rKSwgcmVzdWx0WyJkYXRlcyJdWyJ0cGV4Il0pKQogICAgICAgICAgZXhjZXB0IEV4Y2VwdGlvbiBhcyBlOgogICAgICAgICAgICAgIGVycm9ycy5hcHBlbmQoIuS4iuarg+aKk+WPluWkseaVl++8miVzIiAlIGUpCiAgICAgICAgICAgICAgcmVzdWx0WyJ0cGV4Il0gPSBleGlzdGluZy5nZXQoInRwZXgiKSBvciB7fQogICAgICAgICAgICAgIGlmIGV4aXN0aW5nX2RhdGVzLmdldCgidHBleCIpOgogICAgICAgICAgICAgICAgICByZXN1bHRbImRhdGVzIl1bInRwZXgiXSA9IGV4aXN0aW5nX2RhdGVzWyJ0cGV4Il0KCiAgICAgICAgICAjIC0tLS0g6Z2e5Y+w6IKh77yaYXNzZXRzL3N0b2NrLXN5bWJvbHMuanNvbiDmuIXllq7vvIznlKggWWFob28gRmluYW5jZSDmipMgLS0tLQogICAgICAgICAgc3ltYm9scyA9IFtdCiAgICAgICAgICByYXdfc3ltYm9scyA9IGxvYWRfanNvbihTWU1CT0xTX1BBVEgpLmdldCgic3ltYm9scyIpIG9yIFtdCiAgICAgICAgICBmb3IgaXRlbSBpbiByYXdfc3ltYm9sczoKICAgICAgICAgICAgICBzeW0gPSBpdGVtLmdldCgic3ltYm9sIikgaWYgaXNpbnN0YW5jZShpdGVtLCBkaWN0KSBlbHNlIGl0ZW0KICAgICAgICAgICAgICBzeW0gPSBzdHIoc3ltIG9yICIiKS5zdHJpcCgpLnVwcGVyKCkKICAgICAgICAgICAgICBpZiBzeW0gYW5kIHN5bSBub3QgaW4gc3ltYm9sczoKICAgICAgICAgICAgICAgICAgc3ltYm9scy5hcHBlbmQoc3ltKQogICAgICAgICAgb2xkX2V4dHJhID0gZXhpc3RpbmcuZ2V0KCJleHRyYSIpIG9yIHt9CiAgICAgICAgICBleHRyYSA9IHt9CiAgICAgICAgICBmb3Igc3ltIGluIHN5bWJvbHM6CiAgICAgICAgICAgICAgdHJ5OgogICAgICAgICAgICAgICAgICB1cmwgPSAoImh0dHBzOi8vcXVlcnkxLmZpbmFuY2UueWFob28uY29tL3Y4L2ZpbmFuY2UvY2hhcnQvIgogICAgICAgICAgICAgICAgICAgICAgICAgKyB1cmxsaWIucGFyc2UucXVvdGUoc3ltLCBzYWZlPSIiKSArICI/cmFuZ2U9NWQmaW50ZXJ2YWw9MWQiKQogICAgICAgICAgICAgICAgICBtZXRhID0gZmV0Y2hfanNvbih1cmwsIHRpbWVvdXQ9MzApWyJjaGFydCJdWyJyZXN1bHQiXVswXVsibWV0YSJdCiAgICAgICAgICAgICAgICAgIHByaWNlID0gcGFyc2VfcHJpY2UobWV0YS5nZXQoInJlZ3VsYXJNYXJrZXRQcmljZSIpKQogICAgICAgICAgICAgICAgICB0cyA9IG1ldGEuZ2V0KCJyZWd1bGFyTWFya2V0VGltZSIpCiAgICAgICAgICAgICAgICAgIGlmIG5vdCBwcmljZSBvciBub3QgdHM6CiAgICAgICAgICAgICAgICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCJZYWhvbyDlm57lgrPos4fmlpnkuI3lrozmlbQiKQogICAgICAgICAgICAgICAgICBvZmZzZXQgPSBtZXRhLmdldCgiZ210b2Zmc2V0Iikgb3IgMAogICAgICAgICAgICAgICAgICBkYXRlID0gZGF0ZXRpbWUuZnJvbXRpbWVzdGFtcCh0cyArIG9mZnNldCwgdHo9dGltZXpvbmUudXRjKS5zdHJmdGltZSgiJVktJW0tJWQiKQogICAgICAgICAgICAgICAgICBleHRyYVtzeW1dID0gewogICAgICAgICAgICAgICAgICAgICAgInByaWNlIjogcHJpY2UsCiAgICAgICAgICAgICAgICAgICAgICAiZGF0ZSI6IGRhdGUsCiAgICAgICAgICAgICAgICAgICAgICAiY3VycmVuY3kiOiBtZXRhLmdldCgiY3VycmVuY3kiKSBvciAiVVNEIiwKICAgICAgICAgICAgICAgICAgICAgICJuYW1lIjogbWV0YS5nZXQoInNob3J0TmFtZSIpIG9yIHN5bSwKICAgICAgICAgICAgICAgICAgICAgICJhc09mIjogaW50KHRzICogMTAwMCksCiAgICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgICAgcHJpbnQoIumdnuWPsOiCoSAlc++8miVzICVz77yIJXPvvIkiICUgKHN5bSwgZXh0cmFbc3ltXVsiY3VycmVuY3kiXSwgcHJpY2UsIGRhdGUpKQogICAgICAgICAgICAgIGV4Y2VwdCBFeGNlcHRpb24gYXMgZToKICAgICAgICAgICAgICAgICAgcHJpbnQoIjo6d2FybmluZzo66Z2e5Y+w6IKhICVzIOaKk+WPluWkseaVl++8miVzIiAlIChzeW0sIGUpKQogICAgICAgICAgICAgICAgICBpZiBzeW0gaW4gb2xkX2V4dHJhOgogICAgICAgICAgICAgICAgICAgICAgZXh0cmFbc3ltXSA9IG9sZF9leHRyYVtzeW1dCiAgICAgICAgICByZXN1bHRbImV4dHJhIl0gPSBleHRyYQoKICAgICAgICAgIGZvciBtc2cgaW4gZXJyb3JzOgogICAgICAgICAgICAgIHByaW50KCI6Ondhcm5pbmc6OiIgKyBtc2cpCiAgICAgICAgICBpZiBmcmVzaCA9PSAwOgogICAgICAgICAgICAgIHByaW50KCLkuIrluILoiIfkuIrmq4Ppg73mipPkuI3liLDvvIzkv53nlZnoiIrnmoQgcHJpY2VzLmpzb24g5LiN5YuVIikKICAgICAgICAgICAgICBzeXMuZXhpdCgxKQoKICAgICAgICAgICMg5YWn5a655rKS6K6K77yI5L6L5aaC5YGH5pel77yJ5bCx5LiN5a+r5qqU77yM6YG/5YWN54Sh5oSP576p55qEIGNvbW1pdAogICAgICAgICAga2V5cyA9ICgiZGF0ZXMiLCAidHdzZSIsICJ0cGV4IiwgImV4dHJhIikKICAgICAgICAgIGlmIGFsbChleGlzdGluZy5nZXQoaykgPT0gcmVzdWx0LmdldChrKSBmb3IgayBpbiBrZXlzKToKICAgICAgICAgICAgICBwcmludCgi6IKh5YO55YWn5a656IiH54++5pyJ5qqU5qGI55u45ZCM77yM5LiN6ZyA6KaB5pu05pawIikKICAgICAgICAgICAgICBzeXMuZXhpdCgwKQoKICAgICAgICAgIHJlc3VsdFsidXBkYXRlZEF0Il0gPSBkYXRldGltZS5ub3coVEFJUEVJKS5pc29mb3JtYXQodGltZXNwZWM9InNlY29uZHMiKQogICAgICAgICAgb3MubWFrZWRpcnMoImFzc2V0cyIsIGV4aXN0X29rPVRydWUpCiAgICAgICAgICB3aXRoIG9wZW4oUFJJQ0VTX1BBVEgsICJ3IiwgZW5jb2Rpbmc9InV0Zi04IikgYXMgZjoKICAgICAgICAgICAgICBqc29uLmR1bXAocmVzdWx0LCBmLCBlbnN1cmVfYXNjaWk9RmFsc2UsIHNlcGFyYXRvcnM9KCIsIiwgIjoiKSwgc29ydF9rZXlzPVRydWUpCiAgICAgICAgICAgICAgZi53cml0ZSgiXG4iKQogICAgICAgICAgcHJpbnQoIuW3suWvq+WFpSAlc++8iOS4iuW4giAlZCDmqpTjgIHkuIrmq4MgJWQg5qqU44CB6Z2e5Y+w6IKhICVkIOaqlO+8iSIKICAgICAgICAgICAgICAgICUgKFBSSUNFU19QQVRILCBsZW4ocmVzdWx0WyJ0d3NlIl0pLCBsZW4ocmVzdWx0WyJ0cGV4Il0pLCBsZW4ocmVzdWx0WyJleHRyYSJdKSkpCiAgICAgICAgICBQWQoKICAgICAgLSBuYW1lOiDmnInorormm7TmiY0gY29tbWl0IOWbnuWAieW6qwogICAgICAgIHJ1bjogfAogICAgICAgICAgZ2l0IGNvbmZpZyB1c2VyLm5hbWUgImdpdGh1Yi1hY3Rpb25zW2JvdF0iCiAgICAgICAgICBnaXQgY29uZmlnIHVzZXIuZW1haWwgIjQxODk4MjgyK2dpdGh1Yi1hY3Rpb25zW2JvdF1AdXNlcnMubm9yZXBseS5naXRodWIuY29tIgogICAgICAgICAgZ2l0IGFkZCBhc3NldHMvcHJpY2VzLmpzb24KICAgICAgICAgIGlmIGdpdCBkaWZmIC0tY2FjaGVkIC0tcXVpZXQ7IHRoZW4KICAgICAgICAgICAgZWNobyAi6IKh5YO55rKS5pyJ6K6K5YyW77yM5LiN6ZyA6KaBIGNvbW1pdCIKICAgICAgICAgIGVsc2UKICAgICAgICAgICAgZ2l0IGNvbW1pdCAtbSAi6Ieq5YuV5pu05paw6IKh5YO5ICQoVFo9QXNpYS9UYWlwZWkgZGF0ZSAnKyVZLSVtLSVkICVIOiVNJykiCiAgICAgICAgICAgIGdpdCBwdXNoCiAgICAgICAgICBmaQo= 有一起推上倉庫")});
+}
+function downloadSymbolsFile(){
+  var symbols=extraSymbolsNeeded();
+  var payload={
+    "_說明":"非台股（美股等）才需要填在這裡：把代號加進 symbols 清單，"+
+      "GitHub 排程會另外抓這些代號的收盤價。台股上市／上櫃不用填，"+
+      "排程抓的是全市場，自動涵蓋。",
+    symbols:symbols
+  };
+  downloadFile("stock-symbols.json",JSON.stringify(payload,null,2)+"\n",
+    "application/json;charset=utf-8");
+  toast(symbols.length
+    ?"已依目前持股產生 stock-symbols.json（"+symbols.join("、")+"），放到倉庫 assets/ 覆蓋"
+    :"目前持股都是台股，不用填清單；範本已下載備用");
 }
 function fmtShares(n){
   return (+n||0).toLocaleString("zh-TW",{minimumFractionDigits:0,maximumFractionDigits:4});
@@ -1698,7 +1884,9 @@ function render(opts){
 }
 function goto(view){ui.view=view;ui.gameSel=null;ui.gameEdit=false;ui.accountEdit=false;ui.accountDetail=null;ui.accountMonth=null;
   if(view==="investment"){ui.investAccountId=null;ui.investSymbol=null}
-  if(view==="game")ui.gameTab="room";render()}
+  if(view==="game")ui.gameTab="room";render();
+  if(view==="investment"&&(autoPriceState.status==="idle"||
+      autoPriceState.status==="error"))fetchAutoStockPrices()}
 
 /* ---------------- transaction row ---------------- */
 function txTitle(t){
@@ -9009,7 +9197,7 @@ function holdingRow(acc,h){
     '<span class="grow"><b>'+esc(h.symbol)+(h.name?" "+esc(h.name):"")+"</b>"+
     '<span class="small muted" style="display:block">'+fmtShares(h.shares)+" 股 · 均價 "+
       esc(fmtPrice(h.avgCost,acc.currency))+" · 現價 "+esc(fmtPrice(h.currentPrice,acc.currency))+
-      (h.priceUpdatedAt?"":"（以成本估計）")+"</span>"+
+      "（"+esc(priceSourceLabel(h))+"）</span>"+
     '<span class="small muted" style="display:block">成本 '+esc(fmtMoney(h.cost,acc.currency))+
       "</span></span>"+
     '<span style="text-align:right"><b class="num">'+esc(fmtMoney(h.marketValue,acc.currency))+"</b>"+
@@ -9087,7 +9275,8 @@ function viewInvestment(){
           "</div>"+
           '<div class="inv-price-row"><div class="field" style="flex:1;margin:0">'+
             '<label for="invCurrentPrice">更新現價（'+esc(acc3.currency)+'）'+
-            (h.priceUpdatedAt?" · 上次更新 "+esc(fmtTime(h.priceUpdatedAt)):" · 尚未更新，先以成本估計")+
+            " · 目前是"+esc(priceSourceLabel(h))+
+            (h.priceSource==="auto"?"價（排程自動更新，手動改也可以，下一個收盤價會再覆蓋）":"")+
             "</label>"+
             '<input id="invCurrentPrice" type="number" step="any" min="0" value="'+
               esc(h.currentPrice||"")+'" inputmode="decimal" aria-label="更新現價"></div>'+
@@ -9171,8 +9360,9 @@ function viewInvestment(){
   return '<h1 class="viewtitle">投資</h1>'+
     invSummaryCards(totalMv,totalCost,totalUnreal,
       totalCost>0?totalUnreal/totalCost*100:null,base)+
-    '<p class="small muted" style="margin:0 2px 10px">市值依你最近更新的現價計算（買賣時會自動帶入成交價，之後可在持股頁更新現價）；'+
-      "總額以帳本基準幣別 "+esc(base)+" 顯示。點投資帳戶看持股。</p>"+
+    '<p class="small muted" style="margin:0 2px 6px">'+esc(autoPriceStatusText())+
+      " 總額以帳本基準幣別 "+esc(base)+" 顯示，點投資帳戶看持股。</p>"+
+    '<p style="margin:0 2px 10px"><button class="btn ghost sm" data-action="inv-prices-refresh">🔄 立即讀取最新股價</button></p>'+
     '<section class="card"><div class="row"><h2 class="grow">投資帳戶</h2>'+
       '<button class="btn sm" data-action="inv-new-account">＋ 新增投資帳戶</button></div>'+
       (rows||'<div class="empty"><span class="big">📈</span>還沒有投資帳戶，先新增一個，'+
@@ -9433,7 +9623,14 @@ function saveStockTrade(){
     state.investments[idx]=trade;
   }else state.investments.push(trade);
   syncTradeTx(trade);
-  if(kind==="buy"||kind==="sell")setStoredStockPrice(symbol,acc.currency,trade.price);
+  if(kind==="buy"||kind==="sell"){
+    /* 成交價帶入現價，但編輯舊交易時不要蓋掉比較新的收盤價／手動價 */
+    var tradeAsOf=Date.parse(trade.tradeDate+"T13:30:00+08:00")||Date.now();
+    var prevPrice=storedStockPrice(symbol,acc.currency);
+    if(!prevPrice||tradeAsOf>=(+prevPrice.asOf||+prevPrice.updatedAt||0))
+      setStoredStockPrice(symbol,acc.currency,trade.price,
+        {source:"trade",priceDate:trade.tradeDate,asOf:tradeAsOf});
+  }
   if(kind==="split")adjustStoredPriceForSplit(symbol,acc.currency,trade.splitFactor);
   var fromDetail=invCtx.fromDetail;
   invCtx=null;
@@ -9776,6 +9973,25 @@ function viewMore(){
       esc((state.settings.settlementHolidays||[]).join("\n"))+"</textarea></div>"+
     '<p class="small muted" style="margin:0 0 10px">交割日＝成交日＋2 個營業日，會自動跳過週六日與這份清單裡的國定假日往後順延。</p>'+
     '<button class="btn" data-action="inv-settings-save">儲存投資設定</button></section>'+
+    '<section class="card" aria-label="股價自動更新"><h2>🤖 股價自動更新（GitHub 排程）</h2>'+
+    '<div class="date-setting-row"><span class="dsl"><b>開啟時自動套用收盤價</b>'+
+      '<span>每個交易日台北時間 15:10、17:10，倉庫排程抓證交所＋櫃買中心全市場收盤價'+
+      '寫入 assets/prices.json，記帳本開啟時自動套用到持股。抓的是全市場，'+
+      '持股代號不會出現在倉庫裡，新買的台股也自動涵蓋。手動更新的現價比收盤價新時，'+
+      '不會被舊收盤價覆蓋。</span></span>'+
+      '<label class="switch" aria-label="開啟時自動套用收盤價">'+
+      '<input type="checkbox" data-change="auto-prices-toggle"'+
+      (autoPricesEnabled()?' checked':'')+'><i></i></label></div>'+
+    '<p class="small muted" style="margin:10px 2px">'+esc(autoPriceStatusText())+'</p>'+
+    '<p class="small muted" style="margin:0 2px 10px">排程檔要放在倉庫的 '+
+      '<code>.github/workflows/update-stock-prices.yml</code>；放好後到倉庫 Actions 頁'+
+      '可以手動 Run workflow 先跑一次確認。美股等非台股，把代號加進倉庫 '+
+      '<code>data:application/json;base64,eyJf6Kqq5piOIjoi6Z2e5Y+w6IKh77yI576O6IKh562J77yJ5omN6ZyA6KaB5aGr5Zyo6YCZ6KOh77ya5oqK5Luj6Jmf5Yqg6YCyIHN5bWJvbHMg5riF5Zau77yM5L6L5aaCIFtcIkFBUExcIiwgXCJWT09cIl3vvIxHaXRIdWIg5o6S56iL5pyD5Y+m5aSW5oqT6YCZ5Lqb5Luj6Jmf55qE5pS255uk5YO544CC5Y+w6IKh5LiK5biC77yP5LiK5quD5LiN55So5aGr77yM5o6S56iL5oqT55qE5piv5YWo5biC5aC077yM6Ieq5YuV5ra16JOL44CCIiwic3ltYm9scyI6W119</code> 的 symbols 清單，排程會另外抓。</p>'+
+    '<div class="row wrap">'+
+    '<button class="btn ghost sm" data-action="inv-prices-refresh">🔄 立即讀取最新股價</button>'+
+    '<button class="btn ghost sm" data-action="inv-download-workflow">⬇ 下載排程檔</button>'+
+    '<button class="btn ghost sm" data-action="inv-download-symbols">⬇ 下載 stock-symbols.json</button>'+
+    '</div></section>'+
     '<section class="card" aria-label="已封存帳戶"><h2>🗄️ 已封存帳戶</h2>'+
     '<p class="small muted" style="margin:4px 0 6px">封存的帳戶不會出現在記帳／帳戶頁面，舊紀錄保留；要恢復使用就移出封存。</p>'+
     (archivedRows||'<p class="small muted" style="margin:0 2px">目前沒有已封存帳戶。</p>')+
@@ -11223,6 +11439,7 @@ function applyImportedState(obj,sourceLabel){
   ui.month=currentPeriodKey();ui.selectedDate=todayStr();ui.chartMonth=ui.month;ui.accountMonth=null;ui.chartDrills={};
   var made=generateRecurring();
   commit();
+  if(applyAutoStockPrices())render({keepScroll:true});
   toast(sourceLabel+"完成"+(made?"，補記 "+made+" 筆週期收支":""));
 }
 function updateRatesOnline(){
@@ -11595,7 +11812,7 @@ document.addEventListener("click",function(ev){
       var priceAcc=accountById(ui.investAccountId);
       var newPrice=parseFloat((document.getElementById("invCurrentPrice")||{}).value);
       if(priceAcc&&ui.investSymbol&&newPrice>0){
-        setStoredStockPrice(ui.investSymbol,priceAcc.currency,newPrice);
+        setStoredStockPrice(ui.investSymbol,priceAcc.currency,newPrice,{source:"manual"});
         commit({keepScroll:true});
         toast(ui.investSymbol+" 現價已更新，市值重新計算 📈");
       }else toast("請輸入大於 0 的現價");
@@ -11619,6 +11836,9 @@ document.addEventListener("click",function(ev){
       commit({keepScroll:true});
       toast("投資設定已儲存，之後買賣會依新的方式計算手續費 📈");
       break}
+    case "inv-prices-refresh":fetchAutoStockPrices({manual:true});break;
+    case "inv-download-workflow":downloadWorkflowFile();break;
+    case "inv-download-symbols":downloadSymbolsFile();break;
     case "edit-ledger":openLedgerEditor(el.getAttribute("data-id"));break;
     case "edit-category":openCategoryEditor(el.getAttribute("data-id"),
         {parentId:el.getAttribute("data-parent"),type:el.getAttribute("data-type")});break;
@@ -11874,6 +12094,16 @@ document.addEventListener("change",function(ev){
   }else if(el.getAttribute&&el.getAttribute("data-change")==="rec-toggle"){
     var r=state.recurring.filter(function(x){return x.id===el.getAttribute("data-id")})[0];
     if(r){r.active=el.checked;commit();toast(r.active?"週期收支已啟用":"週期收支已暫停")}
+  }else if(el.getAttribute&&el.getAttribute("data-change")==="auto-prices-toggle"){
+    state.settings.autoStockPrices=!!el.checked;
+    if(el.checked&&autoPriceDataReady()){
+      applyAutoStockPrices();commit({keepScroll:true});
+      toast("股價自動更新已開啟，收盤價涵蓋 "+autoPriceState.covered+" 檔持股 📈");
+    }else{
+      commit({keepScroll:true});
+      if(el.checked)fetchAutoStockPrices({manual:true});
+      else toast("股價自動更新已關閉，現價維持目前數值");
+    }
   }else if(el.id==="importFile"&&el.files&&el.files[0]){
     var file=el.files[0],reader=new FileReader();
     reader.onload=function(){
@@ -11944,6 +12174,7 @@ document.addEventListener("visibilitychange",function(){
   restartIntervalTimer();
   render();
   restoreFromIDB();
+  fetchAutoStockPrices();
   if(navigator.storage&&navigator.storage.persist){
     try{navigator.storage.persist().catch(function(){})}catch(e){}
   }

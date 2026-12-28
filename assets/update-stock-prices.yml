@@ -1,0 +1,193 @@
+# Fish Money Book 股價自動更新排程
+#
+# 放置位置：倉庫的 .github/workflows/update-stock-prices.yml
+# （assets/ 裡這份是備份與下載用，真正執行的是 .github/workflows/ 那份，兩份內容相同）
+#
+# 每個交易日台北時間 15:10、17:10 抓證交所＋櫃買中心的全市場收盤價，
+# 寫入 assets/prices.json 並 commit 回倉庫；記帳本開啟時會自動套用到持股。
+# 抓的是全市場，所以不需要、也不會把任何個人持股代號寫進倉庫，
+# 新買的上市／上櫃股票會自動涵蓋。
+#
+# 非台股（美股等）：把代號加進 assets/stock-symbols.json 的 symbols 清單，
+# 排程會另外用 Yahoo Finance 抓收盤價，一起寫進 prices.json 的 extra 區。
+
+name: 更新股價
+
+on:
+  schedule:
+    # UTC 07:10、09:10 = 台北 15:10、17:10，週一到週五（台股 13:30 收盤）
+    - cron: "10 7,9 * * 1-5"
+  workflow_dispatch: {} # 也可以在倉庫 Actions 頁手動執行
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-stock-prices
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 抓取收盤價並更新 assets/prices.json
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, time, urllib.parse, urllib.request
+          from datetime import datetime, timedelta, timezone
+
+          TAIPEI = timezone(timedelta(hours=8))
+          PRICES_PATH = "assets/prices.json"
+          SYMBOLS_PATH = "assets/stock-symbols.json"
+          HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; FishMoneyBook price updater)"}
+
+          def fetch_json(url, timeout=90):
+              last = None
+              for attempt in range(3):
+                  try:
+                      req = urllib.request.Request(url, headers=HEADERS)
+                      with urllib.request.urlopen(req, timeout=timeout) as resp:
+                          return json.loads(resp.read().decode("utf-8"))
+                  except Exception as e:
+                      last = e
+                      print("抓取失敗（第 %d 次）%s：%s" % (attempt + 1, url, e))
+                      time.sleep(5 * (attempt + 1))
+              raise last
+
+          def roc_date(s):
+              # 民國日期 "1151228" -> "2026-12-28"
+              s = str(s).strip()
+              return "%04d-%02d-%02d" % (int(s[:-4]) + 1911, int(s[-4:-2]), int(s[-2:]))
+
+          def parse_price(v):
+              try:
+                  p = float(str(v).replace(",", "").strip())
+              except Exception:
+                  return None
+              return p if p > 0 else None
+
+          def load_json(path):
+              try:
+                  with open(path, encoding="utf-8") as f:
+                      d = json.load(f)
+                  return d if isinstance(d, dict) else {}
+              except Exception:
+                  return {}
+
+          existing = load_json(PRICES_PATH)
+          existing_dates = existing.get("dates") or {}
+          result = {"updatedAt": None, "dates": {}, "twse": {}, "tpex": {}, "extra": {}}
+          errors = []
+          fresh = 0
+
+          # ---- 上市：證交所全市場收盤價 ----
+          try:
+              rows = fetch_json("https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL")
+              book = {}
+              for r in rows:
+                  code = str(r.get("Code", "")).strip().upper()
+                  price = parse_price(r.get("ClosingPrice"))
+                  if code and price:
+                      book[code] = [price, roc_date(r.get("Date", ""))]
+              if len(book) < 500:
+                  raise ValueError("上市資料筆數異常：%d" % len(book))
+              result["twse"] = book
+              result["dates"]["twse"] = max(v[1] for v in book.values())
+              fresh += 1
+              print("上市 %d 檔，收盤日 %s" % (len(book), result["dates"]["twse"]))
+          except Exception as e:
+              errors.append("上市抓取失敗：%s" % e)
+              result["twse"] = existing.get("twse") or {}
+              if existing_dates.get("twse"):
+                  result["dates"]["twse"] = existing_dates["twse"]
+
+          # ---- 上櫃：櫃買中心全市場收盤價 ----
+          try:
+              rows = fetch_json("https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes")
+              book = {}
+              for r in rows:
+                  code = str(r.get("SecuritiesCompanyCode", "")).strip().upper()
+                  price = parse_price(r.get("Close"))
+                  if code and price:
+                      book[code] = [price, roc_date(r.get("Date", ""))]
+              if len(book) < 1000:
+                  raise ValueError("上櫃資料筆數異常：%d" % len(book))
+              result["tpex"] = book
+              result["dates"]["tpex"] = max(v[1] for v in book.values())
+              fresh += 1
+              print("上櫃 %d 檔，收盤日 %s" % (len(book), result["dates"]["tpex"]))
+          except Exception as e:
+              errors.append("上櫃抓取失敗：%s" % e)
+              result["tpex"] = existing.get("tpex") or {}
+              if existing_dates.get("tpex"):
+                  result["dates"]["tpex"] = existing_dates["tpex"]
+
+          # ---- 非台股：assets/stock-symbols.json 清單，用 Yahoo Finance 抓 ----
+          symbols = []
+          raw_symbols = load_json(SYMBOLS_PATH).get("symbols") or []
+          for item in raw_symbols:
+              sym = item.get("symbol") if isinstance(item, dict) else item
+              sym = str(sym or "").strip().upper()
+              if sym and sym not in symbols:
+                  symbols.append(sym)
+          old_extra = existing.get("extra") or {}
+          extra = {}
+          for sym in symbols:
+              try:
+                  url = ("https://query1.finance.yahoo.com/v8/finance/chart/"
+                         + urllib.parse.quote(sym, safe="") + "?range=5d&interval=1d")
+                  meta = fetch_json(url, timeout=30)["chart"]["result"][0]["meta"]
+                  price = parse_price(meta.get("regularMarketPrice"))
+                  ts = meta.get("regularMarketTime")
+                  if not price or not ts:
+                      raise ValueError("Yahoo 回傳資料不完整")
+                  offset = meta.get("gmtoffset") or 0
+                  date = datetime.fromtimestamp(ts + offset, tz=timezone.utc).strftime("%Y-%m-%d")
+                  extra[sym] = {
+                      "price": price,
+                      "date": date,
+                      "currency": meta.get("currency") or "USD",
+                      "name": meta.get("shortName") or sym,
+                      "asOf": int(ts * 1000),
+                  }
+                  print("非台股 %s：%s %s（%s）" % (sym, extra[sym]["currency"], price, date))
+              except Exception as e:
+                  print("::warning::非台股 %s 抓取失敗：%s" % (sym, e))
+                  if sym in old_extra:
+                      extra[sym] = old_extra[sym]
+          result["extra"] = extra
+
+          for msg in errors:
+              print("::warning::" + msg)
+          if fresh == 0:
+              print("上市與上櫃都抓不到，保留舊的 prices.json 不動")
+              sys.exit(1)
+
+          # 內容沒變（例如假日）就不寫檔，避免無意義的 commit
+          keys = ("dates", "twse", "tpex", "extra")
+          if all(existing.get(k) == result.get(k) for k in keys):
+              print("股價內容與現有檔案相同，不需要更新")
+              sys.exit(0)
+
+          result["updatedAt"] = datetime.now(TAIPEI).isoformat(timespec="seconds")
+          os.makedirs("assets", exist_ok=True)
+          with open(PRICES_PATH, "w", encoding="utf-8") as f:
+              json.dump(result, f, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+              f.write("\n")
+          print("已寫入 %s（上市 %d 檔、上櫃 %d 檔、非台股 %d 檔）"
+                % (PRICES_PATH, len(result["twse"]), len(result["tpex"]), len(result["extra"])))
+          PY
+
+      - name: 有變更才 commit 回倉庫
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/prices.json
+          if git diff --cached --quiet; then
+            echo "股價沒有變化，不需要 commit"
+          else
+            git commit -m "自動更新股價 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+            git push
+          fi
