@@ -1,0 +1,747 @@
+"use strict";
+/* ============================================================
+   assets/js/11-events.js（11/11）— 明細左滑手勢、全部 data-action 事件處理、init 啟動（最後載入）。
+   載入順序就是檔名編號順序，不要調換；全部檔案共用全域變數。
+   ============================================================ */
+/* ---------------- 明細左滑（複製／刪除） ---------------- */
+var TX_ACT_W=136; /* 與 CSS .tx-actions 寬度一致 */
+function setTxWrapOpen(wrap,open){
+  if(!wrap)return;
+  wrap.classList.toggle("open",!!open);
+  var acts=wrap.querySelector(".tx-actions");
+  if(acts){
+    acts.setAttribute("aria-hidden",open?"false":"true");
+    acts.querySelectorAll(".tx-act").forEach(function(b){
+      b.tabIndex=open?0:-1;
+    });
+  }
+}
+function closeAllTxWraps(except){
+  document.querySelectorAll(".txwrap.open").forEach(function(w){
+    if(w!==except)setTxWrapOpen(w,false);
+  });
+}
+var txSwipe=null,txSwipeSuppressUntil=0;
+document.addEventListener("pointerdown",function(ev){
+  if(ev.button>0)return;
+  var row=ev.target.closest?ev.target.closest(".txwrap>.tx"):null;
+  if(!row){closeAllTxWraps();return}
+  var wrap=row.parentElement;
+  closeAllTxWraps(wrap);
+  txSwipe={wrap:wrap,row:row,pointerId:ev.pointerId,
+    startX:ev.clientX,startY:ev.clientY,startT:Date.now(),
+    baseX:wrap.classList.contains("open")?-TX_ACT_W:0,
+    curX:wrap.classList.contains("open")?-TX_ACT_W:0,
+    decided:false};
+});
+document.addEventListener("pointermove",function(ev){
+  var s=txSwipe;
+  if(!s||ev.pointerId!==s.pointerId)return;
+  var dx=ev.clientX-s.startX,dy=ev.clientY-s.startY;
+  if(!s.decided){
+    if(Math.abs(dx)<8&&Math.abs(dy)<8)return;
+    if(Math.abs(dy)>Math.abs(dx)){txSwipe=null;return} /* 垂直捲動，讓頁面捲 */
+    s.decided=true;
+    s.wrap.classList.add("swiping");
+    try{s.row.setPointerCapture(ev.pointerId)}catch(e){}
+  }
+  ev.preventDefault();
+  var x=s.baseX+dx;
+  if(x<-TX_ACT_W)x=-TX_ACT_W+(x+TX_ACT_W)*0.25; /* 滑過頭橡皮筋感 */
+  if(x>0)x=x*0.25;
+  s.curX=x;
+  s.row.style.transform="translateX("+x+"px)";
+},{passive:false});
+function endTxSwipe(ev,cancelled){
+  var s=txSwipe;
+  if(!s||(ev.pointerId!=null&&ev.pointerId!==s.pointerId))return;
+  txSwipe=null;
+  if(!s.decided)return;
+  s.wrap.classList.remove("swiping");
+  s.row.style.transform="";
+  /* 滑完放開的那一下 click 不要觸發編輯 */
+  txSwipeSuppressUntil=Date.now()+350;
+  if(cancelled){setTxWrapOpen(s.wrap,s.baseX<0);return}
+  var dx=ev.clientX-s.startX,dt=Date.now()-s.startT;
+  var open;
+  if(dx<-28&&dt<280)open=true;        /* 快速左 flick */
+  else if(dx>28&&dt<280)open=false;   /* 快速右 flick 收合 */
+  else open=s.curX<-TX_ACT_W/2;       /* 滑過一半就吸附打開 */
+  setTxWrapOpen(s.wrap,open);
+}
+document.addEventListener("pointerup",function(ev){endTxSwipe(ev,false)});
+document.addEventListener("pointercancel",function(ev){endTxSwipe(ev,true)});
+/* 捲動明細時把滑開的那筆收起來（capture 才收得到 day-list 內層捲動） */
+document.addEventListener("scroll",function(){
+  if(!txSwipe)closeAllTxWraps();
+},true);
+/* 鍵盤：明細列聚焦時 ← 滑開、→／Esc 收合 */
+document.addEventListener("keydown",function(ev){
+  var row=ev.target.closest?ev.target.closest(".txwrap>.tx"):null;
+  if(!row)return;
+  if(ev.key==="ArrowLeft"){ev.preventDefault();closeAllTxWraps(row.parentElement);
+    setTxWrapOpen(row.parentElement,true)}
+  else if(ev.key==="ArrowRight")setTxWrapOpen(row.parentElement,false);
+  else if(ev.key==="Escape"&&row.parentElement.classList.contains("open")){
+    setTxWrapOpen(row.parentElement,false);ev.stopImmediatePropagation()}
+});
+
+/* ---------------- events ---------------- */
+document.addEventListener("click",function(ev){
+  /* 左滑放開觸發的 click 不算點按，不要跳進編輯 */
+  if(Date.now()<txSwipeSuppressUntil&&ev.target.closest&&ev.target.closest(".txwrap>.tx"))return;
+  var el=ev.target.closest("[data-action]");
+  if(!el)return;
+  var action=el.getAttribute("data-action");
+  if(action==="overlay"){
+    if(ev.target===el)closeModal();
+    return;
+  }
+  switch(action){
+    case "goto":goto(el.getAttribute("data-view"));break;
+    case "add-tx":
+      openTxEditor(null,{date:el.getAttribute("data-date")||ui.selectedDate,type:el.getAttribute("data-type")||"expense"});
+      break;
+    case "edit-tx":{
+      var txWrapEl=el.closest(".txwrap");
+      /* 已滑開時點該列先收合，不進編輯（鍵盤 Enter 仍可編輯） */
+      if(txWrapEl&&txWrapEl.classList.contains("open")&&ev.detail>0){
+        setTxWrapOpen(txWrapEl,false);break}
+      openTxEditor(el.getAttribute("data-id"));break}
+    case "tx-copy":{
+      var copyTx=state.transactions.filter(function(x){
+        return x.id===el.getAttribute("data-id")})[0];
+      closeAllTxWraps();
+      if(!copyTx)break;
+      if(copyTx.investmentTradeId){
+        toast("股票交割紀錄不能直接複製，請到「記帳 → 投資」新增交易");break}
+      if(copyTx.loanEntryId){
+        toast("借貸同步紀錄不能直接複製，請到借貸帳戶新增紀錄");break}
+      openTxEditor(null,{copyFrom:copyTx.id});break}
+    case "tx-delete-row":{
+      var delTx=state.transactions.filter(function(x){
+        return x.id===el.getAttribute("data-id")})[0];
+      closeAllTxWraps();
+      if(!delTx)break;
+      if(delTx.investmentTradeId){
+        toast("股票交割紀錄請到「記帳 → 投資」刪除那筆股票交易");break}
+      if(delTx.loanEntryId){
+        toast("借貸同步紀錄請到借貸帳戶刪除那筆借貸紀錄");break}
+      var delId=delTx.id;
+      var delSign=delTx.type==="expense"?"-":delTx.type==="income"?"+":"";
+      confirmModal("刪除這筆紀錄？",
+        "「"+txTitle(delTx)+" "+delSign+fmtMoney(delTx.amount,delTx.currency)+
+        "」（"+delTx.date+"）刪除後會同步到雲端，無法復原。",
+        "刪除",function(){
+          state.transactions=state.transactions.filter(function(t){return t.id!==delId});
+          commit({keepScroll:true});toast("已刪除");
+        },true);break}
+    case "pick-day":{
+      var d=el.getAttribute("data-date");
+      ui.selectedDate=d;ui.month=periodKeyOfDate(d);render({keepScroll:true});break}
+    case "month-move":ui.month=addMonths(ui.month,+el.getAttribute("data-n"));render({keepScroll:true});break;
+    case "month-today":ui.month=currentPeriodKey();ui.selectedDate=todayStr();render({keepScroll:true});break;
+    case "list-type":ui.listType=el.getAttribute("data-type");render({keepScroll:true});break;
+    case "chart-month":ui.chartMonth=addMonths(ui.chartMonth,+el.getAttribute("data-n"));ui.chartDrills={};render({keepScroll:true});break;
+    case "chart-kind":ui.chartKind=el.getAttribute("data-kind");ui.chartDrills={};render({keepScroll:true});break;
+    case "chart-level":ui.chartLevel=el.getAttribute("data-level");ui.chartDrills={};render({keepScroll:true});break;
+    case "chart-drill":{
+      var did=el.getAttribute("data-id");
+      if(ui.chartLevel!=="parent"){ui.chartLevel="parent";ui.chartDrills[did]=true}
+      else if(ui.chartDrills[did])delete ui.chartDrills[did];
+      else ui.chartDrills[did]=true;
+      render({keepScroll:true});break}
+    case "chart-cat-detail":openCategoryDetail(el.getAttribute("data-id"));break;
+    case "chart-mode":ui.chartMode=el.getAttribute("data-mode");render();break;
+    case "chart-year":ui.chartYear+=+el.getAttribute("data-n");render({keepScroll:true});break;
+    case "chart-goto-month":ui.chartMonth=el.getAttribute("data-v");ui.chartMode="month";render();break;
+    case "chart-goto-year":ui.chartYear=+el.getAttribute("data-v");ui.chartMode="year";render();break;
+    case "close-modal":closeModal();break;
+    case "confirm-ok":{
+      var cb=confirmCallback;confirmCallback=null;closeModal();
+      if(cb)cb();break}
+    case "tx-type":setTxType(el.getAttribute("data-type"));break;
+    case "tx-cat-open":collectDraft();draft.showCats=true;renderTxEditor();break;
+    case "tx-cat-back":draft.showCats=false;renderTxEditor();break;
+    case "tx-more":collectDraft();draft.showMore=!draft.showMore;renderTxEditor();break;
+    case "keypad-toggle":collectDraft();draft.showKeypad=!draft.showKeypad;renderTxEditor();break;
+    case "tx-cat":
+      draft.categoryId=el.getAttribute("data-id");draft.showCats=false;renderTxEditor();
+      break;
+    case "key":{
+      var k=el.getAttribute("data-key"),amtEl=$("#txAmount");
+      var v=amtEl?amtEl.value:"";
+      if(k==="="){
+        /* 快速計算：把算式換成結果（結尾多打的運算子先拿掉） */
+        var expr=v.replace(/[÷×\-+]$/,"");
+        var res=evalAmountExpr(expr);
+        if(!expr||(isNaN(res)&&!/÷0(?![\d.])/.test(expr))){
+          toast("算式還沒完成，先輸入完整的金額再按 =");break}
+        if(!isFinite(res)){toast("不能除以 0 喔");break}
+        v=String(Math.round(res*10000)/10000);
+        keypadJustEvaluated=true;
+      }else if(k==="⌫"){
+        v=v.slice(0,-1);keypadJustEvaluated=false;
+      }else if("÷×-+".indexOf(k)>=0){
+        if(!v&&k!=="-")break;
+        if(/[÷×\-+]$/.test(v))v=v.slice(0,-1)+k;else v+=k;
+        keypadJustEvaluated=false; /* 結果後接運算子：拿結果接著算 */
+      }else if(k==="."){
+        if(keypadJustEvaluated)v="0.";
+        else{
+          var seg=v.split(/[÷×\-+]/).pop();
+          if(seg.indexOf(".")>=0)break;
+          v+=seg===""?"0.":".";
+        }
+        keypadJustEvaluated=false;
+      }else{
+        /* 結果後直接打數字：視為新金額，不接在結果後面 */
+        v=keypadJustEvaluated?k:v+k;
+        keypadJustEvaluated=false;
+      }
+      if(amtEl)amtEl.value=v;
+      draft.amount=v;updateConvertNote();break}
+    case "tx-save":saveTx();break;
+    case "tx-delete":{
+      var txId=draft.id;
+      confirmModal("刪除這筆紀錄？","刪除後會同步到雲端，無法復原。","刪除",function(){
+        state.transactions=state.transactions.filter(function(t){return t.id!==txId});
+        commit({scrollY:modalReturnScrollY||0});toast("已刪除");
+      },true);break}
+    case "edit-account":openAccountEditor(el.getAttribute("data-id"));break;
+    case "account-edit-toggle":ui.accountEdit=!ui.accountEdit;render({keepScroll:true});break;
+    case "account-detail":ui.accountDetail=el.getAttribute("data-id");ui.accountMonth=null;render();break;
+    case "account-back":ui.accountDetail=null;ui.accountMonth=null;render();break;
+    case "account-month":ui.accountMonth=el.getAttribute("data-v");render();break;
+    case "account-month-back":ui.accountMonth=null;render();break;
+    case "loan-new-account":
+      openAccountEditor(null,{type:"loan",name:"借貸"});break;
+    case "loan-person":
+      ui.loanPerson=el.getAttribute("data-v");ui.loanPlanId=null;render();break;
+    case "loan-person-back":ui.loanPerson=null;ui.loanPlanId=null;render();break;
+    case "loan-person-rename":{
+      var renameAcc=accountById(ui.accountDetail);
+      if(renameAcc&&ui.loanPerson)openLoanRename(renameAcc,ui.loanPerson);
+      break}
+    case "loan-rename-save":{
+      if(!loanDraft||!loanDraft.renameFrom)break;
+      var newName=(formVal("loanRename")||"").trim();
+      if(!newName){toast("請輸入新名字");break}
+      var fromName=loanDraft.renameFrom,renameAccId=loanDraft.accountId;
+      (state.loans||[]).forEach(function(e){
+        if(e.accountId===renameAccId&&e.person===fromName){
+          e.person=newName;e.updatedAt=Date.now();
+          var acc2=accountById(e.accountId);
+          if(acc2)syncLoanTx(e,acc2);
+        }
+      });
+      (state.loanPlans||[]).forEach(function(pl){
+        if(pl.accountId===renameAccId&&pl.person===fromName)pl.person=newName;
+      });
+      ui.loanPerson=newName;loanDraft=null;closeModal();
+      commit({scrollY:modalReturnScrollY||0});
+      toast("已改名為「"+newName+"」");
+      break}
+    case "loan-new":
+      openLoanEditor(ui.accountDetail,{kind:el.getAttribute("data-kind"),
+        person:el.getAttribute("data-v")||ui.loanPerson||""});
+      break;
+    case "loan-kind":
+      collectLoanDraft();loanDraft.kind=el.getAttribute("data-kind");
+      if(loanDraft.kind==="borrow"&&!loanDraft.entryId)loanDraft.cashAccountId="";
+      if(loanDraft.kind!=="borrow"&&!loanDraft.cashAccountId){
+        var loanAcc2=accountById(loanDraft.accountId);
+        if(loanAcc2)loanDraft.cashAccountId=(loanCashAccounts(loanAcc2)[0]||{}).id||"";
+      }
+      renderLoanEditor();break;
+    case "loan-fill-full":{
+      var amtEl2=document.getElementById("loanAmount");
+      if(amtEl2)amtEl2.value=el.getAttribute("data-v");
+      break}
+    case "loan-save":saveLoanEntry();break;
+    case "loan-entry-edit":
+      openLoanEditor(ui.accountDetail,{entryId:el.getAttribute("data-id")});break;
+    case "loan-entry-delete":deleteLoanEntry();break;
+    case "loan-goto":
+      closeModal();ui.view="accounts";
+      ui.accountDetail=el.getAttribute("data-id")||null;
+      ui.loanPerson=null;ui.loanPlanId=null;render();
+      break;
+    case "loan-plan-new":
+      openLoanPlanEditor(ui.accountDetail,null,
+        {person:el.getAttribute("data-v")||ui.loanPerson||""});
+      break;
+    case "loan-plan":
+      ui.loanPlanId=el.getAttribute("data-id");render();break;
+    case "loan-plan-back":ui.loanPlanId=null;render();break;
+    case "loan-plan-edit":
+      openLoanPlanEditor(ui.accountDetail,el.getAttribute("data-id"));break;
+    case "loan-plan-direction":
+      collectPlanDraft();planDraft.direction=el.getAttribute("data-v");
+      renderLoanPlanEditor();break;
+    case "loan-plan-save":saveLoanPlan();break;
+    case "loan-plan-delete":deleteLoanPlan();break;
+    case "loan-plan-pay":{
+      var payPlan=loanPlanById(el.getAttribute("data-id"));
+      if(payPlan){
+        var paySt=loanPlanStatus(payPlan);
+        if(paySt.next)openLoanEditor(payPlan.accountId,{
+          kind:payPlan.direction==="owed"?"collect":"repay",
+          person:payPlan.person,amount:paySt.next.payment,
+          date:todayStr(),planId:payPlan.id,
+          installmentNo:paySt.next.no,
+          principalPart:paySt.next.principal,
+          interestPart:paySt.next.interest,
+          cashAccountId:payPlan.cashAccountId||undefined
+        });
+      }
+      break}
+    case "account-move":{
+      var mvId=el.getAttribute("data-id"),mvDir=+el.getAttribute("data-dir");
+      var mvAcc=accountById(mvId);
+      if(mvAcc){
+        var peers=state.accounts.filter(function(a){
+          return !a.archived&&a.ledgerId===mvAcc.ledgerId&&
+            accountTypeKey(a)===accountTypeKey(mvAcc)});
+        var peerIdx=peers.indexOf(mvAcc),swapWith=peers[peerIdx+mvDir];
+        if(swapWith){
+          var i1=state.accounts.indexOf(mvAcc),i2=state.accounts.indexOf(swapWith);
+          state.accounts[i1]=swapWith;state.accounts[i2]=mvAcc;
+          commit({keepScroll:true});
+        }
+      }
+      break}
+    case "unarchive-account":{
+      var unAcc=accountById(el.getAttribute("data-id"));
+      if(unAcc){
+        unAcc.archived=false;
+        commit({keepScroll:true});
+        toast("「"+unAcc.name+"」已移出封存，回到帳戶列表囉");
+      }
+      break}
+    case "inv-account":
+      ui.investAccountId=el.getAttribute("data-id");ui.investSymbol=null;render();break;
+    case "inv-back":ui.investAccountId=null;ui.investSymbol=null;render();break;
+    case "inv-holding":
+      ui.investSymbol=el.getAttribute("data-symbol");render();break;
+    case "inv-back-holdings":ui.investSymbol=null;render();break;
+    case "inv-new-account":openAccountEditor(null,{type:"investment"});break;
+    case "inv-trade-new":
+      openStockTradeEditor(el.getAttribute("data-kind"),ui.investAccountId,ui.investSymbol,null);
+      break;
+    case "inv-trade-edit":{
+      var editTrade=(state.investments||[]).filter(function(x){
+        return x.id===el.getAttribute("data-id")})[0];
+      if(editTrade)openStockTradeEditor(editTrade.kind,editTrade.accountId,
+        editTrade.symbol,editTrade.id);
+      break}
+    case "inv-trade-delete":deleteStockTrade(el.getAttribute("data-id"));break;
+    case "inv-trade-save":saveStockTrade();break;
+    case "inv-recalc-fee":
+      if(invCtx){invCtx.feeEdited=false;invCtx.taxEdited=false;updateInvForm()}
+      break;
+    case "inv-price-save":{
+      var priceAcc=accountById(ui.investAccountId);
+      var newPrice=parseFloat((document.getElementById("invCurrentPrice")||{}).value);
+      if(priceAcc&&ui.investSymbol&&newPrice>0){
+        setStoredStockPrice(ui.investSymbol,priceAcc.currency,newPrice,{source:"manual"});
+        commit({keepScroll:true});
+        toast(ui.investSymbol+" 現價已更新，市值重新計算 📈");
+      }else toast("請輸入大於 0 的現價");
+      break}
+    case "inv-goto-trade":
+      closeModal();ui.view="investment";
+      ui.investAccountId=el.getAttribute("data-id")||null;ui.investSymbol=null;render();
+      break;
+    case "inv-settings-save":{
+      var feeCfg=readFeeFields("invSet");
+      if(!feeCfg){toast("手續費設定有欄位不正確，請檢查費率、折扣與最低手續費");break}
+      var holidayText=(document.getElementById("invHolidays")||{}).value||"";
+      var holidays=holidayText.split(/[\s,，;；]+/).map(function(x){return x.trim()})
+        .filter(Boolean);
+      var badHoliday=holidays.filter(function(d){
+        return !/^\d{4}-\d{2}-\d{2}$/.test(d)||fmtDate(parseDate(d))!==d});
+      if(badHoliday.length){
+        toast("假日清單有日期格式不正確："+badHoliday[0]+"（要用 YYYY-MM-DD）");break}
+      state.settings.investmentFees=feeCfg;
+      state.settings.settlementHolidays=Array.from(new Set(holidays)).sort();
+      commit({keepScroll:true});
+      toast("投資設定已儲存，之後買賣會依新的方式計算手續費 📈");
+      break}
+    case "inv-prices-refresh":fetchAutoStockPrices({manual:true});break;
+    case "inv-download-workflow":downloadWorkflowFile();break;
+    case "inv-download-symbols":downloadSymbolsFile();break;
+    case "edit-ledger":openLedgerEditor(el.getAttribute("data-id"));break;
+    case "edit-category":openCategoryEditor(el.getAttribute("data-id"),
+        {parentId:el.getAttribute("data-parent"),type:el.getAttribute("data-type")});break;
+    case "edit-budget":openBudgetEditor(el.getAttribute("data-id"));break;
+    case "edit-recurring":openRecurringEditor(el.getAttribute("data-id"));break;
+    case "form-save":saveForm();break;
+    case "form-delete":deleteForm();break;
+    case "rec-check":{
+      var made=generateRecurring();
+      if(made>0){commit();toast("已自動記帳 "+made+" 筆")}else toast("沒有到期項目");
+      break}
+    case "export-csv":exportCSV();break;
+    case "export-json":exportJSON();break;
+    case "import-json":{var fi=$("#importFile");if(fi)fi.click();break}
+    case "import-csv":{var cf=$("#csvImportFile");if(cf)cf.click();break}
+    case "csv-import-confirm":confirmCsvImport();break;
+    case "rates-online":updateRatesOnline();break;
+    case "rates-save":{
+      var bad=false;
+      $$("[data-rate]").forEach(function(inp){
+        var v=parseFloat(inp.value);
+        if(v>0)state.rates[inp.getAttribute("data-rate")]=v;else bad=true;
+      });
+      commit({keepScroll:true});toast(bad?"部分匯率不正確，已略過":"匯率已儲存");break}
+    case "sync-connect":connectDrive();break;
+    case "sync-disconnect":disconnectDrive();break;
+    case "sync-now":uploadToDrive({manual:true,force:false});break;
+    case "sync-download":downloadFromDrive();break;
+    case "clientid-save":{
+      var cid=($("#clientIdInput")||{}).value||"";
+      state.settings.clientId=cid.trim();userEditedSinceLoad=true;saveLocal();render({keepScroll:true});
+      toast(cid.trim()?"Client ID 已儲存，按「連接 Google Drive」開始":"Client ID 已清除");
+      break}
+    case "sync-mode-save":{
+      var mode=(document.querySelector('input[name="syncMode"]:checked')||{}).value||"auto";
+      var mins=parseInt(($("#intervalMin")||{}).value,10);
+      state.settings.syncMode=mode;
+      if(mins>=1&&mins<=60)state.settings.intervalMin=mins;
+      userEditedSinceLoad=true;saveLocal();restartIntervalTimer();render({keepScroll:true});
+      toast(mode==="auto"?"已改為每次動作自動儲存":mode==="interval"?"已改為每 "+state.settings.intervalMin+" 分鐘定時儲存":"已改為手動儲存");
+      scheduleSync();break}
+    case "conflict-local":
+      pendingRemote=null;closeModal();uploadToDrive({manual:true,force:true});break;
+    case "conflict-remote":{
+      var remote=pendingRemote;pendingRemote=null;closeModal();
+      if(remote)applyRemote(remote,state.settings.lastDriveModifiedTime);
+      break}
+    case "conflict-backup":exportJSON();break;
+    case "game-tab":closeModal();ui.view="game";ui.gameTab=el.getAttribute("data-tab");ui.gameSpeech=null;ui.gameSel=null;ui.gameEdit=false;render();break;
+    case "game-room":{
+      var gr=el.getAttribute("data-room");
+      closeModal();
+      if(roomUnlocked(gr)){ui.view="game";ui.gameRoom=gr;ui.gameSel=null;ui.gameEdit=false;ui.gameTab="room";render()}
+      else{ui.view="game";ui.gameTab="shop";render();toast("增建在商店購買，或存錢達標免費解鎖 🏡")}
+      break}
+    case "game-location":openLocationModal();break;
+    case "game-cam":rotateCam3D(+el.getAttribute("data-dir")||1);break;
+    case "game-cam-reset":resetCam3D();break;
+    case "game-tray":openTrayModal();break;
+    case "game-care":careCat(el.getAttribute("data-kind"));break;
+    case "game-deselect":exitFurnitureEdit();break;
+    case "game-pet":petCat();break;
+    case "game-place":{
+      var pit=gameItem(el.getAttribute("data-id"));
+      if(pit&&ownedCount(pit.id)-totalPlacedOf(pit.id)>0&&placeItem(ui.gameRoom,pit)){
+        closeModal();ui.view="game";ui.gameTab="room";
+        commit();toast("擺好了，圓形選單可以移動和旋轉 🐾");
+      }
+      break}
+    case "game-place-modal":{
+      var mit=gameItem(el.getAttribute("data-id"));
+      closeModal();ui.view="game";ui.gameTab="room";
+      if(mit&&placeItem(ui.gameRoom,mit)){commit();toast("擺好了，圓形選單可以移動和旋轉 🐾")}
+      else render();
+      break}
+    case "game-apply-surface":{
+      var sit=gameItem(el.getAttribute("data-id"));
+      if(sit&&sit.surface){
+        var targetRoom=ui.gameRoom,note="換好了，房間煥然一新 ✨";
+        if(targetRoom==="garden"&&sit.surface==="wall"){
+          targetRoom="main";note="庭院沒有牆，牆紙先套到主房間囉";
+        }
+        game().surfaces[targetRoom][sit.surface]=sit.id;
+        closeModal();ui.view="game";ui.gameTab="room";ui.gameRoom=targetRoom;
+        commit();toast(note);
+      }
+      break}
+    case "game-surface":openSurfacePicker(el.getAttribute("data-kind"));break;
+    case "game-shop-surface":
+      closeModal();ui.view="game";ui.gameTab="shop";ui.gameCat="surface";ui.gameShopLimit=60;render();break;
+    case "game-item":openItemModal(el.getAttribute("data-id"));break;
+    case "game-buy":buyItem(el.getAttribute("data-id"));break;
+    case "game-gacha":gacha();break;
+    case "toggle-fullscreen":toggleFullscreen();break;
+    case "install-app":installApp();break;
+    case "game-shop-theme":
+      ui.gameTheme=+el.getAttribute("data-theme");ui.gameShopLimit=60;ui.view="game";ui.gameTab="shop";render();break;
+    case "game-shop-cat":
+      ui.gameCat=el.getAttribute("data-cat");ui.gameShopLimit=60;render();break;
+    case "game-shop-more":{
+      var sy=window.scrollY;ui.gameShopLimit+=60;render();window.scrollTo(0,sy);break}
+    case "game-catalog-theme":
+      ui.gameCatalogTheme=+el.getAttribute("data-theme");render();break;
+    case "game-claim-task":{
+      var tid=el.getAttribute("data-id");
+      var task=dailyTasks().filter(function(t){return t.id===tid})[0];
+      if(task&&task.done&&!task.claimed){
+        var g1=game();g1.coins+=task.coins;g1.tickets+=task.tickets;
+        g1.tasksClaimed.push(tid);
+        var y1=window.scrollY;commit();window.scrollTo(0,y1);
+        toast("任務完成！+"+task.coins+"🪙"+(task.tickets?" +"+task.tickets+"🎟️":"")+" 🐾");
+      }
+      break}
+    case "game-claim-wish":{
+      var wish=wishInfo();
+      if(wish.done){
+        var g2=game();g2.coins+=200;g2.tickets+=5;g2.hearts+=3;
+        g2.wishClaimedMonth=wish.month;
+        ui.gameSpeech="願望實現了！謝謝你幫我把房間變成喜歡的樣子 💗";
+        var y2=window.scrollY;commit();window.scrollTo(0,y2);
+        toast("芋圓的願望達成！+200🪙 +5🎟️ 💗+3");
+      }
+      break}
+    case "game-claim-savings":{
+      var g3=game(),tier=savingsTier(),unclaimed=tier-g3.savingsTierClaimed;
+      if(unclaimed>0){
+        g3.coins+=unclaimed*30;g3.savingsTierClaimed=tier;
+        var y3=window.scrollY;commit();window.scrollTo(0,y3);
+        toast("存錢里程碑達成！+"+(unclaimed*30)+"🪙，有感存錢 💰");
+      }
+      break}
+    case "game-unlock":{
+      var roomId=el.getAttribute("data-room"),pay=el.getAttribute("data-pay");
+      var rdef=roomDef(roomId),g4=game();
+      if(pay==="coins"){
+        if(g4.coins<rdef.coinCost){toast("金幣不夠擴建");break}
+        g4.coins-=rdef.coinCost;
+      }else if(assetsInBase()<goalInBase(rdef.assetsGoal)){
+        toast("總資產還沒達標，繼續存錢喵");break;
+      }
+      if(!roomUnlocked(roomId))g4.roomsUnlocked.push(roomId);
+      ui.view="game";ui.gameRoom=roomId;ui.gameTab="room";ui.gameSel=null;ui.gameEdit=false;
+      ui.gameSpeech="新空間解鎖了！快來幫我佈置"+rdef.name+"喵 🎉";
+      closeModal();commit();
+      toast("🎉 解鎖【"+rdef.name+"】！可以擺 "+rdef.cap+" 件家具");
+      break}
+    case "game-rotate":
+    case "game-flip":{
+      var f1=findPlaced(ui.gameSel);
+      if(!f1)break;
+      var rit=gameItem(f1.entry.id);
+      if(rit.cat==="wall"){
+        /* 牆面家具旋轉 90 度 = 換到另一面牆 */
+        var twall=(f1.entry.wall||0)?0:1,tslot=f1.entry.slot||0,slotOrder=[tslot,0,1,2,3],placedOk=false;
+        for(var si=0;si<slotOrder.length;si++){
+          var candSlot=slotOrder[si];
+          var occupied=placedInRoom(f1.room).some(function(p){
+            if(p.uid===ui.gameSel)return false;
+            var pit3=gameItem(p.id);
+            return pit3&&pit3.cat==="wall"&&(p.wall||0)===twall&&(p.slot||0)===candSlot;
+          });
+          if(!occupied){f1.entry.wall=twall;f1.entry.slot=candSlot;placedOk=true;break}
+        }
+        if(!placedOk){toast("另一面牆掛滿了，先收回一件吧");break}
+        game().lastPlaceDate=todayStr();commitPlaced(f1.entry);
+      }else{
+        var newRot=(entryRot(f1.entry,rit)+1)%4;
+        var newSize=newRot%2?{fw:rit.fd,fd:rit.fw}:{fw:rit.fw,fd:rit.fd};
+        var oldSize=effSize(rit,f1.entry);
+        var ccx=f1.entry.x+oldSize.fw/2,ccy=f1.entry.y+oldSize.fd/2;
+        var baseX=Math.round(ccx-newSize.fw/2),baseY=Math.round(ccy-newSize.fd/2);
+        var offsets=[[0,0],[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1],[-2,0],[2,0],[0,-2],[0,2]];
+        var spot=null;
+        for(var oi=0;oi<offsets.length;oi++){
+          var ox2=Math.max(0,Math.min(8-newSize.fw,baseX+offsets[oi][0]));
+          var oy2=Math.max(0,Math.min(8-newSize.fd,baseY+offsets[oi][1]));
+          if(canPlaceAt(f1.room,rit,ox2,oy2,ui.gameSel,newSize)){spot={x:ox2,y:oy2};break}
+        }
+        if(!spot){toast("旁邊太擠了，轉不過去，先移開一點吧");break}
+        f1.entry.x=spot.x;f1.entry.y=spot.y;f1.entry.rot=newRot;
+        f1.entry.flip=rit.arch==="rug"?newRot%2===1:newRot===2;
+        game().lastPlaceDate=todayStr();commitPlaced(f1.entry);
+      }
+      break}
+    case "game-unplace":{
+      var f2=findPlaced(ui.gameSel);
+      if(f2){
+        var arr=game().placed[f2.room];
+        game().placed[f2.room]=arr.filter(function(p){return p.uid!==ui.gameSel});
+        ui.gameSel=null;ui.gameEdit=false;commit();toast("已收回背包");
+      }
+      break}
+    case "game-nudge":{
+      var f3=findPlaced(ui.gameSel);
+      if(!f3)break;
+      var nit=gameItem(f3.entry.id);
+      var ndx=+el.getAttribute("data-dx"),ndy=+el.getAttribute("data-dy");
+      if(nit.cat==="wall"){
+        var nwall=f3.entry.wall||0,nslot=f3.entry.slot||0;
+        if(ndx)nslot=Math.max(0,Math.min(3,nslot+ndx));
+        if(ndy)nwall=ndy>0?1:0;
+        var taken=placedInRoom(f3.room).some(function(p){
+          if(p.uid===ui.gameSel)return false;
+          var pit2=gameItem(p.id);
+          return pit2&&pit2.cat==="wall"&&(p.wall||0)===nwall&&(p.slot||0)===nslot;
+        });
+        if(taken){toast("那個位置已經掛了東西囉");break}
+        f3.entry.wall=nwall;f3.entry.slot=nslot;
+        game().lastPlaceDate=todayStr();commitPlaced(f3.entry);
+      }else{
+        var nsz=effSize(nit,f3.entry);
+        var nx=Math.max(0,Math.min(8-nsz.fw,f3.entry.x+ndx));
+        var ny=Math.max(0,Math.min(8-nsz.fd,f3.entry.y+ndy));
+        if(nx===f3.entry.x&&ny===f3.entry.y)break;
+        if(!canPlaceAt(f3.room,nit,nx,ny,ui.gameSel,nsz)){toast("那裡已經有家具囉");break}
+        f3.entry.x=nx;f3.entry.y=ny;
+        game().lastPlaceDate=todayStr();commitPlaced(f3.entry);
+      }
+      break}
+    case "reset-all":
+      confirmModal("清除全部資料？","所有帳本、紀錄、帳戶、預算與小屋進度都會被清除，雲端那份也會在下次同步時被覆蓋。建議先匯出 JSON 備份。","我了解，繼續",function(){
+        confirmModal("真的要清除嗎？","這是最後確認，清除後無法復原。","清除全部",function(){
+          var cid=state.settings.clientId;
+          state=seedState();state.settings.clientId=cid;
+          ui.view="game";ui.gameTab="room";ui.month=currentPeriodKey();ui.chartMonth=ui.month;
+          ui.selectedDate=todayStr();ui.accountDetail=null;ui.accountMonth=null;ui.loanPerson=null;ui.loanPlanId=null;ui.chartDrills={};
+          ui.investAccountId=null;ui.investSymbol=null;
+          commit();toast("已清除，重新開始");
+        },true);
+      },true);break;
+  }
+});
+document.addEventListener("change",function(ev){
+  var el=ev.target;
+  if(el.id==="ledgerSelect"){
+    state.settings.activeLedgerId=el.value;
+    ui.accountDetail=null;ui.accountMonth=null;ui.accountEdit=false;ui.loanPerson=null;ui.loanPlanId=null;
+    ui.investAccountId=null;ui.investSymbol=null;
+    commit();toast("已切換到「"+activeLedger().name+"」，帳戶只顯示這個帳本的");
+  }else if(el.id==="listMonth"){
+    ui.listMonth=el.value;render({keepScroll:true});
+  }else if(el.getAttribute&&el.getAttribute("data-change")==="date-setting"){
+    var dkey=el.getAttribute("data-key");
+    if(dkey==="monthStartDay")
+      state.settings.monthStartDay=Math.min(28,Math.max(1,parseInt(el.value,10)||1));
+    else if(dkey==="weekStartDay"){
+      var wv=parseInt(el.value,10);
+      state.settings.weekStartDay=(wv>=0&&wv<=6)?wv:0;
+    }else if(dkey==="monthStartAdjust")
+      state.settings.monthStartAdjust=["none","early","late"].indexOf(el.value)>=0?el.value:"none";
+    ui.month=currentPeriodKey();ui.chartMonth=ui.month;ui.listMonth="all";
+    ui.accountMonth=null;ui.chartDrills={};
+    commit({keepScroll:true});
+    toast("日期設定已儲存，目前這一期是 "+periodLabel(ui.month));
+  }else if(el.getAttribute&&el.getAttribute("data-change")==="rec-toggle"){
+    var r=state.recurring.filter(function(x){return x.id===el.getAttribute("data-id")})[0];
+    if(r){r.active=el.checked;commit();toast(r.active?"週期收支已啟用":"週期收支已暫停")}
+  }else if(el.getAttribute&&el.getAttribute("data-change")==="auto-prices-toggle"){
+    state.settings.autoStockPrices=!!el.checked;
+    if(el.checked&&autoPriceDataReady()){
+      applyAutoStockPrices();commit({keepScroll:true});
+      toast("股價自動更新已開啟，收盤價涵蓋 "+autoPriceState.covered+" 檔持股 📈");
+    }else{
+      commit({keepScroll:true});
+      if(el.checked)fetchAutoStockPrices({manual:true});
+      else toast("股價自動更新已關閉，現價維持目前數值");
+    }
+  }else if(el.id==="importFile"&&el.files&&el.files[0]){
+    var file=el.files[0],reader=new FileReader();
+    reader.onload=function(){
+      try{
+        var obj=JSON.parse(reader.result);
+        confirmModal("匯入備份？","匯入會覆蓋目前全部資料（"+(obj.transactions||[]).length+" 筆紀錄）。","匯入並覆蓋",function(){
+          try{applyImportedState(obj,"匯入")}catch(e){toast("匯入失敗："+e.message)}
+        });
+      }catch(e){toast("檔案讀取失敗，請確認是 Fish Money Book 的 JSON 備份")}
+    };
+    reader.readAsText(file);
+    el.value="";
+  }else if(el.id==="csvImportFile"&&el.files&&el.files[0]){
+    handleCsvImportFile(el.files[0]);
+    el.value="";
+  }else if(el.id==="csvLedger"&&csvImportCtx){
+    $$(".csv-acc-map").forEach(function(sel){
+      var src=csvImportCtx.accounts[+sel.getAttribute("data-idx")];
+      if(src)src.defaultTarget=sel.value;
+    });
+    csvImportCtx.skipDup=!!($("#csvSkipDup")||{}).checked;
+    csvImportCtx.parentTag=!!($("#csvParentTag")||{}).checked;
+    csvImportCtx.ledgerId=el.value;
+    openCsvImportPreview(csvImportCtx);
+  }else if(el.id==="csvSkipDup"){
+    refreshCsvImportPreview();
+  }else if(el.id==="fType"&&formCtx&&formCtx.kind==="category"){
+    var fp=document.getElementById("fParent");
+    if(fp)fp.innerHTML=categoryParentOptions(el.value,null,formCtx.id);
+  }else if(el.id==="fType"&&formCtx&&formCtx.kind==="account"){
+    var invFieldsEl=document.getElementById("invAccountFields");
+    if(invFieldsEl)invFieldsEl.style.display=el.value==="investment"?"":"none";
+    var loanFieldsEl=document.getElementById("loanAccountFields");
+    if(loanFieldsEl)loanFieldsEl.style.display=el.value==="loan"?"":"none";
+    var typeIconEl=document.getElementById("fTypeIcon");
+    if(typeIconEl)typeIconEl.textContent=ACCOUNT_TYPE_ICONS[el.value]||"🧺";
+  }else if(el.id==="fLedger"&&formCtx&&formCtx.kind==="account"){
+    var settleSel=document.getElementById("fSettlementAccount");
+    if(settleSel)settleSel.innerHTML=
+      '<option value="">未設定（買賣不自動扣款）</option>'+
+      settlementBankOptions(el.value,formCtx.id,null);
+  }else if(el.id==="fFeeMode"){
+    var feeCustomEl=document.getElementById("fFeeCustom");
+    if(feeCustomEl)feeCustomEl.style.display=el.value==="custom"?"":"none";
+  }else if(planDraft&&(el.id==="lpMethod"||el.id==="lpCash")){
+    updateLoanPlanPreview();
+  }else if(invCtx&&/^inv(TradeDate|SettleDate|SplitMode|Symbol)$/.test(el.id||"")){
+    updateInvForm(el.id);
+  }
+});
+var searchDebounce=null;
+function applySearchInput(el){
+  var isGame=el.id==="gameSearch";
+  if(isGame){ui.gameSearch=el.value;ui.gameShopLimit=60;refreshShopResults()}
+  else{ui.search=el.value;refreshListResults()}
+}
+document.addEventListener("input",function(ev){
+  if(planDraft&&/^lp(Person|Name|Principal|Rate|Periods|Grace|Start|FirstDue|Note)$/.test(ev.target.id||"")){
+    if(!ev.isComposing)updateLoanPlanPreview();
+    return;
+  }
+  if(invCtx&&/^inv(Symbol|Shares|Price|Fee|Tax|SplitRatio|TradeDate|SettleDate|CashDividend|DividendFee|StockDividend)$/
+      .test(ev.target.id||"")){
+    updateInvForm(ev.target.id);
+    return;
+  }
+  if(ev.target.id!=="searchInput"&&ev.target.id!=="gameSearch")return;
+  /* 中文輸入法組字中先不更新，等組字完成（compositionend）再套用，
+     才不會打到一半被重繪打斷、沒辦法完整打完 */
+  if(ev.isComposing)return;
+  var el=ev.target;
+  clearTimeout(searchDebounce);
+  searchDebounce=setTimeout(function(){applySearchInput(el)},160);
+});
+document.addEventListener("compositionend",function(ev){
+  if(ev.target.id!=="searchInput"&&ev.target.id!=="gameSearch")return;
+  clearTimeout(searchDebounce);
+  applySearchInput(ev.target);
+});
+document.addEventListener("keydown",function(ev){
+  if(ev.key==="Escape")closeModal();
+});
+window.addEventListener("online",function(){
+  if(accessToken&&state.settings.dirty)uploadToDrive({});
+});
+window.addEventListener("beforeunload",function(){saveLocal();flushIDB()});
+document.addEventListener("visibilitychange",function(){
+  if(document.hidden){
+    saveLocal();flushIDB();
+    if(accessToken&&state.settings.dirty&&state.settings.syncMode==="auto")uploadToDrive({});
+  }
+});
+
+/* ---------------- init ---------------- */
+(function init(){
+  var made=generateRecurring();
+  if(made>0){state.settings.dirty=true;state.updatedAt=Date.now()}
+  saveLocal();
+  restartIntervalTimer();
+  render();
+  restoreFromIDB();
+  fetchAutoStockPrices();
+  if(navigator.storage&&navigator.storage.persist){
+    try{navigator.storage.persist().catch(function(){})}catch(e){}
+  }
+  if(made>0)toast("已自動記帳 "+made+" 筆週期收支 🔁");
+})();

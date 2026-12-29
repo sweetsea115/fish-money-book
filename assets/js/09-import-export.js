@@ -1,0 +1,739 @@
+"use strict";
+/* ============================================================
+   assets/js/09-import-export.js（9/11）— 週期收支產生、JSON/CSV 匯出匯入、天天記帳 CSV 解析、匯率更新。
+   載入順序就是檔名編號順序，不要調換；全部檔案共用全域變數。
+   ============================================================ */
+/* ---------------- recurring generation ---------------- */
+function advanceDate(dateStr,freq,interval){
+  var d=parseDate(dateStr);
+  if(freq==="daily")d.setDate(d.getDate()+interval);
+  else if(freq==="weekly")d.setDate(d.getDate()+7*interval);
+  else if(freq==="monthly"){
+    var day=d.getDate();
+    d.setDate(1);d.setMonth(d.getMonth()+interval);
+    var dim=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
+    d.setDate(Math.min(day,dim));
+  }
+  else if(freq==="yearly")d.setFullYear(d.getFullYear()+interval);
+  return fmtDate(d);
+}
+function generateRecurring(){
+  var today=todayStr(),made=0;
+  state.recurring.forEach(function(r){
+    if(!r.active)return;
+    var guard=0;
+    while(r.nextDate<=today&&guard<366){
+      guard++;
+      if(r.endDate&&r.nextDate>r.endDate){r.active=false;break}
+      var txId="tx_"+r.id+"_"+r.nextDate;
+      if(!state.transactions.some(function(t){return t.id===txId})){
+        var ledger=ledgerById(r.ledgerId),acc=accountById(r.accountId),toAcc=accountById(r.toAccountId);
+        if(acc){
+          var tx={id:txId,ledgerId:r.ledgerId,type:r.type,date:r.nextDate,
+            amount:r.amount,currency:r.currency,categoryId:r.categoryId,
+            accountId:r.accountId,toAccountId:r.toAccountId||null,
+            toAmount:(r.type==="transfer"&&toAcc)?round2(convert(r.amount,r.currency,toAcc.currency)):null,
+            baseAmount:round2(convert(r.amount,r.currency,ledger.baseCurrency)),
+            accountAmount:round2(convert(r.amount,r.currency,acc.currency)),
+            note:r.note||"",tags:[],recurringId:r.id,createdAt:Date.now(),updatedAt:Date.now()};
+          state.transactions.push(tx);made++;
+        }
+      }
+      r.nextDate=advanceDate(r.nextDate,r.frequency,r.interval||1);
+      if(r.endDate&&r.nextDate>r.endDate){/* 下一輪迴圈會停用 */}
+    }
+  });
+  return made;
+}
+
+/* ---------------- export / import / rates ---------------- */
+function exportCSV(){
+  var ledger=activeLedger();
+  var head=["日期","類型","大類別","分類","金額","幣別","基準金額("+ledger.baseCurrency+")","帳戶","轉入帳戶","備註","標籤"];
+  var lines=[head.join(",")];
+  sortedTx(ledgerTx(ledger.id)).forEach(function(t){
+    var topCat=t.type==="transfer"?null:topCategoryOf(t.categoryId);
+    var row=[t.date,{expense:"支出",income:"收入",transfer:"轉帳"}[t.type],
+      topCat?topCat.name:"",t.type==="transfer"?"":txTitle(t),t.amount,t.currency,t.baseAmount,
+      (accountById(t.accountId)||{}).name||"",(accountById(t.toAccountId)||{}).name||"",
+      t.note||"",(t.tags||[]).join(" ")];
+    lines.push(row.map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(","));
+  });
+  downloadFile("fish-money-book-"+ledger.name+"-"+todayStr()+".csv","﻿"+lines.join("\r\n"),"text/csv;charset=utf-8");
+  toast("CSV 已匯出");
+}
+function exportJSON(){
+  downloadFile("fish-money-book-backup-"+todayStr()+".json",JSON.stringify(state,null,2),"application/json");
+  toast("JSON 備份已匯出");
+}
+
+/* ---------------- 天天記帳 CSV 匯入 ----------------
+   天天記帳分兩種檔案匯出，依第一列欄位自動辨識：
+   收支格式：日期,類別,大類別,金額,貨幣,帳戶,成員,標籤,備註,收支區分,上次更新,UUID
+   轉帳格式：日期,轉出帳戶,轉出金額,轉出幣別,轉入帳戶,轉入金額,轉入幣別,標籤,備註,上次更新,UUID
+   也接受 Tab 分隔（從試算表複製貼上的 TSV）與 Big5 編碼。 */
+var csvImportCtx=null;
+function parseDelimited(text){
+  text=String(text||"").replace(/^\uFEFF/,"");
+  var firstLine=text.split(/\r\n|\r|\n/)[0]||"";
+  var counts={"\t":0,",":0,";":0},inQ=false,i,ch;
+  for(i=0;i<firstLine.length;i++){
+    ch=firstLine[i];
+    if(ch==='"')inQ=!inQ;
+    else if(!inQ&&counts.hasOwnProperty(ch))counts[ch]++;
+  }
+  var delim="\t";
+  if(counts[","]>=counts["\t"]&&counts[","]>=counts[";"])delim=",";
+  else if(counts[";"]>counts["\t"])delim=";";
+  var rows=[],row=[],field="",quoted=false;
+  for(i=0;i<text.length;i++){
+    ch=text[i];
+    if(quoted){
+      if(ch==='"'){
+        if(text[i+1]==='"'){field+='"';i++}
+        else quoted=false;
+      }else field+=ch;
+    }else if(ch==='"'&&field===""){
+      quoted=true;
+    }else if(ch===delim){
+      row.push(field);field="";
+    }else if(ch==="\r"||ch==="\n"){
+      if(ch==="\r"&&text[i+1]==="\n")i++;
+      row.push(field);field="";
+      rows.push(row);row=[];
+    }else field+=ch;
+  }
+  if(field!==""||row.length){row.push(field);rows.push(row)}
+  return rows.filter(function(r){return r.some(function(c){return String(c).trim()!==""})});
+}
+var CSV_CURRENCY_ALIAS={
+  "TWD":"TWD","NTD":"TWD","NT$":"TWD","台幣":"TWD","新台幣":"TWD",
+  "JPY":"JPY","日圓":"JPY","日幣":"JPY","円":"JPY",
+  "USD":"USD","美元":"USD","美金":"USD","EUR":"EUR","歐元":"EUR",
+  "KRW":"KRW","韓元":"KRW","韓幣":"KRW","HKD":"HKD","港幣":"HKD",
+  "CNY":"CNY","RMB":"CNY","人民幣":"CNY","GBP":"GBP","英鎊":"GBP",
+  "AUD":"AUD","澳幣":"AUD","SGD":"SGD","新加坡幣":"SGD","THB":"THB","泰銖":"THB",
+  "VND":"VND","越南盾":"VND","MYR":"MYR","馬幣":"MYR","令吉":"MYR",
+  "PHP":"PHP","披索":"PHP","IDR":"IDR","印尼盾":"IDR"
+};
+function normalizeCsvDate(s){
+  var m=String(s||"").trim().match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if(!m)return null;
+  var y=+m[1],mo=+m[2],d=+m[3];
+  var dt=new Date(y,mo-1,d);
+  if(dt.getFullYear()!==y||dt.getMonth()!==mo-1||dt.getDate()!==d)return null;
+  return y+"-"+pad(mo)+"-"+pad(d);
+}
+function resolveCsvCurrency(raw){
+  raw=String(raw||"").trim();
+  if(!raw)return "TWD";
+  return CSV_CURRENCY_ALIAS[raw.toUpperCase()]||CSV_CURRENCY_ALIAS[raw]||null;
+}
+function parseCsvTags(raw){
+  return String(raw||"").split(/[,，;；、|]/).map(function(s){
+    return s.trim().replace(/^#+/,"");
+  }).filter(Boolean);
+}
+function parseCsvAmount(raw){
+  var n=parseFloat(String(raw||"").replace(/[^0-9.\-]/g,""));
+  return isNaN(n)?null:round2(Math.abs(n));
+}
+function parseCsvUpdated(raw){
+  /* 天天記帳的上次更新像「2026-12-02 0:28:55」，小時一位數要補零才解析得了 */
+  var s=String(raw||"").trim().replace(" ","T").replace(/T(\d):/,"T0$1:");
+  var ts=Date.parse(s);
+  return isNaN(ts)?0:ts;
+}
+/* 天天記帳的轉帳匯出檔：轉出與轉入各有帳戶、金額、幣別，
+   跨幣別轉帳（例如台幣換日圓）兩邊金額不同，要各自保留。 */
+function parseTiantianTransferCSV(table,headers){
+  var alias={
+    date:["日期"],fromAccount:["轉出帳戶"],fromAmount:["轉出金額"],
+    fromCurrency:["轉出幣別","轉出貨幣"],toAccount:["轉入帳戶"],
+    toAmount:["轉入金額"],toCurrency:["轉入幣別","轉入貨幣"],
+    tags:["標籤"],note:["備註"],updated:["上次更新","更新時間"],
+    uuid:["UUID","uuid","Uuid"]
+  };
+  var col={};
+  Object.keys(alias).forEach(function(k){
+    col[k]=-1;
+    alias[k].forEach(function(name){
+      if(col[k]<0)col[k]=headers.indexOf(name);
+    });
+  });
+  var missing=[];
+  if(col.date<0)missing.push("日期");
+  if(col.fromAmount<0)missing.push("轉出金額");
+  if(missing.length)return {error:"找不到欄位："+missing.join("、"),headers:headers};
+  var get=function(r,k){return col[k]>=0?String(r[col[k]]==null?"":r[col[k]]).trim():""};
+  var rows=[],issues=[];
+  for(var i=1;i<table.length;i++){
+    var r=table[i],line=i+1;
+    var date=normalizeCsvDate(get(r,"date"));
+    if(!date){issues.push({line:line,reason:"日期無法辨識"});continue}
+    var fromAccount=get(r,"fromAccount"),toAccount=get(r,"toAccount");
+    if(!fromAccount||!toAccount){issues.push({line:line,reason:"轉出或轉入帳戶空白"});continue}
+    if(fromAccount===toAccount){issues.push({line:line,reason:"轉出與轉入帳戶相同"});continue}
+    var amount=parseCsvAmount(get(r,"fromAmount"));
+    if(amount==null){issues.push({line:line,reason:"轉出金額不是數字"});continue}
+    var currencyRaw=get(r,"fromCurrency");
+    var currency=resolveCsvCurrency(currencyRaw);
+    if(!currency){issues.push({line:line,reason:"不支援的轉出幣別「"+currencyRaw+"」"});continue}
+    var toCurrencyRaw=get(r,"toCurrency");
+    var toCurrency=toCurrencyRaw?resolveCsvCurrency(toCurrencyRaw):currency;
+    if(!toCurrency){issues.push({line:line,reason:"不支援的轉入幣別「"+toCurrencyRaw+"」"});continue}
+    var toAmountRaw=get(r,"toAmount");
+    var toAmount=toAmountRaw?parseCsvAmount(toAmountRaw)
+      :(toCurrency===currency?amount:null);
+    if(toAmount==null){issues.push({line:line,reason:"轉入金額不是數字"});continue}
+    var updatedTs=parseCsvUpdated(get(r,"updated"));
+    rows.push({
+      line:line,date:date,type:"transfer",amount:amount,currency:currency,
+      toAmount:toAmount,toCurrency:toCurrency,
+      category:"",parent:"",categoryIsParent:false,
+      account:fromAccount,toAccount:toAccount,member:"",
+      tags:parseCsvTags(get(r,"tags")),note:get(r,"note"),uuid:get(r,"uuid"),
+      updatedTs:updatedTs,duplicate:false
+    });
+  }
+  return {rows:rows,issues:issues,headers:headers,totalRows:table.length-1,kind:"transfer"};
+}
+function parseTiantianCSV(text){
+  var table=parseDelimited(text);
+  if(!table.length)return {error:"檔案是空的",headers:[]};
+  var headers=table[0].map(function(h){return String(h).trim().replace(/\s+/g,"")});
+  if(headers.indexOf("轉出帳戶")>=0&&headers.indexOf("轉入帳戶")>=0)
+    return parseTiantianTransferCSV(table,headers);
+  var alias={
+    date:["日期"],category:["類別","分類"],parent:["大類別"],
+    amount:["金額"],currency:["貨幣","幣別"],account:["帳戶"],
+    member:["成員"],tags:["標籤"],note:["備註"],
+    kind:["收支區分","收支","類型"],updated:["上次更新","更新時間"],uuid:["UUID","uuid","Uuid"]
+  };
+  var col={};
+  Object.keys(alias).forEach(function(k){
+    col[k]=-1;
+    alias[k].forEach(function(name){
+      if(col[k]<0)col[k]=headers.indexOf(name);
+    });
+  });
+  var missing=[];
+  if(col.date<0)missing.push("日期");
+  if(col.amount<0)missing.push("金額");
+  if(col.kind<0)missing.push("收支區分");
+  if(missing.length)return {error:"找不到欄位："+missing.join("、"),headers:headers};
+  var get=function(r,k){return col[k]>=0?String(r[col[k]]==null?"":r[col[k]]).trim():""};
+  var rows=[],issues=[];
+  for(var i=1;i<table.length;i++){
+    var r=table[i],line=i+1;
+    var date=normalizeCsvDate(get(r,"date"));
+    if(!date){issues.push({line:line,reason:"日期無法辨識"});continue}
+    var kindRaw=get(r,"kind");
+    var type=null;
+    if(kindRaw==="支"||kindRaw==="支出"||/^expense$/i.test(kindRaw))type="expense";
+    else if(kindRaw==="收"||kindRaw==="收入"||/^income$/i.test(kindRaw))type="income";
+    else if(kindRaw.indexOf("轉")>=0){issues.push({line:line,reason:"收支檔裡的轉帳列（請另外匯入天天記帳的轉帳 CSV）"});continue}
+    else{issues.push({line:line,reason:"收支區分無法辨識（"+(kindRaw||"空白")+"）"});continue}
+    var amountRaw=get(r,"amount").replace(/[^0-9.\-]/g,"");
+    var amount=Math.abs(parseFloat(amountRaw));
+    if(!(amount>=0)){issues.push({line:line,reason:"金額不是數字"});continue}
+    var currencyRaw=get(r,"currency")||"TWD";
+    var currency=CSV_CURRENCY_ALIAS[currencyRaw.toUpperCase()]||CSV_CURRENCY_ALIAS[currencyRaw];
+    if(!currency){issues.push({line:line,reason:"不支援的貨幣「"+currencyRaw+"」"});continue}
+    var category=get(r,"category")||get(r,"parent")||(type==="income"?"其他收入":"其他支出");
+    /* 類別欄空白、只給了大類別：這個名稱本身就是大類別，不要再塞進未分類 */
+    var categoryIsParent=!get(r,"category")&&!!get(r,"parent");
+    var tags=get(r,"tags").split(/[,，;；、|]/).map(function(s){
+      return s.trim().replace(/^#+/,"");
+    }).filter(Boolean);
+    var updatedTs=parseCsvUpdated(get(r,"updated"));
+    rows.push({
+      line:line,date:date,type:type,amount:round2(amount),currency:currency,
+      category:category,parent:get(r,"parent"),categoryIsParent:categoryIsParent,
+      account:get(r,"account")||"現金",member:get(r,"member"),
+      tags:tags,note:get(r,"note"),uuid:get(r,"uuid"),
+      updatedTs:updatedTs,duplicate:false
+    });
+  }
+  return {rows:rows,issues:issues,headers:headers,totalRows:table.length-1,kind:"records"};
+}
+function guessCategoryIcon(name,type){
+  var rules=[
+    [/^未分類$/,"🧺"],
+    [/餐|食|飲|咖啡|早餐|午餐|晚餐|宵夜|小吃|便當|麵|飯/,"🍜"],
+    [/交通|車|油|停車|捷運|公車|計程|高鐵|台鐵|機票/,"🚇"],
+    [/電話|網路|手機|通訊|寬頻/,"📱"],
+    [/保險/,"🛡️"],[/醫|藥|健康|牙|眼/,"💊"],
+    [/購物|衣|鞋|包|服飾|百貨|網購/,"🛍️"],
+    [/娛樂|遊戲|電影|音樂|旅遊|旅行|住宿|飯店/,"🎮"],
+    [/房|租|水電|瓦斯|居住|家具|修繕/,"🏠"],
+    [/教育|書|學|課程|文具/,"📚"],
+    [/薪|工資|薪水/,"💼"],[/獎金|紅包|年終/,"🧧"],
+    [/投資|股票|股息|基金|利息/,"📈"],
+    [/寵物|貓|狗/,"🐾"],[/美容|髮|美妝|保養/,"💇"],
+    [/禮|人情|喜|喪/,"🎁"],[/稅|規費|手續費/,"🧾"],
+    [/捐|慈善/,"❤️"],[/訂閱|會員/,"📱"],[/運動|健身/,"🏃"]
+  ];
+  for(var i=0;i<rules.length;i++)if(rules[i][0].test(name))return rules[i][1];
+  return type==="income"?"💰":"🏷️";
+}
+function guessAccountMeta(name){
+  if(/信用卡|卡$/.test(name))return {type:"credit",icon:"💳"};
+  if(/現金/.test(name))return {type:"cash",icon:"💵"};
+  if(/悠遊|一卡通|錢包|支付|pay/i.test(name))return {type:"ewallet",icon:"👛"};
+  return {type:"bank",icon:"🏦"};
+}
+function prepareCsvImport(parsed,fileName){
+  var existingUuid={},existingComposite={};
+  state.transactions.forEach(function(t){
+    if(t.sourceUuid)existingUuid[String(t.sourceUuid).toLowerCase()]=true;
+    var acc=accountById(t.accountId),cat=categoryById(t.categoryId),
+      toAcc=accountById(t.toAccountId);
+    existingComposite[[t.date,t.type,t.amount,t.currency,acc?acc.name:"",
+      cat?cat.name:"",toAcc?toAcc.name:"",t.note||""].join("|")]=true;
+  });
+  var seenUuid={},dupCount=0;
+  parsed.rows.forEach(function(r){
+    if(r.uuid){
+      var key=r.uuid.toLowerCase();
+      if(existingUuid[key]||seenUuid[key])r.duplicate=true;
+      seenUuid[key]=true;
+    }else if(existingComposite[[r.date,r.type,r.amount,r.currency,r.account,
+      r.category||"",r.toAccount||"",r.note].join("|")]){
+      r.duplicate=true;
+    }
+    if(r.duplicate)dupCount++;
+  });
+  var accMap={},accList=[];
+  var noteAccount=function(name,currency){
+    if(!accMap[name]){
+      var exact=ledgerAccounts(activeLedger().id).filter(function(a){return a.name===name})[0];
+      accMap[name]={name:name,count:0,currencies:{},
+        defaultTarget:exact?exact.id:"new",exact:!!exact};
+      accList.push(accMap[name]);
+    }
+    accMap[name].count++;
+    accMap[name].currencies[currency]=(accMap[name].currencies[currency]||0)+1;
+  };
+  parsed.rows.forEach(function(r){
+    noteAccount(r.account,r.currency);
+    if(r.type==="transfer")noteAccount(r.toAccount,r.toCurrency);
+  });
+  accList.forEach(function(a){
+    a.mainCurrency=Object.keys(a.currencies).sort(function(x,y){
+      return a.currencies[y]-a.currencies[x];
+    })[0]||"TWD";
+  });
+  /* 每列實際歸屬的大類別（effParent）：
+     有大類別就用它；沒有大類別（空白，或跟類別同名）的類別放到
+     「未分類」底下，不自己變成大類別。例外：類別本身就是大類別
+     （只給大類別欄、同檔案裡被當大類別用、或已存在的大類別），
+     就直接用那個大類別本身，避免出現同名的大小類別各一個。 */
+  var parentNamesUsed={};
+  parsed.rows.forEach(function(r){
+    if(r.type==="transfer")return; /* 轉帳沒有分類 */
+    if(r.parent&&r.parent!==r.category)parentNamesUsed[r.type+"|"+r.parent]=true;
+    if(r.categoryIsParent)parentNamesUsed[r.type+"|"+r.category]=true;
+  });
+  var reusableTop=function(name,type){
+    return state.categories.filter(function(c){
+      return c.type===type&&c.name===name&&!c.parentId&&
+        (c.explicitParent||name===UNGROUPED_CATEGORY_NAME||
+         state.categories.some(function(k){return k.parentId===c.id})||
+         DEFAULT_CATEGORIES.some(function(g){return g.type===type&&g.name===name}));
+    })[0];
+  };
+  parsed.rows.forEach(function(r){
+    if(r.type==="transfer")return;
+    if(r.parent&&r.parent!==r.category)r.effParent=r.parent;
+    else if(r.categoryIsParent||r.category===UNGROUPED_CATEGORY_NAME||
+      parentNamesUsed[r.type+"|"+r.category]||reusableTop(r.category,r.type))r.effParent="";
+    else r.effParent=UNGROUPED_CATEGORY_NAME;
+  });
+  var catSeen={},newCats=[],parentSeen={},newParents=[];
+  var noteParent=function(name,type){
+    var pkey=type+"|"+name;
+    if(!parentSeen[pkey]){
+      var pExists=state.categories.some(function(c){
+        return c.type===type&&c.name===name&&!c.parentId});
+      if(!pExists&&name!==UNGROUPED_CATEGORY_NAME){
+        /* 未分類底下的同名小類別會被升為大類別，不算新建 */
+        var ung=state.categories.filter(function(c){
+          return c.type===type&&c.name===UNGROUPED_CATEGORY_NAME&&!c.parentId})[0];
+        if(ung&&state.categories.some(function(c){
+          return c.type===type&&c.name===name&&c.parentId===ung.id}))pExists=true;
+      }
+      parentSeen[pkey]={name:name,type:type,count:0,exists:pExists};
+      if(!pExists)newParents.push(parentSeen[pkey]);
+    }
+    parentSeen[pkey].count++;
+  };
+  parsed.rows.forEach(function(r){
+    if(r.type==="transfer")return;
+    if(!r.effParent){
+      noteParent(r.category,r.type); /* 類別本身就是大類別 */
+      return;
+    }
+    noteParent(r.effParent,r.type);
+    var key=r.type+"|"+r.effParent+"|"+r.category;
+    if(catSeen[key]){catSeen[key].count++;return}
+    var exists=state.categories.some(function(c){
+      if(c.type!==r.type||c.name!==r.category)return false;
+      if(c.parentId){
+        var par=categoryById(c.parentId);
+        return !!(par&&par.name===r.effParent&&par.type===r.type);
+      }
+      /* 已有同名單層分類會被收編到這個大類別底下，不算新建 */
+      return !state.categories.some(function(k){return k.parentId===c.id});
+    });
+    catSeen[key]={name:r.category,parent:r.effParent,type:r.type,count:1,exists:exists};
+    if(!exists)newCats.push(catSeen[key]);
+  });
+  return {
+    fileName:fileName,rows:parsed.rows,issues:parsed.issues,
+    kind:parsed.kind||"records",
+    totalRows:parsed.totalRows,dupCount:dupCount,
+    accounts:accList,newCats:newCats,newParents:newParents,
+    otherMemberCount:parsed.rows.filter(function(r){return r.member&&r.member!=="自己"}).length
+  };
+}
+function csvImportStats(ctx,skipDup){
+  var list=ctx.rows.filter(function(r){return !(skipDup&&r.duplicate)});
+  var inc={},exp={},tr={},min="",max="";
+  var counts={income:0,expense:0,transfer:0};
+  list.forEach(function(r){
+    var bucket=r.type==="income"?inc:(r.type==="expense"?exp:tr);
+    counts[r.type]=(counts[r.type]||0)+1;
+    bucket[r.currency]=round2((bucket[r.currency]||0)+r.amount);
+    if(!min||r.date<min)min=r.date;
+    if(!max||r.date>max)max=r.date;
+  });
+  var fmtBucket=function(b){
+    var keys=Object.keys(b);
+    return keys.length?keys.map(function(k){return fmtMoney(b[k],k)}).join("、"):"—";
+  };
+  return {count:list.length,counts:counts,incomeText:fmtBucket(inc),
+    expenseText:fmtBucket(exp),transferText:fmtBucket(tr),
+    range:min?(min===max?min:min+" ～ "+max):"—"};
+}
+function csvStatsHtml(stats){
+  var lines=["日期範圍："+esc(stats.range)];
+  if(stats.counts.expense)lines.push("支出合計："+esc(stats.expenseText));
+  if(stats.counts.income)lines.push("收入合計："+esc(stats.incomeText));
+  if(stats.counts.transfer)lines.push("轉帳合計（轉出）："+esc(stats.transferText));
+  return lines.join("<br>");
+}
+function openCsvImportPreview(ctx){
+  csvImportCtx=ctx;
+  if(!ctx.ledgerId)ctx.ledgerId=activeLedger().id;
+  var importLedger=ledgerById(ctx.ledgerId);
+  var stats=csvImportStats(ctx,ctx.skipDup!==false);
+  var issueCounts={};
+  ctx.issues.forEach(function(x){issueCounts[x.reason]=(issueCounts[x.reason]||0)+1});
+  var issueHtml=ctx.issues.length
+    ?'<div class="imp-warn">⚠️ 有 '+ctx.issues.length+" 列無法匯入，將略過："+
+      Object.keys(issueCounts).map(function(k){return esc(k)+" × "+issueCounts[k]}).join("；")+
+      '<br><span class="muted">第 '+ctx.issues.slice(0,5).map(function(x){return x.line}).join("、")+" 列</span></div>"
+    :"";
+  var accHtml=ctx.accounts.map(function(a,idx){
+    /* 對應選項只列匯入目標帳本的帳戶；預設同名對應、沒有就建立新帳戶 */
+    var ledgerAccs=ledgerAccounts(importLedger.id);
+    var exact=ledgerAccs.filter(function(x){return x.name===a.name})[0];
+    var target=a.defaultTarget;
+    if(target!=="new"&&!ledgerAccs.some(function(x){return x.id===target}))
+      target=exact?exact.id:"new";
+    a.defaultTarget=target;
+    var opts='<option value="new"'+(target==="new"?" selected":"")+">➕ 在「"+esc(importLedger.name)+"」建立新帳戶「"+esc(a.name)+"」（"+esc(a.mainCurrency)+"）</option>"+
+      ledgerAccs.map(function(acc){
+        return '<option value="'+esc(acc.id)+'"'+(target===acc.id?" selected":"")+">"+
+          esc(accountIcon(acc))+" "+esc(acc.name)+"（"+esc(acc.currency)+"）</option>";
+      }).join("");
+    return '<div class="imp-acc"><div><b>'+esc(a.name)+'</b> <span class="small muted">'+a.count+" 筆"+
+      (exact?" · 這個帳本已有同名帳戶":"")+'</span></div>'+
+      '<select class="csv-acc-map" data-idx="'+idx+'" aria-label="帳戶 '+esc(a.name)+' 的對應">'+opts+"</select></div>";
+  }).join("");
+  var parentHtml=(ctx.newParents&&ctx.newParents.length)
+    ?'<div class="row wrap" style="margin-bottom:8px">'+ctx.newParents.slice(0,30).map(function(c){
+        return '<span class="chip" style="cursor:default;min-height:36px;background:var(--teal-soft)">'+
+          esc(guessCategoryIcon(c.name,c.type))+" "+esc(c.name)+' <span class="muted">大類別 ×'+c.count+"</span></span>";
+      }).join("")+"</div>"
+    :"";
+  var catHtml=parentHtml+(ctx.newCats.length
+    ?'<div class="row wrap">'+ctx.newCats.slice(0,30).map(function(c){
+        return '<span class="chip" style="cursor:default;min-height:36px">'+esc(guessCategoryIcon(c.name,c.type))+" "+
+          esc(c.parent&&c.parent!==c.name?c.parent+" › "+c.name:c.name)+
+          ' <span class="muted">×'+c.count+"</span></span>";
+      }).join("")+(ctx.newCats.length>30?'<span class="small muted">…還有 '+(ctx.newCats.length-30)+" 個</span>":"")+"</div>"
+    :'<p class="small muted" style="margin:0">小類別都已存在，不需新建。</p>');
+  var sample=ctx.rows.slice(0,5).map(function(r){
+    if(r.type==="transfer"){
+      var diff=(r.toCurrency!==r.currency||r.toAmount!==r.amount)
+        ?' <span class="muted">→ '+esc(fmtMoney(r.toAmount,r.toCurrency))+"</span>":"";
+      return '<div class="row"><span class="muted num">'+esc(r.date)+'</span>'+
+        '<span class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
+        "🔁 "+esc(r.account)+" → "+esc(r.toAccount)+diff+
+        (r.note?' <span class="muted">'+esc(r.note)+"</span>":"")+"</span>"+
+        '<b class="num">'+esc(fmtMoney(r.amount,r.currency))+"</b></div>";
+    }
+    return '<div class="row"><span class="muted num">'+esc(r.date)+'</span>'+
+      '<span class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
+      esc(guessCategoryIcon(r.category,r.type))+" "+
+      esc(r.effParent?r.effParent+" › "+r.category:r.category)+
+      (r.note?' <span class="muted">'+esc(r.note)+"</span>":"")+"</span>"+
+      '<b class="num '+(r.type==="expense"?"neg":"pos")+'">'+(r.type==="expense"?"-":"+")+
+      esc(fmtMoney(r.amount,r.currency))+"</b></div>";
+  }).join("");
+  var catSection=ctx.kind==="transfer"
+    ?'<p class="small muted" style="margin-top:14px">轉帳紀錄不需要分類，會直接建立「轉出帳戶 → 轉入帳戶」的轉帳；跨幣別時轉出、轉入金額會照 CSV 的數字各自保留。</p>'
+    :"<h3 style=\"margin-top:16px\">將自動建立的分類（大類別 "+(ctx.newParents?ctx.newParents.length:0)+" 個、小類別 "+ctx.newCats.length+" 個）</h3>"+
+      '<p class="small muted" style="margin:0 0 8px">CSV 的「大類別」會建成大類別、「類別」建成它底下的小類別，之後圖表就能依大類別看花費。沒有大類別的類別會放到「未分類」底下，不會自己變成大類別。</p>'+catHtml;
+  openModal("<h2>📥 匯入天天記帳"+(ctx.kind==="transfer"?"轉帳":"")+
+    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
+    '<p class="small muted" style="margin:0">'+esc(ctx.fileName)+" · 共 "+ctx.totalRows+" 列，先確認再寫入，不會直接覆蓋任何資料。</p>"+
+    '<div class="imp-stats">'+
+      '<div class="imp-stat"><div class="lab">將匯入</div><div class="val num" id="csvImpCount">'+stats.count+" 筆</div></div>"+
+      '<div class="imp-stat"><div class="lab">重複（將略過）</div><div class="val num">'+ctx.dupCount+" 筆</div></div>"+
+      '<div class="imp-stat"><div class="lab">無法匯入</div><div class="val num">'+ctx.issues.length+" 列</div></div>"+
+    "</div>"+
+    '<p class="small" id="csvImpStats" style="margin:0 0 4px;line-height:1.7">'+
+      csvStatsHtml(stats)+"</p>"+
+    issueHtml+
+    '<div class="field" style="margin-top:12px"><label for="csvLedger">匯入到哪個帳本</label>'+
+      '<select id="csvLedger" aria-label="匯入到哪個帳本">'+ledgerOptions(importLedger.id)+"</select></div>"+
+    "<h3>帳戶對應</h3>"+(accHtml||'<p class="small muted">沒有可匯入的紀錄。</p>')+
+    '<p class="small muted">新建帳戶的期初餘額為 0，餘額會依匯入的歷史紀錄計算；若和實際餘額有差，匯入後到「帳戶」調整期初餘額即可。</p>'+
+    catSection+
+    '<label class="radio-card" style="margin-top:14px"><input type="checkbox" id="csvSkipDup"'+(ctx.skipDup!==false?" checked":"")+'>'+
+      "<span><b>略過重複紀錄</b><span>用 UUID 判斷（沒有 UUID 時用日期＋金額＋帳戶＋分類／轉入帳戶＋備註比對），同一份檔案重複匯入不會變兩筆；已匯入的紀錄不會被更新。</span></span></label>"+
+    (ctx.kind==="transfer"?""
+      :'<label class="radio-card"><input type="checkbox" id="csvParentTag"'+(ctx.parentTag?" checked":"")+'>'+
+        "<span><b>另外把大類別加為標籤</b><span>大類別已經會建成真正的分類層級；勾選會再加上 #必要 這類標籤。</span></span></label>")+
+    (ctx.otherMemberCount?'<p class="small muted">成員不是「自己」的有 '+ctx.otherMemberCount+" 筆，會加上「成員:名字」標籤保留。</p>":"")+
+    (sample?'<h3 style="margin-top:16px">前幾筆預覽</h3><div class="imp-sample">'+sample+"</div>":"")+
+    '<div class="actions"><button class="btn ghost" data-action="close-modal">取消</button>'+
+    '<button class="btn coral" id="csvImpBtn" data-action="csv-import-confirm"'+(stats.count?"":" disabled")+">匯入 "+stats.count+" 筆 🐾</button></div>");
+}
+function refreshCsvImportPreview(){
+  if(!csvImportCtx)return;
+  var skip=!!($("#csvSkipDup")||{}).checked;
+  var stats=csvImportStats(csvImportCtx,skip);
+  var countEl=$("#csvImpCount"),statsEl=$("#csvImpStats"),btn=$("#csvImpBtn");
+  if(countEl)countEl.textContent=stats.count+" 筆";
+  if(statsEl)statsEl.innerHTML=csvStatsHtml(stats);
+  if(btn){btn.textContent="匯入 "+stats.count+" 筆 🐾";btn.disabled=!stats.count}
+}
+function confirmCsvImport(){
+  var ctx=csvImportCtx;
+  if(!ctx)return;
+  var ledger=ledgerById(($("#csvLedger")||{}).value||activeLedger().id);
+  var skipDup=!!($("#csvSkipDup")||{}).checked;
+  var parentTag=!!($("#csvParentTag")||{}).checked;
+  var accBySourceName={};
+  $$(".csv-acc-map").forEach(function(sel){
+    var src=ctx.accounts[+sel.getAttribute("data-idx")];
+    if(!src)return;
+    if(sel.value==="new"){
+      var meta=guessAccountMeta(src.name);
+      var acc={id:uid("acc"),ledgerId:ledger.id,name:src.name,type:meta.type,currency:src.mainCurrency,
+        opening:0,icon:meta.icon,color:PALETTE[state.accounts.length%PALETTE.length],
+        archived:false,includeInAssets:true};
+      state.accounts.push(acc);
+      accBySourceName[src.name]=acc;
+    }else{
+      accBySourceName[src.name]=accountById(sel.value);
+    }
+  });
+  var catCache={};
+  var findOrCreateParent=function(name,type){
+    var key="P|"+type+"|"+name;
+    if(catCache[key])return catCache[key];
+    var par=state.categories.filter(function(c){
+      return c.type===type&&c.name===name&&!c.parentId})[0];
+    if(!par&&name!==UNGROUPED_CATEGORY_NAME){
+      /* 之前被放在未分類底下的同名小類別，現在確定是大類別就升上去 */
+      var ung=state.categories.filter(function(c){
+        return c.type===type&&c.name===UNGROUPED_CATEGORY_NAME&&!c.parentId})[0];
+      var placeholder=ung?state.categories.filter(function(c){
+        return c.type===type&&c.name===name&&c.parentId===ung.id})[0]:null;
+      if(placeholder){placeholder.parentId=null;par=placeholder}
+    }
+    if(!par){
+      par={id:uid("cat"),name:name,icon:guessCategoryIcon(name,type),type:type,
+        color:PALETTE[state.categories.length%PALETTE.length],archived:false,
+        parentId:null,explicitParent:true};
+      state.categories.push(par);
+    }
+    par.explicitParent=true;
+    if(par.archived)par.archived=false;
+    catCache[key]=par;
+    return par;
+  };
+  /* effParent 是預覽時算好的歸屬大類別：空字串表示類別本身就是大類別，
+     「未分類」表示 CSV 沒有給大類別，放到未分類底下而不是變大類別。 */
+  var findOrCreateCat=function(name,type,effParent){
+    if(!effParent)return findOrCreateParent(name,type);
+    var parent=findOrCreateParent(effParent,type);
+    var key=type+"|"+parent.id+"|"+name;
+    if(catCache[key])return catCache[key];
+    var cat=state.categories.filter(function(c){
+      return c.type===type&&c.name===name&&c.parentId===parent.id})[0];
+    if(!cat){
+      /* 已有同名單層分類就收編到這個大類別底下（本身已有小類別的除外；
+         目標是未分類時，明確建立的大類別不收編） */
+      var flat=state.categories.filter(function(c){
+        return c.type===type&&c.name===name&&!c.parentId&&
+          !(effParent===UNGROUPED_CATEGORY_NAME&&c.explicitParent)&&
+          !state.categories.some(function(k){return k.parentId===c.id})})[0];
+      if(flat){flat.parentId=parent.id;flat.explicitParent=false;cat=flat}
+    }
+    if(!cat){
+      cat={id:uid("cat"),name:name,icon:guessCategoryIcon(name,type),type:type,
+        color:PALETTE[state.categories.length%PALETTE.length],archived:false,
+        parentId:parent.id,explicitParent:false};
+      state.categories.push(cat);
+    }else if(cat.archived)cat.archived=false;
+    catCache[key]=cat;
+    return cat;
+  };
+  var made=0,skippedSame=0,now=Date.now();
+  ctx.rows.forEach(function(r,idx){
+    if(skipDup&&r.duplicate)return;
+    var acc=accBySourceName[r.account];
+    if(!acc)return;
+    if(r.type==="transfer"){
+      var toAcc=accBySourceName[r.toAccount];
+      if(!toAcc)return;
+      if(toAcc.id===acc.id){skippedSame++;return}
+      /* 金額以轉出帳戶的幣別為準（編輯器也是這樣假設）；
+         帳戶幣別和 CSV 不同時換算，餘額才不會跑掉。
+         轉入金額同理換算到轉入帳戶幣別，同幣別時就是 CSV 的數字。 */
+      var accountAmount=round2(convert(r.amount,r.currency,acc.currency));
+      var amount=acc.currency===r.currency?r.amount:accountAmount;
+      state.transactions.push({
+        id:uid("tx"),ledgerId:ledger.id,type:"transfer",date:r.date,
+        amount:amount,currency:acc.currency,
+        baseAmount:round2(convert(amount,acc.currency,ledger.baseCurrency)),
+        accountAmount:accountAmount,
+        categoryId:null,accountId:acc.id,toAccountId:toAcc.id,
+        toAmount:round2(convert(r.toAmount,r.toCurrency,toAcc.currency)),
+        note:r.note,tags:r.tags.slice(),
+        parentCategory:"",member:"",
+        source:"tiantian",sourceUuid:r.uuid||"",
+        createdAt:r.updatedTs||(now-idx),updatedAt:r.updatedTs||now
+      });
+      made++;
+      return;
+    }
+    var cat=findOrCreateCat(r.category,r.type,
+      r.effParent!=null?r.effParent:
+        ((r.parent&&r.parent!==r.category)?r.parent:UNGROUPED_CATEGORY_NAME));
+    var tags=r.tags.slice();
+    if(parentTag&&r.parent&&tags.indexOf(r.parent)<0)tags.push(r.parent);
+    if(r.member&&r.member!=="自己"&&tags.indexOf("成員:"+r.member)<0)tags.push("成員:"+r.member);
+    state.transactions.push({
+      id:uid("tx"),ledgerId:ledger.id,type:r.type,date:r.date,
+      amount:r.amount,currency:r.currency,
+      baseAmount:round2(convert(r.amount,r.currency,ledger.baseCurrency)),
+      accountAmount:round2(convert(r.amount,r.currency,acc.currency)),
+      categoryId:cat.id,accountId:acc.id,toAccountId:null,toAmount:null,
+      note:r.note,tags:tags,
+      parentCategory:r.parent||"",member:r.member||"",
+      source:"tiantian",sourceUuid:r.uuid||"",
+      createdAt:r.updatedTs||(now-idx),updatedAt:r.updatedTs||now
+    });
+    made++;
+  });
+  csvImportCtx=null;
+  closeModal();
+  ui.view="list";ui.listMonth="all";ui.listType="all";ui.search="";
+  var impCoins=Math.min(made*2,100),impTickets=Math.min(Math.floor(made/20),5);
+  if(made>0){var gg=game();gg.coins+=impCoins;gg.tickets+=impTickets}
+  commit();
+  toast("匯入完成 "+made+" 筆到「"+ledger.name+"」"+
+    (skippedSame?"（"+skippedSame+" 筆因轉出、轉入對應到同一帳戶而略過）":"")+
+    (made>0?"🐾 小屋獎勵 +"+impCoins+"🪙"+(impTickets?" +"+impTickets+"🎟️":""):""));
+}
+function decodeCsvBuffer(buf){
+  var decoders=["utf-8","big5"],texts={};
+  decoders.forEach(function(enc){
+    try{texts[enc]=new TextDecoder(enc).decode(buf)}catch(e){texts[enc]=""}
+  });
+  for(var i=0;i<decoders.length;i++){
+    var t=texts[decoders[i]];
+    if(t&&t.indexOf("日期")>=0&&t.indexOf("金額")>=0)return t;
+  }
+  return texts["utf-8"]||texts["big5"]||"";
+}
+function handleCsvImportFile(file){
+  var reader=new FileReader();
+  reader.onload=function(){
+    try{
+      var parsed=parseTiantianCSV(decodeCsvBuffer(reader.result));
+      if(parsed.error){
+        openModal("<h2>📥 匯入天天記帳</h2>"+
+          '<p style="line-height:1.7">這個檔案看起來不是天天記帳匯出的 CSV（'+esc(parsed.error)+"）。</p>"+
+          '<p class="small muted">天天記帳有兩種匯出檔，預期的第一列欄位是：</p>'+
+          '<p class="small muted" style="margin-bottom:2px">收支檔</p>'+
+          "<p style=\"margin-top:0\"><code>日期,類別,大類別,金額,貨幣,帳戶,成員,標籤,備註,收支區分,上次更新,UUID</code></p>"+
+          '<p class="small muted" style="margin-bottom:2px">轉帳檔</p>'+
+          "<p style=\"margin-top:0\"><code>日期,轉出帳戶,轉出金額,轉出幣別,轉入帳戶,轉入金額,轉入幣別,標籤,備註,上次更新,UUID</code></p>"+
+          (parsed.headers&&parsed.headers.length
+            ?'<p class="small muted">檔案的第一列是：'+esc(parsed.headers.join("、"))+"</p>":"")+
+          '<div class="actions"><button class="btn" data-action="close-modal">知道了</button></div>');
+        return;
+      }
+      openCsvImportPreview(prepareCsvImport(parsed,file.name));
+    }catch(e){
+      toast("CSV 讀取失敗："+e.message);
+    }
+  };
+  reader.onerror=function(){toast("檔案讀取失敗，請再試一次")};
+  reader.readAsArrayBuffer(file);
+}
+function applyImportedState(obj,sourceLabel){
+  if(!obj||!Array.isArray(obj.ledgers)||!obj.ledgers.length)throw new Error("檔案格式不正確");
+  var keepClientId=state.settings.clientId;
+  var keepMode=state.settings.syncMode,keepInterval=state.settings.intervalMin;
+  var base=seedState();
+  obj.settings=Object.assign({},base.settings,obj.settings||{});
+  obj.rates=Object.assign({},base.rates,obj.rates||{});
+  ["accounts","categories","transactions","budgets","recurring","investments","loans","loanPlans"].forEach(function(k){
+    if(!Array.isArray(obj[k]))obj[k]=[];
+  });
+  if(!obj.stockPrices||typeof obj.stockPrices!=="object"||Array.isArray(obj.stockPrices))
+    obj.stockPrices={};
+  obj.settings.investmentFees=normalizeFeeConfig(obj.settings.investmentFees);
+  if(!Array.isArray(obj.settings.settlementHolidays))obj.settings.settlementHolidays=[];
+  migrateCategories(obj);
+  migrateAccountLedgers(obj);
+  ensureGame(obj);
+  obj.settings.clientId=keepClientId||obj.settings.clientId||DEFAULT_GOOGLE_CLIENT_ID;
+  obj.settings.syncMode=keepMode;obj.settings.intervalMin=keepInterval;
+  obj.settings.driveFileId=state.settings.driveFileId;
+  obj.settings.lastDriveModifiedTime=state.settings.lastDriveModifiedTime;
+  state=obj;
+  if(!state.ledgers.some(function(l){return l.id===state.settings.activeLedgerId}))
+    state.settings.activeLedgerId=state.ledgers[0].id;
+  ui.month=currentPeriodKey();ui.selectedDate=todayStr();ui.chartMonth=ui.month;ui.accountMonth=null;ui.accountDetail=null;ui.loanPerson=null;ui.loanPlanId=null;ui.chartDrills={};
+  var made=generateRecurring();
+  commit();
+  if(applyAutoStockPrices())render({keepScroll:true});
+  toast(sourceLabel+"完成"+(made?"，補記 "+made+" 筆週期收支":""));
+}
+function updateRatesOnline(){
+  toast("正在取得最新匯率…");
+  fetch("https://open.er-api.com/v6/latest/TWD")
+    .then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json()})
+    .then(function(data){
+      if(!data||!data.rates)throw new Error("匯率資料格式錯誤");
+      var n=0;
+      CURRENCIES.forEach(function(c){
+        if(c.code==="TWD")return;
+        var perTWD=data.rates[c.code];
+        if(perTWD>0){state.rates[c.code]=Math.round((1/perTWD)*100000)/100000;n++}
+      });
+      commit();toast("已更新 "+n+" 種幣別匯率");
+    })
+    .catch(function(){toast("線上匯率取得失敗（可能離線），維持目前匯率，可手動修改")});
+}
+

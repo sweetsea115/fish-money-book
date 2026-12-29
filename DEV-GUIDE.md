@@ -1,3 +1,26 @@
+# Fish Money Book 打磨指南（多檔案版）
+
+2026-12-30 起程式拆成多檔案，功能與存檔格式不變：
+
+- `index.html`：約 70 行骨架，載入順序不能調換（01-core 先載入存檔，11-events 最後啟動）
+- `assets/css/app.css`：全部樣式
+- `assets/js/01-core.js`：工具、存檔載入保存、分類、帳戶餘額（最危險，改前先備份；freshGame/ensureGame 等函式在這裡不要搬走，拆檔後靠它先定義）
+- `assets/js/02-loans.js`：借貸、分期利息
+- `assets/js/03-investment.js`：股票、股價更新
+- `assets/js/04-ui.js`：共用 UI
+- `assets/js/05-house.js`：小屋資料、家具目錄、2D
+- `assets/js/06-house3d.js`：小屋 3D、芋圓模型、鏡頭
+- `assets/js/07-views.js`：各頁畫面
+- `assets/js/08-editors.js`：記一筆與各種編輯器、計算機
+- `assets/js/09-import-export.js`：CSV 匯入匯出
+- `assets/js/10-drive.js`：Google Drive 同步
+- `assets/js/11-events.js`：事件綁定與啟動
+- `assets/three.min.js`、`assets/prices.json`、`assets/stock-symbols.json`、`assets/manifest.webmanifest`、圖示
+
+改哪個功能就開哪個檔；本機預覽要用 http server（例如 `python3 -m http.server`），不要用 file:// 直接開（多檔案與 Drive 登入會出問題）。發佈時所有檔案一起推上 GitHub。
+
+---
+
 # Fish Money Book 自己打磨指南
 
 給想自己調整 Fish Money Book 的 Chen：知道想改什麼時去哪裡找、改哪個數字，
