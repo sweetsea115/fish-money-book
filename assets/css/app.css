@@ -1,12 +1,16 @@
 /* Fish Money Book — 全部樣式（版面、卡片、行事曆、圖表、小屋 UI、手機排版）
-   由 index.html 以 <link> 載入。改顏色/版面來這裡；改功能去 assets/js/。 */
+   由 index.html 以 <link> 載入。改顏色/版面來這裡；改功能去 assets/js/。
+   顏色全部走 CSS 變數：下面是預設「芋圓紫」色票（JS 載入前的第一眼），
+   之後由 01-core.js 的 applyAppTheme() 依「更多 → 主題顏色」設定覆寫。
+   想改預設主題的色票，去 01-core.js 搜尋 APP_THEMES。 */
 :root{
   color-scheme:light dark;
   --bg:#f4f0fb; --bg2:#e9e1f8; --surface:#fffdfd; --surface2:#f6f1fd;
-  --ink:#33254d; --muted:#7d6f9c; --line:#e2d7f2;
+  --ink:#33254d; --muted:#75638f; --line:#e2d7f2;
   --teal:#7c5cbf; --teal-dark:#5d3fa3; --teal-soft:#ece3fb;
-  --coral:#ef6a8a; --coral-soft:#ffe6ee; --green:#2ea87c; --green-soft:#dcf3e8;
-  --amber:#e8930c; --amber-soft:#fdf0d7; --violet:#9b7ede;
+  --coral:#d64570; --coral-soft:#ffe6ee; --green:#17875a; --green-soft:#dcf3e8;
+  --amber:#b96a00; --amber-soft:#fdf0d7; --violet:#9b7ede;
+  --accent:#ef6a8a; --grad1:#8a68d4; --grad2:#6a4bb5;
   --shadow:0 10px 30px rgba(93,63,163,.13); --shadow-sm:0 3px 12px rgba(93,63,163,.09);
   --radius:18px; --bottombar:64px; --subbar:52px;
 }
@@ -14,9 +18,10 @@
   :root{
     --bg:#1d1533; --bg2:#251b42; --surface:#2b2049; --surface2:#342859;
     --ink:#f2ecfd; --muted:#bcaed8; --line:#46356e;
-    --teal:#a98ae0; --teal-dark:#cdb8f5; --teal-soft:#3a2a63;
+    --teal:#8f6fd8; --teal-dark:#cdb8f5; --teal-soft:#3a2a63;
     --coral:#ff9db4; --coral-soft:#4a2c3a; --green:#4ade9e; --green-soft:#173d30;
     --amber:#f5b84c; --amber-soft:#453619; --violet:#b3a6f2;
+    --accent:#f2789f; --grad1:#4a3482; --grad2:#37255f;
     --shadow:0 10px 30px rgba(0,0,0,.35); --shadow-sm:0 3px 12px rgba(0,0,0,.3);
   }
 }
@@ -117,9 +122,8 @@ a{color:var(--teal)}
 .sumcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm);padding:13px 14px;min-width:0}
 .sumcard .lab{font-size:.76rem;font-weight:700;color:var(--muted);display:flex;gap:5px;align-items:center}
 .sumcard .val{font-size:1.28rem;font-weight:800;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sumcard.hero{background:linear-gradient(135deg,#9b7ede,#6a4bb5);color:#fff;border:0}
+.sumcard.hero{background:linear-gradient(135deg,var(--grad1),var(--grad2));color:#fff;border:0}
 .sumcard.hero .lab{color:rgba(255,255,255,.82)}
-@media(prefers-color-scheme:dark){.sumcard.hero{background:linear-gradient(135deg,#4a3482,#37255f)}}
 /* 帳戶頁：淨資產獨立一排（字級不變），資產／負債在下方縮小 */
 .acc-net{margin-bottom:10px}
 .acc-net .val{font-size:1.28rem}
@@ -171,7 +175,7 @@ a{color:var(--teal)}
 .tx-act{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
   color:#fff;font-weight:900;font-size:.86rem;min-height:0;padding:4px 0}
 .tx-act span{font-size:1.05rem;line-height:1}
-.tx-act.copy{background:#6a4bb5}
+.tx-act.copy{background:var(--grad2)}
 .tx-act.del{background:#d64570}
 .tx-act:active{filter:brightness(.9)}
 .swipe-tip{font-size:.74rem;color:var(--muted);font-weight:700}
@@ -202,13 +206,13 @@ a{color:var(--teal)}
   border:1px solid var(--line);min-height:40px;font-size:.92rem;position:relative}
 .subbar button.on{background:var(--teal);border-color:var(--teal);color:#fff}
 .subbar:empty{display:none}
-.fab{position:fixed;right:18px;z-index:41;width:60px;height:60px;border-radius:50%;background:linear-gradient(135deg,#ef6a8a,#9b7ede);color:#fff;font-size:30px;font-weight:300;box-shadow:0 12px 26px rgba(124,92,191,.45);
+.fab{position:fixed;right:18px;z-index:41;width:60px;height:60px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--violet));color:#fff;font-size:30px;font-weight:300;box-shadow:0 12px 26px color-mix(in srgb,var(--teal) 45%,transparent);
   bottom:calc(var(--bottombar) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 16px);display:flex;align-items:center;justify-content:center;line-height:1}
 body.has-sub .fab{bottom:calc(var(--bottombar) + var(--subbar) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 14px)}
 .fab:active{transform:scale(.96)}
 
 /* ---------- modal sheet ---------- */
-.overlay{position:fixed;inset:0;z-index:60;background:rgba(8,32,38,.55);display:flex;align-items:flex-end;justify-content:center;
+.overlay{position:fixed;inset:0;z-index:60;background:rgba(15,12,24,.55);display:flex;align-items:flex-end;justify-content:center;
   overscroll-behavior:contain;touch-action:none}
 @media(min-width:700px){.overlay{align-items:center;padding:22px}}
 /* 彈窗開啟時鎖定背景捲動，捲動只發生在彈窗裡，不穿透到後面的頁面 */
@@ -231,6 +235,7 @@ html.modal-open,html.modal-open body{overflow:hidden;overscroll-behavior:none}
 .seg.seg4{grid-template-columns:repeat(4,1fr)}
 .seg.seg4 button{padding:10px 2px;font-size:.88rem}
 .seg button.on-loan{background:var(--teal);color:#fff}
+.seg button.on-theme{background:var(--teal);color:#fff}
 /* 借貸帳戶：分人清單與對象明細 */
 .loan-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
 .loan-actions .btn{min-height:50px}
@@ -311,6 +316,43 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:7px;p
 .rate-row:last-child{border-bottom:0}
 .rate-row input{border:1.5px solid var(--line);background:var(--surface2);border-radius:10px;padding:8px 10px;width:100%;text-align:right}
 
+/* ---------- 主題顏色設定（更多） ---------- */
+.theme-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0 12px}
+.theme-opt{position:relative;text-align:left;background:var(--surface2);border:2px solid var(--line);
+  border-radius:16px;padding:8px;min-height:0}
+.theme-opt b{display:block;font-size:.9rem;margin-top:7px;line-height:1.25}
+.theme-opt span{display:block;font-size:.72rem;color:var(--muted);font-weight:700;margin-top:1px}
+.theme-opt.on{border-color:var(--teal);background:var(--teal-soft)}
+.theme-opt .theme-check{position:absolute;top:13px;right:13px;width:22px;height:22px;border-radius:50%;
+  background:var(--teal);color:#fff;font-size:.78rem;font-weight:900;display:none;
+  align-items:center;justify-content:center;box-shadow:var(--shadow-sm)}
+.theme-opt.on .theme-check{display:flex}
+/* 迷你預覽：用該主題自己的色票畫一張小畫面（--tp-* 由 JS 逐格帶入） */
+.theme-preview{display:block;height:56px;border-radius:11px;overflow:hidden;position:relative;
+  background:linear-gradient(180deg,var(--tp-bg2),var(--tp-bg));border:1px solid var(--tp-line)}
+.theme-preview i{position:absolute;display:block;border-radius:99px}
+.theme-preview .tp-card{left:8px;right:8px;top:9px;height:24px;border-radius:8px;background:var(--tp-surface)}
+.theme-preview .tp-line{left:14px;top:15px;width:42%;height:5px;background:var(--tp-ink);opacity:.75}
+.theme-preview .tp-line2{left:14px;top:23px;width:28%;height:4px;background:var(--tp-ink);opacity:.35}
+.theme-preview .tp-btn{left:8px;bottom:8px;width:44%;height:13px;
+  background:linear-gradient(90deg,var(--tp-primary),var(--tp-accent))}
+.theme-preview .tp-dot{right:11px;bottom:9px;width:11px;height:11px;border-radius:50%;background:var(--tp-accent)}
+.theme-custom{display:flex;align-items:center;gap:12px;background:var(--surface2);
+  border:2px solid var(--line);border-radius:16px;padding:10px 12px;margin-bottom:14px}
+.theme-custom.on{border-color:var(--teal);background:var(--teal-soft)}
+.theme-custom .grow{min-width:0}
+.theme-custom b{display:block}
+.theme-custom .small{color:var(--muted);line-height:1.5}
+.theme-custom .hex{font-family:"Baloo 2",sans-serif;font-weight:800;color:var(--teal-dark);
+  text-transform:uppercase;white-space:nowrap}
+.theme-custom input[type="color"]{width:54px;height:46px;flex:none;padding:0;border:2px solid var(--line);
+  border-radius:13px;background:none;cursor:pointer}
+.theme-custom input[type="color"]::-webkit-color-swatch-wrapper{padding:3px}
+.theme-custom input[type="color"]::-webkit-color-swatch{border:0;border-radius:9px}
+.theme-custom input[type="color"]::-moz-color-swatch{border:0;border-radius:9px}
+.theme-mode-label{font-size:.82rem;font-weight:900;color:var(--muted);margin:0 2px 7px}
+.theme-card .seg{margin-bottom:0}
+
 /* ---------- CSV 匯入預覽 ---------- */
 .imp-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:12px 0}
 .imp-stat{background:var(--surface2);border:1px solid var(--line);border-radius:14px;padding:10px 12px;min-width:0}
@@ -329,8 +371,8 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:7px;p
 .speech{background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:8px 12px;font-size:.86rem;font-weight:700;box-shadow:var(--shadow-sm)}
 .mini-cat{width:46px;height:auto;flex:none}
 .pawbar{height:12px;border-radius:99px;background:color-mix(in srgb,var(--surface) 75%,transparent);border:1px solid var(--line);overflow:hidden;margin-top:9px}
-.pawbar>i{display:block;height:100%;border-radius:99px;background:repeating-linear-gradient(45deg,#9b7ede 0 10px,#ef6a8a 10px 20px);transition:width .4s}
-.lvpill{background:linear-gradient(135deg,#9b7ede,#6a4bb5);color:#fff;font-weight:900;border-radius:999px;padding:4px 12px;font-size:.8rem;box-shadow:var(--shadow-sm)}
+.pawbar>i{display:block;height:100%;border-radius:99px;background:repeating-linear-gradient(45deg,var(--violet) 0 10px,var(--accent) 10px 20px);transition:width .4s}
+.lvpill{background:linear-gradient(135deg,var(--grad1),var(--grad2));color:#fff;font-weight:900;border-radius:999px;padding:4px 12px;font-size:.8rem;box-shadow:var(--shadow-sm)}
 .game-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 12px}
 .game-head h1{font-size:1.18rem;font-weight:900;margin:0}
 .curpill{display:inline-flex;align-items:center;gap:5px;background:var(--surface);border:1px solid var(--line);
@@ -463,13 +505,13 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:7px;p
   padding:2px 8px;font-size:.68rem;font-weight:900}
 .item-card.silhouette .thumb svg{filter:brightness(0) opacity(.22)}
 .stars{color:var(--amber);letter-spacing:1px;font-size:.74rem}
-.gacha{display:flex;gap:12px;align-items:center;background:linear-gradient(135deg,#9b7ede,#ef6a8a);color:#fff;border:0}
+.gacha{display:flex;gap:12px;align-items:center;background:linear-gradient(135deg,var(--violet),var(--accent));color:#fff;border:0}
 .gacha h2{color:#fff}
-.gacha .btn{background:#fff;color:#8a3d63;flex:none}
+.gacha .btn{background:#fff;color:var(--grad2);flex:none}
 .gacha .hiddenprog{display:inline-block;margin-top:7px;background:rgba(255,255,255,.24);
   border-radius:999px;padding:2px 10px;font-size:.74rem;font-weight:900}
 .item-card .hiddenbadge{position:absolute;top:6px;left:6px;
-  background:linear-gradient(135deg,#9b7ede,#ef6a8a);color:#fff;border-radius:999px;
+  background:linear-gradient(135deg,var(--violet),var(--accent));color:#fff;border-radius:999px;
   padding:2px 8px;font-size:.68rem;font-weight:900}
 .item-modal-thumb.silhouette svg{filter:brightness(0) opacity(.22)}
 .task-row{display:flex;align-items:center;gap:11px;padding:11px 2px;border-bottom:1px dashed var(--line)}
@@ -704,8 +746,8 @@ button.yt-row:hover{background:var(--surface2)}
 .inv-trade-row{align-items:flex-start}
 .inv-trade-row .iconbtn{flex:none}
 .inv-fab{position:fixed;right:18px;z-index:41;width:60px;height:60px;border-radius:50%;
-  background:linear-gradient(135deg,#ef6a8a,#9b7ede);color:#fff;font-size:30px;font-weight:300;
-  box-shadow:0 12px 26px rgba(124,92,191,.45);display:flex;align-items:center;justify-content:center;line-height:1;
+  background:linear-gradient(135deg,var(--accent),var(--violet));color:#fff;font-size:30px;font-weight:300;
+  box-shadow:0 12px 26px color-mix(in srgb,var(--teal) 45%,transparent);display:flex;align-items:center;justify-content:center;line-height:1;
   bottom:calc(var(--bottombar) + var(--subbar) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 14px)}
 .inv-fab:active{transform:scale(.96)}
 @media(min-width:900px){.inv-fab{bottom:28px;right:28px}}

@@ -704,6 +704,7 @@ function applyImportedState(obj,sourceLabel){
     obj.stockPrices={};
   obj.settings.investmentFees=normalizeFeeConfig(obj.settings.investmentFees);
   if(!Array.isArray(obj.settings.settlementHolidays))obj.settings.settlementHolidays=[];
+  normalizeAppThemeSettings(obj.settings);
   migrateCategories(obj);
   migrateAccountLedgers(obj);
   ensureGame(obj);
@@ -712,6 +713,7 @@ function applyImportedState(obj,sourceLabel){
   obj.settings.driveFileId=state.settings.driveFileId;
   obj.settings.lastDriveModifiedTime=state.settings.lastDriveModifiedTime;
   state=obj;
+  applyAppTheme(); /* 主題跟著備份/雲端資料一起過來 */
   if(!state.ledgers.some(function(l){return l.id===state.settings.activeLedgerId}))
     state.settings.activeLedgerId=state.ledgers[0].id;
   ui.month=currentPeriodKey();ui.selectedDate=todayStr();ui.chartMonth=ui.month;ui.accountMonth=null;ui.accountDetail=null;ui.loanPerson=null;ui.loanPlanId=null;ui.chartDrills={};

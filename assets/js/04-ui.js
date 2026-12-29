@@ -104,7 +104,8 @@ var NAV=[
   {view:"budgets",label:"預算",icon:"target"},
   {view:"recurring",label:"週期收支",icon:"repeat"},
   {view:"manage",label:"帳本與分類",icon:"book"},
-  {view:"sync",label:"雲端同步",icon:"cloud"}
+  {view:"sync",label:"雲端同步",icon:"cloud"},
+  {view:"more",label:"更多設定",icon:"grid"}
 ];
 /* 下方主要快捷列：1 小屋 2 任務 3 記帳（行事曆／明細／帳戶／投資，次列切換）4 圖表 5 更多 */
 var BOTTOM_NAV=[

@@ -466,6 +466,24 @@ document.addEventListener("click",function(ev){
     case "game-gacha":gacha();break;
     case "toggle-fullscreen":toggleFullscreen();break;
     case "install-app":installApp();break;
+    case "app-theme":{
+      var themeId=el.getAttribute("data-theme");
+      if(APP_THEMES.some(function(t){return t.id===themeId})){
+        state.settings.appTheme=themeId;
+        /* 夜晚深色直接切到深色模式，模式按鈕也一起更新 */
+        if(themeId==="night")state.settings.appThemeMode="dark";
+        applyAppTheme();
+        commit({keepScroll:true});
+      }
+      break}
+    case "app-theme-mode":{
+      var themeMode=el.getAttribute("data-mode");
+      if(["system","light","dark"].indexOf(themeMode)>=0){
+        state.settings.appThemeMode=themeMode;
+        applyAppTheme();
+        commit({keepScroll:true});
+      }
+      break}
     case "game-shop-theme":
       ui.gameTheme=+el.getAttribute("data-theme");ui.gameShopLimit=60;ui.view="game";ui.gameTab="shop";render();break;
     case "game-shop-cat":
@@ -594,7 +612,11 @@ document.addEventListener("click",function(ev){
       confirmModal("清除全部資料？","所有帳本、紀錄、帳戶、預算與小屋進度都會被清除，雲端那份也會在下次同步時被覆蓋。建議先匯出 JSON 備份。","我了解，繼續",function(){
         confirmModal("真的要清除嗎？","這是最後確認，清除後無法復原。","清除全部",function(){
           var cid=state.settings.clientId;
+          var keepTheme={appTheme:state.settings.appTheme,
+            appThemeMode:state.settings.appThemeMode,
+            appThemeColor:state.settings.appThemeColor};
           state=seedState();state.settings.clientId=cid;
+          Object.assign(state.settings,keepTheme);applyAppTheme();
           ui.view="game";ui.gameTab="room";ui.month=currentPeriodKey();ui.chartMonth=ui.month;
           ui.selectedDate=todayStr();ui.accountDetail=null;ui.accountMonth=null;ui.loanPerson=null;ui.loanPlanId=null;ui.chartDrills={};
           ui.investAccountId=null;ui.investSymbol=null;
@@ -638,6 +660,12 @@ document.addEventListener("change",function(ev){
       if(el.checked)fetchAutoStockPrices({manual:true});
       else toast("股價自動更新已關閉，現價維持目前數值");
     }
+  }else if(el.id==="appThemeColor"){
+    state.settings.appTheme="custom";
+    state.settings.appThemeColor=normalizeThemeColor(el.value);
+    applyAppTheme();
+    commit({keepScroll:true});
+    toast("已換成自訂主色 "+state.settings.appThemeColor.toUpperCase()+" 🎨");
   }else if(el.id==="importFile"&&el.files&&el.files[0]){
     var file=el.files[0],reader=new FileReader();
     reader.onload=function(){
@@ -695,6 +723,21 @@ function applySearchInput(el){
   else{ui.search=el.value;refreshListResults()}
 }
 document.addEventListener("input",function(ev){
+  /* 自訂主色：選色器拖動時即時預覽整體配色，先不存檔、不重繪
+     （重繪會把選色器關掉）；放開/關閉選色器觸發 change 才 commit。 */
+  if(ev.target.id==="appThemeColor"){
+    state.settings.appTheme="custom";
+    state.settings.appThemeColor=normalizeThemeColor(ev.target.value);
+    applyAppTheme();
+    var hexEl=document.getElementById("appThemeColorHex");
+    if(hexEl)hexEl.textContent=state.settings.appThemeColor;
+    var customRow=document.getElementById("themeCustomRow");
+    if(customRow)customRow.classList.add("on");
+    $$(".theme-opt.on").forEach(function(b){
+      b.classList.remove("on");b.setAttribute("aria-pressed","false");
+    });
+    return;
+  }
   if(planDraft&&/^lp(Person|Name|Principal|Rate|Periods|Grace|Start|FirstDue|Note)$/.test(ev.target.id||"")){
     if(!ev.isComposing)updateLoanPlanPreview();
     return;

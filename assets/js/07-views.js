@@ -170,13 +170,13 @@ function groupedBarsSVG(items,base){
     pts.push(cx+","+(zeroY-x.net*scale));
     parts.push('<text x="'+cx+'" y="'+(H-8)+'" text-anchor="middle" font-size="14" fill="var(--muted)" font-weight="700">'+esc(x.label)+'</text>');
   });
-  parts.push('<polyline points="'+pts.join(" ")+'" fill="none" stroke="#7c5cbf" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>');
+  parts.push('<polyline points="'+pts.join(" ")+'" fill="none" stroke="var(--teal)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>');
   items.forEach(function(x,i){
     var cx=padL+slot*i+slot/2;
-    parts.push('<circle cx="'+cx+'" cy="'+(zeroY-x.net*scale)+'" r="4.5" fill="#fff" stroke="#7c5cbf" stroke-width="3"><title>'+esc(x.label)+' 淨額 '+esc(fmtMoney(x.net,base))+'</title></circle>');
+    parts.push('<circle cx="'+cx+'" cy="'+(zeroY-x.net*scale)+'" r="4.5" fill="var(--surface)" stroke="var(--teal)" stroke-width="3"><title>'+esc(x.label)+' 淨額 '+esc(fmtMoney(x.net,base))+'</title></circle>');
   });
   return '<svg class="yearsvg" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="收入支出淨額圖">'+parts.join("")+'</svg>'+
-    '<p class="small muted" style="margin:2px 0 0"><span style="color:#2ea87c">■</span> 收入　<span style="color:#ef6a8a">■</span> 支出　<span style="color:#7c5cbf">●—</span> 淨額（'+esc(base)+'）</p>';
+    '<p class="small muted" style="margin:2px 0 0"><span style="color:#2ea87c">■</span> 收入　<span style="color:#ef6a8a">■</span> 支出　<span style="color:var(--teal)">●—</span> 淨額（'+esc(base)+'）</p>';
 }
 function yearTableRows(rows,base,clickable){
   var head='<div class="yt-row head"><span class="ym"></span><span>收入</span><span>支出</span><span>淨額</span></div>';
@@ -1679,6 +1679,46 @@ function installApp(){
     "小屋和記帳畫面都更大。資料一樣存在這台裝置並同步 Google Drive，不受影響。</p>"+
     '<div class="actions"><button class="btn" data-action="close-modal">知道了</button></div>');
 }
+/* 主題顏色設定卡：預設主題用迷你畫面預覽（色票跟目前淺/深模式），
+   自訂主色用系統選色器，挑的時候即時預覽（見 11-events 的 input 處理）。 */
+function themeSettingsHtml(){
+  var info=currentAppTheme();
+  var opts=APP_THEMES.map(function(t){
+    var pal=(t.forceDark||info.dark)?t.dark:t.light;
+    var on=info.id===t.id;
+    return '<button class="theme-opt'+(on?" on":"")+'" data-action="app-theme" data-theme="'+t.id+
+      '" aria-pressed="'+on+'" aria-label="主題 '+esc(t.name)+'">'+
+      '<span class="theme-preview" aria-hidden="true" style="--tp-bg:'+pal.bg+';--tp-bg2:'+pal.bg2+
+        ';--tp-surface:'+pal.surface+';--tp-line:'+pal.line+';--tp-ink:'+pal.ink+
+        ';--tp-primary:'+pal.teal+';--tp-accent:'+pal.accent+'">'+
+        '<i class="tp-card"></i><i class="tp-line"></i><i class="tp-line2"></i>'+
+        '<i class="tp-btn"></i><i class="tp-dot"></i></span>'+
+      '<span class="theme-check" aria-hidden="true">✓</span>'+
+      "<b>"+esc(t.name)+"</b><span>"+esc(t.desc)+"</span></button>";
+  }).join("");
+  var modes=[["system","跟隨系統"],["light","淺色"],["dark","深色"]].map(function(m){
+    var on=info.mode===m[0];
+    return '<button class="'+(on?"on-theme":"")+'" data-action="app-theme-mode" data-mode="'+m[0]+
+      '" aria-pressed="'+on+'">'+m[1]+"</button>";
+  }).join("");
+  return '<section class="card theme-card" aria-label="主題顏色" style="margin-top:14px">'+
+    "<h2>🎨 主題顏色</h2>"+
+    '<p class="small muted" style="margin:4px 0 0">整個記帳畫面的顏色一起換，點了立刻套用，'+
+    "設定會跟著雲端同步到其他裝置。小屋裡的房間和芋圓維持原本的樣子。</p>"+
+    '<div class="theme-grid" role="group" aria-label="預設主題">'+opts+"</div>"+
+    '<div class="theme-custom'+(info.id==="custom"?" on":"")+'" id="themeCustomRow">'+
+      '<input type="color" id="appThemeColor" value="'+esc(info.color)+
+        '" aria-label="自訂主色，點按開啟選色器">'+
+      '<span class="grow"><b>自訂主色</b>'+
+      '<span class="small">挑一個喜歡的顏色，整體自動配成一套；太亮會自動壓暗，確保文字看得清楚。</span></span>'+
+      '<span class="hex" id="appThemeColorHex">'+esc(info.color)+"</span></div>"+
+    '<p class="theme-mode-label">深淺模式</p>'+
+    '<div class="seg" role="group" aria-label="深淺模式">'+modes+"</div>"+
+    (info.id==="night"
+      ?'<p class="small muted" style="margin:8px 2px 0">「夜晚深色」本身就是深色主題，'+
+       "切換深淺模式不會變亮；想用淺色請先選其他主題。</p>":"")+
+    "</section>";
+}
 function viewMore(){
   var items=[
     ["tasks","🎯","任務","每日任務、芋圓每月願望、存錢里程碑"],
@@ -1718,7 +1758,8 @@ function viewMore(){
     }).join("")+
     '<button class="menu-item" style="grid-column:1/-1;min-height:0" data-action="import-csv"><span class="mi">📥</span>匯入天天記帳<span>收支、轉帳兩種匯出 CSV 都可以，先預覽再匯入，重複的會自動略過</span></button>'+
     "</div>"+
-    '<section class="card" aria-label="日期設定" style="margin-top:14px"><h2>📅 日期設定</h2>'+
+    themeSettingsHtml()+
+    '<section class="card" aria-label="日期設定"><h2>📅 日期設定</h2>'+
     '<div class="date-setting-row"><span class="dsl"><b>月開始日</b>'+
       '<span>每月的期別從這天開始，影響行事曆、明細、圖表、預算與帳戶每月結餘。選 1–28 日，每個月都有這一天。</span></span>'+
       '<select data-change="date-setting" data-key="monthStartDay" aria-label="月開始日">'+monthStartOpts+"</select></div>"+

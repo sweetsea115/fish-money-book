@@ -42,6 +42,213 @@ var ACCOUNT_TYPE_ICONS={cash:"💵",bank:"🏦",credit:"💳",ewallet:"👛",inv
 function accountTypeKey(a){return a&&ACCOUNT_TYPES[a.type]?a.type:"other"}
 function accountIcon(a){return ACCOUNT_TYPE_ICONS[accountTypeKey(a)]}
 
+/* ---------------- 主題顏色（更多 → 主題顏色） ----------------
+   設定存在 state.settings.appTheme / appThemeMode / appThemeColor，
+   跟著本機雙份儲存與 Google Drive 同步，換裝置也會帶著。
+   每個預設主題有淺色／深色兩套色票；「夜晚深色」兩套都是深色。
+   自訂主色只挑一個顏色，背景、卡片、文字、漸層由程式依色相推導，
+   並自動調整明暗確保白字按鈕與內文看得清楚。
+   套用方式：把色票寫成 :root 的 CSS 變數（assets/css/app.css 全部用變數），
+   小屋 3D 本體不吃這些變數，不受主題影響。 */
+var THEME_SEMANTIC_LIGHT={coral:"#d64570",coralSoft:"#ffe6ee",green:"#17875a",
+  greenSoft:"#dcf3e8",amber:"#b96a00",amberSoft:"#fdf0d7"};
+var THEME_SEMANTIC_DARK={coral:"#ff9db4",coralSoft:"#4a2c3a",green:"#4ade9e",
+  greenSoft:"#173d30",amber:"#f5b84c",amberSoft:"#453619"};
+function themePalette(core,dark){
+  var out={},sem=dark?THEME_SEMANTIC_DARK:THEME_SEMANTIC_LIGHT,k;
+  for(k in sem)out[k]=sem[k];
+  for(k in core)out[k]=core[k];
+  return out;
+}
+var APP_THEMES=[
+  {id:"taro",name:"芋圓紫",desc:"經典招牌",
+   light:themePalette({bg:"#f4f0fb",bg2:"#e9e1f8",surface:"#fffdfd",surface2:"#f6f1fd",
+     ink:"#33254d",muted:"#75638f",line:"#e2d7f2",teal:"#7c5cbf",tealDark:"#5d3fa3",
+     tealSoft:"#ece3fb",violet:"#9b7ede",accent:"#ef6a8a",grad1:"#8a68d4",grad2:"#6a4bb5",
+     shadow:"0 10px 30px rgba(93,63,163,.13)",shadowSm:"0 3px 12px rgba(93,63,163,.09)"},false),
+   dark:themePalette({bg:"#1d1533",bg2:"#251b42",surface:"#2b2049",surface2:"#342859",
+     ink:"#f2ecfd",muted:"#bcaed8",line:"#46356e",teal:"#8f6fd8",tealDark:"#cdb8f5",
+     tealSoft:"#3a2a63",violet:"#b3a6f2",accent:"#f2789f",grad1:"#4a3482",grad2:"#37255f",
+     shadow:"0 10px 30px rgba(0,0,0,.35)",shadowSm:"0 3px 12px rgba(0,0,0,.3)"},true)},
+  {id:"mint",name:"薄荷綠",desc:"清爽透氣",
+   light:themePalette({bg:"#eef8f2",bg2:"#d8efe1",surface:"#fdfffe",surface2:"#ecf6ef",
+     ink:"#173d31",muted:"#4c7263",line:"#c9e4d6",teal:"#0d8563",tealDark:"#09664c",
+     tealSoft:"#d7f1e4",violet:"#35b48c",accent:"#f2997a",grad1:"#239a76",grad2:"#0b6e52",
+     shadow:"0 10px 30px rgba(9,102,76,.13)",shadowSm:"0 3px 12px rgba(9,102,76,.09)"},false),
+   dark:themePalette({bg:"#0e2420",bg2:"#12302a",surface:"#173a33",surface2:"#1d463d",
+     ink:"#e6f5ee",muted:"#a7c9bb",line:"#2a5548",teal:"#1c9a76",tealDark:"#7fe3c0",
+     tealSoft:"#17483a",violet:"#4cc9a2",accent:"#ffb08a",grad1:"#17634e",grad2:"#0f4a3a",
+     shadow:"0 10px 30px rgba(0,0,0,.38)",shadowSm:"0 3px 12px rgba(0,0,0,.3)"},true)},
+  {id:"milk",name:"奶茶棕",desc:"溫暖柔和",
+   light:themePalette({bg:"#faf3ea",bg2:"#f0dfca",surface:"#fffdf9",surface2:"#f7ecdd",
+     ink:"#43301f",muted:"#84644a",line:"#e8d5bd",teal:"#96602c",tealDark:"#774a1f",
+     tealSoft:"#f3e3cb",violet:"#c08b4e",accent:"#d97757",grad1:"#a9763c",grad2:"#8a5a28",
+     shadow:"0 10px 30px rgba(119,74,31,.14)",shadowSm:"0 3px 12px rgba(119,74,31,.1)"},false),
+   dark:themePalette({bg:"#241a12",bg2:"#2e2117",surface:"#38291c",surface2:"#423222",
+     ink:"#f7ead9",muted:"#cdb096",line:"#58422c",teal:"#b57a38",tealDark:"#eec27f",
+     tealSoft:"#4a3520",violet:"#d9a05b",accent:"#eda07c",grad1:"#7a5226",grad2:"#5c3d1c",
+     shadow:"0 10px 30px rgba(0,0,0,.4)",shadowSm:"0 3px 12px rgba(0,0,0,.32)"},true)},
+  {id:"sakura",name:"櫻花粉",desc:"甜甜粉嫩",
+   light:themePalette({bg:"#fdf0f4",bg2:"#fbdfe9",surface:"#fffdfd",surface2:"#fdf0f4",
+     ink:"#4a2436",muted:"#8f5c72",line:"#f3cfdd",teal:"#cf4573",tealDark:"#a8325c",
+     tealSoft:"#fce3ec",violet:"#ec7ba3",accent:"#9b7ede",grad1:"#d9578a",grad2:"#b03a68",
+     shadow:"0 10px 30px rgba(168,50,92,.13)",shadowSm:"0 3px 12px rgba(168,50,92,.09)"},false),
+   dark:themePalette({bg:"#2b1620",bg2:"#371c29",surface:"#402231",surface2:"#4b2a3a",
+     ink:"#fcebf1",muted:"#d8a9bc",line:"#5f3749",teal:"#d95782",tealDark:"#f6aec6",
+     tealSoft:"#552f42",violet:"#f08bb0",accent:"#b3a6f2",grad1:"#8a3a5c",grad2:"#662a45",
+     shadow:"0 10px 30px rgba(0,0,0,.4)",shadowSm:"0 3px 12px rgba(0,0,0,.32)"},true)},
+  {id:"ocean",name:"深海藍",desc:"沉穩清澈",
+   light:themePalette({bg:"#edf4fb",bg2:"#d6e7f6",surface:"#fdfeff",surface2:"#eef5fc",
+     ink:"#17324d",muted:"#4e6e8a",line:"#c6dcf0",teal:"#1f6fb8",tealDark:"#175a94",
+     tealSoft:"#dcecf9",violet:"#4a90d9",accent:"#1fae9d",grad1:"#357fc4",grad2:"#1c5f9e",
+     shadow:"0 10px 30px rgba(23,90,148,.13)",shadowSm:"0 3px 12px rgba(23,90,148,.09)"},false),
+   dark:themePalette({bg:"#0d1d2e",bg2:"#122740",surface:"#17324e",surface2:"#1d3d5c",
+     ink:"#e8f2fc",muted:"#a9c2da",line:"#2c4f73",teal:"#3485c9",tealDark:"#9fd0f5",
+     tealSoft:"#1d4066",violet:"#6db3e8",accent:"#3fd0bd",grad1:"#245a8a",grad2:"#183f63",
+     shadow:"0 10px 30px rgba(0,0,0,.4)",shadowSm:"0 3px 12px rgba(0,0,0,.32)"},true)},
+  {id:"night",name:"夜晚深色",desc:"護眼夜讀",forceDark:true,
+   light:themePalette({bg:"#12101f",bg2:"#191631",surface:"#1f1c38",surface2:"#272244",
+     ink:"#f0edff",muted:"#aaa3cf",line:"#37315e",teal:"#7c63d8",tealDark:"#c9bfff",
+     tealSoft:"#2e2960",violet:"#9d8cff",accent:"#f2789f",grad1:"#453a8a",grad2:"#2e2766",
+     shadow:"0 10px 30px rgba(0,0,0,.45)",shadowSm:"0 3px 12px rgba(0,0,0,.35)"},true),
+   dark:themePalette({bg:"#12101f",bg2:"#191631",surface:"#1f1c38",surface2:"#272244",
+     ink:"#f0edff",muted:"#aaa3cf",line:"#37315e",teal:"#7c63d8",tealDark:"#c9bfff",
+     tealSoft:"#2e2960",violet:"#9d8cff",accent:"#f2789f",grad1:"#453a8a",grad2:"#2e2766",
+     shadow:"0 10px 30px rgba(0,0,0,.45)",shadowSm:"0 3px 12px rgba(0,0,0,.35)"},true)}
+];
+var THEME_CSS_VARS={bg:"--bg",bg2:"--bg2",surface:"--surface",surface2:"--surface2",
+  ink:"--ink",muted:"--muted",line:"--line",teal:"--teal",tealDark:"--teal-dark",
+  tealSoft:"--teal-soft",coral:"--coral",coralSoft:"--coral-soft",green:"--green",
+  greenSoft:"--green-soft",amber:"--amber",amberSoft:"--amber-soft",violet:"--violet",
+  accent:"--accent",grad1:"--grad1",grad2:"--grad2",shadow:"--shadow",shadowSm:"--shadow-sm"};
+function normalizeThemeColor(v){
+  v=String(v||"").trim().toLowerCase();
+  var m=v.match(/^#([0-9a-f]{3})$/);
+  if(m)return "#"+m[1].split("").map(function(c){return c+c}).join("");
+  return /^#[0-9a-f]{6}$/.test(v)?v:"#7c5cbf";
+}
+/* 舊存檔沒有主題欄位、或欄位被改壞時，補回預設，不讓畫面變色怪怪的 */
+function normalizeAppThemeSettings(s){
+  if(!s||typeof s!=="object")s={};
+  var ids=APP_THEMES.map(function(t){return t.id}).concat(["custom"]);
+  if(ids.indexOf(s.appTheme)<0)s.appTheme="taro";
+  if(["system","light","dark"].indexOf(s.appThemeMode)<0)s.appThemeMode="system";
+  s.appThemeColor=normalizeThemeColor(s.appThemeColor);
+  return s;
+}
+function appThemeSettings(){
+  var st=(typeof state!=="undefined"&&state&&state.settings)||{};
+  return normalizeAppThemeSettings(st);
+}
+function clampNum(v,a,b){return Math.max(a,Math.min(b,v))}
+function hexToRgb(hex){
+  hex=normalizeThemeColor(hex);
+  return [parseInt(hex.slice(1,3),16),parseInt(hex.slice(3,5),16),parseInt(hex.slice(5,7),16)];
+}
+function hexToHsl(hex){
+  var rgb=hexToRgb(hex).map(function(v){return v/255});
+  var max=Math.max.apply(null,rgb),min=Math.min.apply(null,rgb),d=max-min;
+  var l=(max+min)/2,h=0,s=0;
+  if(d>0){
+    s=l>0.5?d/(2-max-min):d/(max+min);
+    if(max===rgb[0])h=((rgb[1]-rgb[2])/d+(rgb[1]<rgb[2]?6:0))*60;
+    else if(max===rgb[1])h=((rgb[2]-rgb[0])/d+2)*60;
+    else h=((rgb[0]-rgb[1])/d+4)*60;
+  }
+  return [h,s*100,l*100];
+}
+function hslToHex(h,s,l){
+  h=((h%360)+360)%360;s=clampNum(s,0,100)/100;l=clampNum(l,0,100)/100;
+  var c=(1-Math.abs(2*l-1))*s,x=c*(1-Math.abs((h/60)%2-1)),m=l-c/2,rgb;
+  if(h<60)rgb=[c,x,0];else if(h<120)rgb=[x,c,0];else if(h<180)rgb=[0,c,x];
+  else if(h<240)rgb=[0,x,c];else if(h<300)rgb=[x,0,c];else rgb=[c,0,x];
+  return "#"+rgb.map(function(v){
+    var n=Math.round((v+m)*255).toString(16);
+    return n.length<2?"0"+n:n;
+  }).join("");
+}
+function relativeLuminance(hex){
+  var rgb=hexToRgb(hex).map(function(v){
+    v=v/255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4);
+  });
+  return 0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2];
+}
+function contrastRatio(a,b){
+  var la=relativeLuminance(a),lb=relativeLuminance(b);
+  return (Math.max(la,lb)+0.05)/(Math.min(la,lb)+0.05);
+}
+/* 白字要壓在主色上（按鈕）：太亮的顏色自動壓暗到看得清楚為止 */
+function darkenForWhiteText(h,s,l,target,minL){
+  while(l>minL&&contrastRatio(hslToHex(h,s,l),"#ffffff")<target)l-=2;
+  return l;
+}
+/* 自訂主色 → 整套色票：背景/卡片/文字都帶一點主色的色相 */
+function customThemePalette(hex,dark){
+  var hsl=hexToHsl(hex),h=hsl[0],s=hsl[1],l=hsl[2];
+  var sat=s<10?s:clampNum(s,38,82);
+  var accentSat=s<10?18:clampNum(s,45,85);
+  if(!dark){
+    var pl=darkenForWhiteText(h,sat,clampNum(l,36,48),3.6,24);
+    var deep=hslToHex(h,sat,27),deepRgb=hexToRgb(deep);
+    return themePalette({
+      bg:hslToHex(h,clampNum(s*0.55,8,42),96),bg2:hslToHex(h,clampNum(s*0.6,10,46),90.5),
+      surface:hslToHex(h,clampNum(s*0.4,5,30),99),surface2:hslToHex(h,clampNum(s*0.5,8,38),94.5),
+      ink:hslToHex(h,clampNum(s,12,42),19),muted:hslToHex(h,clampNum(s,10,28),37),
+      line:hslToHex(h,clampNum(s*0.6,12,44),86.5),
+      teal:hslToHex(h,sat,pl),tealDark:deep,
+      tealSoft:hslToHex(h,clampNum(s,32,72),92),
+      violet:hslToHex(h,sat,darkenForWhiteText(h,sat,58,2.8,30)),
+      accent:hslToHex(h+38,accentSat,darkenForWhiteText(h+38,accentSat,54,2.8,32)),
+      grad1:hslToHex(h,sat,darkenForWhiteText(h,sat,54,3.1,28)),grad2:hslToHex(h,sat,darkenForWhiteText(h,sat,40,3.8,24)),
+      shadow:"0 10px 30px rgba("+deepRgb.join(",")+",.14)",
+      shadowSm:"0 3px 12px rgba("+deepRgb.join(",")+",.1)"},false);
+  }
+  var dl=darkenForWhiteText(h,sat,clampNum(l,50,62),3.1,30);
+  return themePalette({
+    bg:hslToHex(h,clampNum(s,14,38),10.5),bg2:hslToHex(h,clampNum(s,16,42),13.5),
+    surface:hslToHex(h,clampNum(s,16,42),16.5),surface2:hslToHex(h,clampNum(s,18,44),20.5),
+    ink:hslToHex(h,clampNum(s,16,40),93),muted:hslToHex(h,clampNum(s,12,32),74),
+    line:hslToHex(h,clampNum(s,16,42),29),
+    teal:hslToHex(h,sat,dl),tealDark:hslToHex(h,clampNum(s,40,75),80),
+    tealSoft:hslToHex(h,clampNum(s,28,55),24),
+    violet:hslToHex(h,sat,68),accent:hslToHex(h+38,accentSat,64),
+    grad1:hslToHex(h,sat,darkenForWhiteText(h,sat,42,3.4,24)),
+    grad2:hslToHex(h,sat,darkenForWhiteText(h,sat,30,4.5,20)),
+    shadow:"0 10px 30px rgba(0,0,0,.4)",shadowSm:"0 3px 12px rgba(0,0,0,.32)"},true);
+}
+function systemPrefersDark(){
+  try{return !!(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)}
+  catch(e){return false}
+}
+/* 目前主題的完整資訊：選了哪個、實際淺/深、要套用的色票 */
+function currentAppTheme(){
+  var st=appThemeSettings();
+  var preset=APP_THEMES.filter(function(t){return t.id===st.appTheme})[0]||null;
+  var dark=st.appThemeMode==="dark"||(st.appThemeMode==="system"&&systemPrefersDark());
+  if(preset&&preset.forceDark)dark=true;
+  var palette=preset?(dark?preset.dark:preset.light)
+    :customThemePalette(st.appThemeColor,dark);
+  return {id:st.appTheme,mode:st.appThemeMode,color:st.appThemeColor,
+    dark:dark,preset:preset,palette:palette};
+}
+function applyAppTheme(){
+  var info=currentAppTheme();
+  if(typeof document==="undefined"||!document.documentElement)return info;
+  var root=document.documentElement;
+  root.setAttribute("data-app-theme",info.id);
+  root.setAttribute("data-app-mode",info.dark?"dark":"light");
+  Object.keys(THEME_CSS_VARS).forEach(function(k){
+    root.style.setProperty(THEME_CSS_VARS[k],info.palette[k]);
+  });
+  root.style.colorScheme=info.dark?"dark":"light";
+  /* 手機瀏覽器/主畫面 App 的狀態列顏色跟著主題走 */
+  var metas=document.querySelectorAll('meta[name="theme-color"]');
+  metas.forEach(function(m){
+    m.setAttribute("content",info.dark?info.palette.bg:info.palette.teal);
+  });
+  return info;
+}
+
 /* ---------------- utils ---------------- */
 function $(s,r){return (r||document).querySelector(s)}
 function $$(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))}
@@ -251,6 +458,7 @@ function seedState(){
     investments:[],loans:[],loanPlans:[],stockPrices:{},
     settings:{
       activeLedgerId:ledgerId,syncMode:"auto",intervalMin:5,
+      appTheme:"taro",appThemeMode:"system",appThemeColor:"#7c5cbf",
       monthStartDay:1,weekStartDay:0,monthStartAdjust:"none",
       investmentFees:defaultFeeConfig(),settlementHolidays:[],autoStockPrices:true,
       clientId:DEFAULT_GOOGLE_CLIENT_ID||"",driveFileId:"",
@@ -312,6 +520,14 @@ var storageWritable=null;   /* localStorage 是否真的寫得進去 */
 var localSaveError="";      /* 最近一次本機儲存失敗原因（顯示在狀態列與橫幅） */
 var userEditedSinceLoad=false;
 var state=loadState();
+/* 一載入存檔就套用主題，第一次繪製前顏色就對了；
+   系統切換深/淺色時，若模式是「跟隨系統」立刻跟著換。 */
+applyAppTheme();
+try{
+  var darkMq=window.matchMedia("(prefers-color-scheme: dark)");
+  if(darkMq.addEventListener)darkMq.addEventListener("change",function(){applyAppTheme()});
+  else if(darkMq.addListener)darkMq.addListener(function(){applyAppTheme()});
+}catch(e){}
 function parseStoredState(raw){
   var s;
   try{s=JSON.parse(raw)}catch(e){return null}
@@ -329,6 +545,7 @@ function parseStoredState(raw){
   if(!s.stockPrices||typeof s.stockPrices!=="object"||Array.isArray(s.stockPrices))s.stockPrices={};
   s.settings.investmentFees=normalizeFeeConfig(s.settings.investmentFees);
   if(!Array.isArray(s.settings.settlementHolidays))s.settings.settlementHolidays=[];
+  normalizeAppThemeSettings(s.settings);
   if(!s.settings.clientId&&DEFAULT_GOOGLE_CLIENT_ID)s.settings.clientId=DEFAULT_GOOGLE_CLIENT_ID;
   /* 修復步驟各自保護：任何一步出錯都不能讓整份資料被丟掉 */
   try{migrateCategories(s)}catch(e){}
@@ -404,7 +621,7 @@ function restoreFromIDB(){
     var s=parseStoredState(json);
     if(!s)return;
     if((s.updatedAt||0)>(state.updatedAt||0)){
-      state=s;storageProtect=false;
+      state=s;storageProtect=false;applyAppTheme();
       var made=0;
       try{made=generateRecurring()}catch(e){}
       if(made>0){state.settings.dirty=true;state.updatedAt=Date.now()}
