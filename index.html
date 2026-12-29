@@ -249,7 +249,7 @@ body.has-sub .fab{bottom:calc(var(--bottombar) + var(--subbar) + max(env(safe-ar
 .donut svg{transform:rotate(-90deg)}
 .donut svg.ringlabels{transform:none;position:absolute;inset:0;pointer-events:none}
 .donut .ringlabel{font-family:inherit;font-weight:800;paint-order:stroke;stroke-linejoin:round}
-.donut .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
+.donut .center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;pointer-events:none}
 .donut .center b{font-size:1.12rem}
 .legend{flex:1;min-width:210px}
 .legend .li{display:flex;align-items:center;gap:9px;padding:7px 2px;border-bottom:1px dashed var(--line)}
@@ -741,6 +741,14 @@ var CURRENCIES = [
 ];
 var PALETTE = ["#f2604c","#0e7c86","#e8930c","#1d9e75","#7c6bd9","#e5639e","#4a90d9","#8a6d3b","#5b8c5a","#c94f7c","#3aa6b9","#f2a03d"];
 
+/* 帳戶類型與圖示：圖示一律跟隨類型（現金💵 銀行🏦 信用卡💳 電子錢包👛
+   投資📈 理財🐷 其他🧺），不再讓每個帳戶自訂圖示，避免類型改了圖示沒跟上。 */
+var ACCOUNT_TYPES={cash:"現金",bank:"銀行",credit:"信用卡",ewallet:"電子錢包",investment:"投資",finance:"理財",other:"其他"};
+var ACCOUNT_TYPE_ORDER=["cash","bank","credit","ewallet","investment","finance","other"];
+var ACCOUNT_TYPE_ICONS={cash:"💵",bank:"🏦",credit:"💳",ewallet:"👛",investment:"📈",finance:"🐷",other:"🧺"};
+function accountTypeKey(a){return a&&ACCOUNT_TYPES[a.type]?a.type:"other"}
+function accountIcon(a){return ACCOUNT_TYPE_ICONS[accountTypeKey(a)]}
+
 /* ---------------- utils ---------------- */
 function $(s,r){return (r||document).querySelector(s)}
 function $$(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))}
@@ -837,10 +845,10 @@ function seedState(){
     version:3,updatedAt:0,
     ledgers:[{id:ledgerId,name:"日常生活",baseCurrency:"TWD",icon:"🐾",color:"#7c5cbf",createdAt:Date.now()}],
     accounts:[
-      {id:uid("acc"),name:"現金",type:"cash",currency:"TWD",opening:0,icon:"💵",color:"#1d9e75",archived:false,includeInAssets:true},
-      {id:uid("acc"),name:"銀行帳戶",type:"bank",currency:"TWD",opening:0,icon:"🏦",color:"#4a90d9",archived:false,includeInAssets:true},
-      {id:uid("acc"),name:"信用卡",type:"credit",currency:"TWD",opening:0,icon:"💳",color:"#7c6bd9",archived:false,includeInAssets:true},
-      {id:uid("acc"),name:"電子錢包",type:"ewallet",currency:"TWD",opening:0,icon:"👛",color:"#e8930c",archived:false,includeInAssets:true}
+      {id:uid("acc"),ledgerId:ledgerId,name:"現金",type:"cash",currency:"TWD",opening:0,icon:"💵",color:"#1d9e75",archived:false,includeInAssets:true},
+      {id:uid("acc"),ledgerId:ledgerId,name:"銀行帳戶",type:"bank",currency:"TWD",opening:0,icon:"🏦",color:"#4a90d9",archived:false,includeInAssets:true},
+      {id:uid("acc"),ledgerId:ledgerId,name:"信用卡",type:"credit",currency:"TWD",opening:0,icon:"💳",color:"#7c6bd9",archived:false,includeInAssets:true},
+      {id:uid("acc"),ledgerId:ledgerId,name:"電子錢包",type:"ewallet",currency:"TWD",opening:0,icon:"👛",color:"#e8930c",archived:false,includeInAssets:true}
     ],
     categories:cats,transactions:[],budgets:[],recurring:[],rates:rates,game:freshGame(0),
     investments:[],stockPrices:{},
@@ -852,6 +860,50 @@ function seedState(){
       lastSyncAt:0,lastDriveModifiedTime:"",lastSyncedUpdatedAt:0,dirty:false
     }
   };
+}
+/* ---- 帳戶歸屬帳本遷移 ----
+   每個帳戶只屬於一個帳本（account.ledgerId），切換帳本只顯示該帳本的帳戶。
+   舊版帳戶沒有 ledgerId：依紀錄／週期收支／股票交易實際用在哪個帳本，
+   歸到最常使用的那個（沒用過的歸第一個帳本）；紀錄本身不搬動、不刪除。
+   之後想調整歸屬，可在編輯帳戶改「所屬帳本」。同時把圖示同步成類型圖示。 */
+function migrateAccountLedgers(s){
+  if(!s||!Array.isArray(s.accounts)||!Array.isArray(s.ledgers)||!s.ledgers.length)
+    return false;
+  var valid={};
+  s.ledgers.forEach(function(l){valid[l.id]=true});
+  var usage={};
+  function bump(accId,ledgerId){
+    if(!accId||!valid[ledgerId])return;
+    usage[accId]=usage[accId]||{};
+    usage[accId][ledgerId]=(usage[accId][ledgerId]||0)+1;
+  }
+  (s.transactions||[]).forEach(function(t){
+    bump(t.accountId,t.ledgerId);bump(t.toAccountId,t.ledgerId)});
+  (s.recurring||[]).forEach(function(r){
+    bump(r.accountId,r.ledgerId);bump(r.toAccountId,r.ledgerId)});
+  (s.investments||[]).forEach(function(t){
+    bump(t.accountId,t.ledgerId);bump(t.settlementAccountId,t.ledgerId)});
+  var changed=false;
+  s.accounts.forEach(function(a){
+    var icon=accountIcon(a);
+    if(a.icon!==icon){a.icon=icon;changed=true}
+    if(valid[a.ledgerId])return;
+    var counts=usage[a.id]||{},best=s.ledgers[0].id,bestN=-1;
+    s.ledgers.forEach(function(l){
+      var n=counts[l.id]||0;
+      if(n>bestN){bestN=n;best=l.id}
+    });
+    a.ledgerId=best;changed=true;
+  });
+  /* 交割銀行若從沒被紀錄用過，跟著投資帳戶走，免得交割選單找不到它 */
+  s.accounts.forEach(function(a){
+    if(accountTypeKey(a)!=="investment"||!a.settlementAccountId)return;
+    var bank=s.accounts.filter(function(x){return x.id===a.settlementAccountId})[0];
+    if(bank&&bank.ledgerId!==a.ledgerId&&!usage[bank.id]){
+      bank.ledgerId=a.ledgerId;changed=true;
+    }
+  });
+  return changed;
 }
 /* ---- 本機持久化 ----
    資料同時存兩份在本機：localStorage（同步、開啟立刻讀到）＋
@@ -883,6 +935,7 @@ function parseStoredState(raw){
   if(!s.settings.clientId&&DEFAULT_GOOGLE_CLIENT_ID)s.settings.clientId=DEFAULT_GOOGLE_CLIENT_ID;
   /* 修復步驟各自保護：任何一步出錯都不能讓整份資料被丟掉 */
   try{migrateCategories(s)}catch(e){}
+  try{migrateAccountLedgers(s)}catch(e){}
   try{ensureGame(s)}catch(e){try{s.game=freshGame(s.transactions.length)}catch(e2){}}
   return s;
 }
@@ -1029,6 +1082,10 @@ function activeLedger(){
 }
 function ledgerById(id){return state.ledgers.filter(function(x){return x.id===id})[0]||activeLedger()}
 function accountById(id){return state.accounts.filter(function(x){return x.id===id})[0]}
+/* 某帳本自己的帳戶（切換帳本只看得到這些） */
+function ledgerAccounts(ledgerId){
+  return state.accounts.filter(function(a){return a.ledgerId===ledgerId});
+}
 function categoryById(id){return state.categories.filter(function(x){return x.id===id})[0]}
 /* ---- 大類別 / 小類別 helpers ---- */
 function parentCategories(type){
@@ -1238,9 +1295,12 @@ function accountBalance(acc){
   }
   return bal;
 }
-function totalAssets(baseCurrency){
+/* ledgerId 有給就只算該帳本的帳戶（行事曆總資產、帳戶頁淨資產）；
+   不給（null）算全部帳戶（小屋存錢里程碑不因切換帳本跳動）。 */
+function totalAssets(baseCurrency,ledgerId){
   var sum=0;
   state.accounts.forEach(function(a){
+    if(ledgerId&&a.ledgerId!==ledgerId)return;
     if(a.archived||a.includeInAssets===false)return;
     sum+=convert(accountBalance(a),a.currency,baseCurrency);
   });
@@ -1430,9 +1490,10 @@ function computeHoldings(acc){
     buyTotal:round2(buyTotal),sellProceeds:round2(sellProceeds)
   };
 }
-function investmentAccounts(){
+function investmentAccounts(ledgerId){
   return sortedAccounts(state.accounts.filter(function(a){
-    return !a.archived&&accountTypeKey(a)==="investment";
+    return !a.archived&&accountTypeKey(a)==="investment"&&
+      (!ledgerId||a.ledgerId===ledgerId);
   }));
 }
 
@@ -1663,7 +1724,7 @@ function syncTradeTx(trade){
   if(!acc)return;
   var settleAcc=trade.settlementAccountId?accountById(trade.settlementAccountId):null;
   if(settleAcc&&settleAcc.id===acc.id)settleAcc=null;
-  var ledger=ledgerById(trade.ledgerId||activeLedger().id);
+  var ledger=ledgerById(trade.ledgerId||acc.ledgerId||activeLedger().id);
   var base=ledger.baseCurrency;
   var label=tradeKindLabel(trade)+" "+trade.symbol+(trade.name?" "+trade.name:"");
   var tx=null;
@@ -2828,7 +2889,7 @@ function totalPlacedOf(itemId){
   });
   return n;
 }
-function assetsInBase(){return totalAssets(activeLedger().baseCurrency)}
+function assetsInBase(){return totalAssets(activeLedger().baseCurrency,null)}
 function goalInBase(twdAmount){
   return convert(twdAmount,"TWD",activeLedger().baseCurrency);
 }
@@ -3856,6 +3917,33 @@ function itemCardHtml(it){
     (it.hidden?'<span class="iprice">🎰 扭蛋限定</span>'
       :'<span class="iprice num">🪙 '+it.price.toLocaleString("zh-TW")+"</span>")+"</button>";
 }
+function shopFilteredItems(){
+  var q=ui.gameSearch.trim();
+  return buildCatalog().filter(function(it){
+    if(it.hidden)return false; /* 隱藏家具不在商店販售 */
+    if(ui.gameTheme>=0&&it.theme!==ui.gameTheme)return false;
+    if(ui.gameCat!=="all"&&it.cat!==ui.gameCat)return false;
+    if(q&&it.name.indexOf(q)<0&&GAME_THEMES[it.theme].name.indexOf(q)<0)return false;
+    return true;
+  });
+}
+function shopResultsHtml(list){
+  var shown=list.slice(0,ui.gameShopLimit);
+  return (shown.length
+      ?'<div class="shop-grid">'+shown.map(itemCardHtml).join("")+"</div>"
+      :'<section class="card"><div class="empty"><span class="big">🔍</span>找不到符合的家具</div></section>')+
+    (list.length>shown.length
+      ?'<div style="text-align:center;margin-top:16px"><button class="btn ghost" data-action="game-shop-more">載入更多（還有 '+
+        (list.length-shown.length)+" 件）</button></div>":"");
+}
+function refreshShopResults(){
+  var host=$("#shopResults");
+  if(!host)return;
+  var list=shopFilteredItems();
+  host.innerHTML=shopResultsHtml(list);
+  var count=$("#shopCount");
+  if(count)count.textContent="共 "+list.length+" 件";
+}
 function gameShopTab(){
   var g=game();
   var themeChips='<button class="chip'+(ui.gameTheme<0?" on":"")+'" data-action="game-shop-theme" data-theme="-1">全部主題</button>'+
@@ -3867,14 +3955,7 @@ function gameShopTab(){
   var catChips=cats.map(function(c){
     return '<button class="chip'+(ui.gameCat===c[0]?" on":"")+'" data-action="game-shop-cat" data-cat="'+c[0]+'">'+c[1]+"</button>";
   }).join("");
-  var q=ui.gameSearch.trim();
-  var list=buildCatalog().filter(function(it){
-    if(it.hidden)return false; /* 隱藏家具不在商店販售 */
-    if(ui.gameTheme>=0&&it.theme!==ui.gameTheme)return false;
-    if(ui.gameCat!=="all"&&it.cat!==ui.gameCat)return false;
-    if(q&&it.name.indexOf(q)<0&&GAME_THEMES[it.theme].name.indexOf(q)<0)return false;
-    return true;
-  });
+  var list=shopFilteredItems();
   var shown=list.slice(0,ui.gameShopLimit);
   var themeDesc=ui.gameTheme>=0
     ?'<p class="small muted" style="margin:0 0 12px">'+esc(GAME_THEMES[ui.gameTheme].desc)+
@@ -3891,13 +3972,8 @@ function gameShopTab(){
     '<div class="filter-row" aria-label="主題篩選">'+themeChips+"</div>"+themeDesc+
     '<div class="searchbar"><input id="gameSearch" type="search" placeholder="搜尋家具名稱…" value="'+esc(ui.gameSearch)+'" aria-label="搜尋家具"></div>'+
     '<div class="filter-row" aria-label="分類篩選">'+catChips+
-    '<span class="small muted" style="margin-left:auto;align-self:center">共 '+list.length+" 件</span></div>"+
-    (shown.length
-      ?'<div class="shop-grid">'+shown.map(itemCardHtml).join("")+"</div>"
-      :'<section class="card"><div class="empty"><span class="big">🔍</span>找不到符合的家具</div></section>')+
-    (list.length>shown.length
-      ?'<div style="text-align:center;margin-top:16px"><button class="btn ghost" data-action="game-shop-more">載入更多（還有 '+
-        (list.length-shown.length)+" 件）</button></div>":"");
+    '<span class="small muted" id="shopCount" style="margin-left:auto;align-self:center">共 '+list.length+" 件</span></div>"+
+    '<div id="shopResults">'+shopResultsHtml(list)+"</div>";
 }
 function gameCatalogTab(){
   var total=uniqueOwned(),catalogTotal=buildCatalog().length;
@@ -4055,7 +4131,7 @@ function buyItem(id){
   if(g.coins<it.price){toast("金幣不夠，還差 "+(it.price-g.coins).toLocaleString("zh-TW")+"🪙");return}
   g.coins-=it.price;
   var bonus=addOwned(it);
-  commit();
+  commit({keepScroll:true}); /* 買完停在原來捲到的位置，不跳回商店最上面 */
   openItemModal(id);
   toast("叮咚！您的包裹已送達，快點開來擺進房間吧！"+(bonus?" "+bonus:""));
 }
@@ -4083,7 +4159,7 @@ function gacha(){
   }
   g.gachaPity=pick.hidden||!hiddenPool.length?0:pity+1;
   var bonus=addOwned(pick);
-  commit();
+  commit({keepScroll:true}); /* 扭蛋完也停在原位置 */
   var bg="linear-gradient(160deg,"+shade(pick.colors[1],14)+","+shade(pick.colors[0],34)+")";
   openModal(pick.hidden?"<h2>✨ 隱藏家具出現了！</h2>":"<h2>🎰 扭蛋開獎！</h2>"+
     '<div class="item-modal-thumb" style="background:'+bg+'">'+
@@ -4295,6 +4371,7 @@ window.addEventListener("resize",function(){
    WebGL 不可用時自動退回原本的 2D 房間。
    ============================================================ */
 var R3=null;
+var savedRoomCams={}; /* 各房間上次的鏡頭位置，重建 3D 場景時還原，不跳回正面 */
 var R3_SOFTWARE=false;
 /* ---- 現實時間光影：依裝置當地時間在日光 / 黃昏 / 夜晚之間平滑過渡 ----
    清晨與黃昏共用暖橘色調；夜晚主光換成冷月光，燈串、吊燈與家具燈
@@ -4572,6 +4649,17 @@ function room3dAvailable(){
 }
 function disposeRoom3D(){
   if(!R3)return;
+  /* 先記住鏡頭：擺放／編輯完家具、切換分頁回來重繪時還原同一個視角，
+     只有按 ⌂ 才回到正面全貌 */
+  if(R3.camera&&R3.target&&R3.targetT){
+    savedRoomCams[R3.roomId]={
+      az:R3.az,azT:R3.azT,pol:R3.pol,polT:R3.polT,
+      radius:R3.radius,radiusT:R3.radiusT,
+      userZoom:!!R3.userZoom,userPan:!!R3.userPan,framed:!!R3.framed,
+      target:{x:R3.target.x,y:R3.target.y,z:R3.target.z},
+      targetT:{x:R3.targetT.x,y:R3.targetT.y,z:R3.targetT.z}
+    };
+  }
   if(R3.raf)cancelAnimationFrame(R3.raf);
   if(R3.ro)R3.ro.disconnect();
   try{
@@ -7935,6 +8023,16 @@ function initRoom3D(host){
     daylightInfo:null,daylightAt:0,
     reduced:!!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches),
     lastTs:performance.now(),catYaw:0.5,catBaseY:0,blinkAt:0};
+  var savedCam=savedRoomCams[roomId];
+  if(savedCam){
+    R3.az=savedCam.az;R3.azT=savedCam.azT;
+    R3.pol=savedCam.pol;R3.polT=savedCam.polT;
+    R3.radius=savedCam.radius;R3.radiusT=savedCam.radiusT;
+    R3.userZoom=savedCam.userZoom;R3.userPan=savedCam.userPan;
+    R3.framed=savedCam.framed;
+    R3.target.set(savedCam.target.x,savedCam.target.y,savedCam.target.z);
+    R3.targetT.set(savedCam.targetT.x,savedCam.targetT.y,savedCam.targetT.z);
+  }
   scene.add(buildRoomShell(roomId));
   /* 食物 / 水碗 */
   var fb=gridToWorld(FOOD_BOWL[0],FOOD_BOWL[1]);
@@ -8546,7 +8644,7 @@ function stepRoom3D(ts){
 function viewCalendar(){
   var ledger=activeLedger(),base=ledger.baseCurrency;
   var ym=ui.month,tot=monthTotals(ledger.id,ym);
-  var assets=totalAssets(base);
+  var assets=totalAssets(base,ledger.id);
   var p=ym.split("-"),year=+p[0],mon=+p[1];
   var range=periodRange(ym),weekStart=dateSettings().weekStartDay;
   var lead=(parseDate(range.start).getDay()-weekStart+7)%7;
@@ -8616,8 +8714,7 @@ function viewCalendar(){
 }
 
 /* ---------------- list view ---------------- */
-function viewList(){
-  var ledger=activeLedger(),base=ledger.baseCurrency;
+function filteredListTx(ledger){
   var q=ui.search.trim().toLowerCase();
   var listRange=ui.listMonth!=="all"?periodRange(ui.listMonth):null;
   var list=ledgerTx(ledger.id).filter(function(t){
@@ -8629,12 +8726,9 @@ function viewList(){
       (accountById(t.accountId)||{}).name||""].join(" ").toLowerCase();
     return hay.indexOf(q)>=0;
   });
-  list=sortedTx(list);
-  var months={};
-  ledgerTx(ledger.id).forEach(function(t){months[periodKeyOfDate(t.date)]=true});
-  var monthOpts='<option value="all">全部月份</option>'+Object.keys(months).sort().reverse().map(function(m){
-    return '<option value="'+m+'"'+(ui.listMonth===m?" selected":"")+">"+esc(periodLabel(m))+"</option>";
-  }).join("");
+  return sortedTx(list);
+}
+function listResultsHtml(ledger,base,list){
   var groups={},order=[];
   list.forEach(function(t){
     if(!groups[t.date]){groups[t.date]=[];order.push(t.date)}
@@ -8646,6 +8740,25 @@ function viewList(){
       '<span class="sums num"><span class="pos">+'+esc(fmtNum(dt.income,base))+'</span> <span class="neg">-'+esc(fmtNum(dt.expense,base))+"</span></span></div>"+
       groups[date].map(txRow).join("")+"</div>";
   }).join("");
+  return '<section class="card">'+(body||'<div class="empty"><span class="big">🔍</span>找不到符合的紀錄</div>')+"</section>";
+}
+/* 搜尋打字時只換結果區與筆數，搜尋框本身不重建，輸入法組字與游標都不受影響 */
+function refreshListResults(){
+  var host=$("#listResults");
+  if(!host)return;
+  var ledger=activeLedger(),list=filteredListTx(ledger);
+  host.innerHTML=listResultsHtml(ledger,ledger.baseCurrency,list);
+  var count=$("#listCount");
+  if(count)count.textContent="共 "+list.length+" 筆";
+}
+function viewList(){
+  var ledger=activeLedger(),base=ledger.baseCurrency;
+  var list=filteredListTx(ledger);
+  var months={};
+  ledgerTx(ledger.id).forEach(function(t){months[periodKeyOfDate(t.date)]=true});
+  var monthOpts='<option value="all">全部月份</option>'+Object.keys(months).sort().reverse().map(function(m){
+    return '<option value="'+m+'"'+(ui.listMonth===m?" selected":"")+">"+esc(periodLabel(m))+"</option>";
+  }).join("");
   var typeChips=[["all","全部"],["expense","支出"],["income","收入"],["transfer","轉帳"]].map(function(c){
     return '<button class="chip'+(ui.listType===c[0]?" on":"")+'" data-action="list-type" data-type="'+c[0]+'">'+c[1]+"</button>";
   }).join("");
@@ -8655,8 +8768,8 @@ function viewList(){
     '<div class="searchbar"><input id="searchInput" type="search" placeholder="搜尋備註、分類、標籤、帳戶…" value="'+esc(ui.search)+'" aria-label="搜尋明細">'+
     '<select id="listMonth" class="list-month-select" aria-label="月份篩選">'+monthOpts+"</select></div>"+
     '<div class="row wrap" style="margin-bottom:12px">'+typeChips+
-    '<span class="small muted" style="margin-left:auto">共 '+list.length+" 筆</span></div>"+
-    '<section class="card">'+(body||'<div class="empty"><span class="big">🔍</span>找不到符合的紀錄</div>')+"</section></div>";
+    '<span class="small muted" id="listCount" style="margin-left:auto">共 '+list.length+" 筆</span></div>"+
+    '<div id="listResults">'+listResultsHtml(ledger,base,list)+"</div></div>";
 }
 
 
@@ -8835,13 +8948,15 @@ function viewCharts(){
   var parentAgg=level==="parent"?agg:categorySlices(ledger.id,kind,inPeriod,"parent");
   var slices=agg.slices,total=agg.total;
   /* 兩層圓環：內圈大類別、外圈小類別（同色系深淺），角度對齊 */
-  function ring(items,r,width){
+  function ring(items,r,width,action){
     var C=2*Math.PI*r,acc=0;
     return items.map(function(it){
       var frac=total>0?it.amount/total:0;
       var dash=frac>0?Math.max(0.8,frac*C-1.2):0;
       var el='<circle cx="98" cy="98" r="'+r+'" fill="none" stroke="'+esc(it.color)+'" stroke-width="'+width+'" '+
-        'stroke-dasharray="'+dash.toFixed(1)+" "+C.toFixed(1)+'" stroke-dashoffset="'+(-acc*C).toFixed(1)+'">'+
+        'stroke-dasharray="'+dash.toFixed(1)+" "+C.toFixed(1)+'" stroke-dashoffset="'+(-acc*C).toFixed(1)+'"'+
+        (action?' data-action="'+action+'" data-id="'+esc(it.id)+'" style="cursor:pointer" role="button" aria-label="'+
+          esc(it.name+(action==="chart-cat-detail"?"，點按看這個小類別的明細":"，點按展開或收起小類別"))+'"':"")+">"+
         "<title>"+esc(it.icon+" "+it.name+" "+fmtMoney(it.amount,base))+"</title></circle>";
       acc+=frac;return el;
     }).join("");
@@ -8850,7 +8965,7 @@ function viewCharts(){
   parentAgg.slices.forEach(function(ps){
     (parentAgg.children[ps.id]||[]).forEach(function(c){outerItems.push(c)});
   });
-  var circles=ring(parentAgg.slices,66,22)+ring(outerItems,88,16);
+  var circles=ring(parentAgg.slices,66,22,"chart-drill")+ring(outerItems,88,16,"chart-cat-detail");
   if(!slices.length)circles='<circle cx="98" cy="98" r="66" fill="none" stroke="var(--line)" stroke-width="22"/>'+
     '<circle cx="98" cy="98" r="88" fill="none" stroke="var(--line)" stroke-width="16" opacity=".55"/>';
   /* 內圈大類別佔比超過 10% 時，把名字沿圓環切線直接標在內圈上；
@@ -8890,13 +9005,18 @@ function viewCharts(){
       (sl.parentName?'<span class="parentlab">'+esc(sl.parentName)+"</span>":"")+"</span>"+
       '<span class="muted small num">'+(total>0?Math.round(sl.amount/total*100):0)+'%</span>'+
       '<b class="num">'+esc(fmtMoney(sl.amount,base))+"</b>";
-    if(level!=="parent")return '<div class="li">'+inner+"</div>";
+    if(level!=="parent")return '<button class="li" data-action="chart-cat-detail" data-id="'+
+      esc(sl.id)+'" aria-label="'+esc(sl.name)+'，點按看這個小類別的明細">'+inner+
+      '<span class="chev" aria-hidden="true">›</span></button>';
     var open=!!ui.chartDrills[sl.id];
     var subs=open?(agg.children[sl.id]||[]).map(function(c){
-      return '<div class="li"><span class="sw" style="background:'+esc(c.color)+'"></span>'+
+      return '<button class="li" data-action="chart-cat-detail" data-id="'+esc(c.id)+
+        '" aria-label="'+esc(c.name)+'，點按看這個小類別的明細">'+
+        '<span class="sw" style="background:'+esc(c.color)+'"></span>'+
         '<span class="grow">'+esc(c.icon)+" "+esc(c.name)+'</span>'+
         '<span class="muted small num">'+(sl.amount>0?Math.round(c.amount/sl.amount*100):0)+'%</span>'+
-        '<b class="num">'+esc(fmtMoney(c.amount,base))+"</b></div>";
+        '<b class="num">'+esc(fmtMoney(c.amount,base))+"</b>"+
+        '<span class="chev" aria-hidden="true">›</span></button>';
     }).join(""):"";
     return '<button class="li" data-action="chart-drill" data-id="'+esc(sl.id)+'" aria-expanded="'+open+
       '" aria-label="'+esc(sl.name)+'，點按'+(open?"收起":"展開")+'小類別明細">'+inner+
@@ -8948,7 +9068,8 @@ function viewCharts(){
     '<button class="'+(level==="parent"?"on-tr":"")+'" data-action="chart-level" data-level="parent">大類別</button>'+
     '<button class="'+(level==="child"?"on-tr":"")+'" data-action="chart-level" data-level="child">小類別</button></div>'+
     (slices.length?'<p class="small muted" style="margin:-4px 0 10px">圓環內圈是大類別、外圈是小類別，小類別用大類別的同色系深淺區分，佔比超過 10% 的大類別會直接標在內圈上。'+
-      (level==="parent"?"點大類別展開小類別明細，可以同時展開多個。":"")+"</p>":"")+
+      (level==="parent"?"點大類別展開小類別，可以同時展開多個；點小類別（圖例或圓環外圈）看該類別的每一筆明細。"
+        :"點小類別（圖例或圓環外圈）看該類別的每一筆明細。")+"</p>":"")+
     '<div class="donut-wrap"><div class="donut"><svg width="196" height="196" viewBox="0 0 196 196" role="img" aria-label="分類佔比兩層圓環圖，內圈大類別、外圈小類別">'+circles+"</svg>"+
     (ringLabelSvg?'<svg class="ringlabels" width="196" height="196" viewBox="0 0 196 196" aria-hidden="true">'+ringLabelSvg+"</svg>":"")+
     '<div class="center"><span class="small muted">'+(kind==="expense"?"總支出":"總收入")+'</span><b class="num">'+esc(fmtMoney(total,base))+"</b></div></div>"+
@@ -8960,11 +9081,42 @@ function viewCharts(){
     '<div style="margin-top:12px">'+rows6+"</div></section>";
 }
 
+/* 圖表點小類別：列出該類別在圖表月份的每一筆紀錄，點任一筆可編輯 */
+function openCategoryDetail(catId){
+  var ledger=activeLedger(),base=ledger.baseCurrency;
+  var kind=ui.chartKind,range=periodRange(ui.chartMonth);
+  var cat=catId&&catId!=="none"?categoryById(catId):null;
+  var list=sortedTx(ledgerTx(ledger.id).filter(function(t){
+    if(t.type!==kind||t.date<range.start||t.date>range.end)return false;
+    return cat?t.categoryId===cat.id:!categoryById(t.categoryId);
+  }));
+  var total=0;
+  list.forEach(function(t){total+=t.baseAmount});
+  var title=cat?categoryPathLabel(cat):"未分類";
+  var groups={},order=[];
+  list.forEach(function(t){
+    if(!groups[t.date]){groups[t.date]=[];order.push(t.date)}
+    groups[t.date].push(t);
+  });
+  var body=order.map(function(date){
+    var daySum=0;
+    groups[date].forEach(function(t){daySum+=t.baseAmount});
+    return '<div class="daygroup"><div class="dg-head"><span>'+esc(date)+" 週"+weekdayName(date)+"</span>"+
+      '<span class="sums num">'+esc(fmtMoney(round2(daySum),base))+"</span></div>"+
+      groups[date].map(txRow).join("")+"</div>";
+  }).join("");
+  openModal("<h2>"+esc(cat?cat.icon:"🧺")+" "+esc(title)+
+    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
+    '<p class="small muted" style="margin-top:0">'+esc(periodLabel(ui.chartMonth))+" · "+
+    (kind==="expense"?"支出":"收入")+"共 "+list.length+" 筆，合計 <b class=\"num\">"+
+    esc(fmtMoney(round2(total),base))+"</b>。點任一筆可以編輯。</p>"+
+    (body||'<div class="empty"><span class="big">🔍</span>這個類別在這段期間沒有紀錄</div>')+
+    '<div class="actions"><button class="btn ghost" data-action="close-modal">關閉</button></div>');
+}
+
 /* ---------------- accounts view ---------------- */
-var ACCOUNT_TYPES={cash:"現金",bank:"銀行",credit:"信用卡",ewallet:"電子錢包",investment:"投資",finance:"理財",other:"其他"};
-var ACCOUNT_TYPE_ORDER=["cash","bank","credit","ewallet","investment","finance","other"];
-var ACCOUNT_TYPE_ICONS={cash:"💵",bank:"🏦",credit:"💳",ewallet:"👛",investment:"📈",finance:"🐷",other:"🧺"};
-function accountTypeKey(a){return ACCOUNT_TYPES[a.type]?a.type:"other"}
+/* ACCOUNT_TYPES / ACCOUNT_TYPE_ORDER / ACCOUNT_TYPE_ICONS / accountTypeKey /
+   accountIcon 定義在檔案前段（載入遷移時就要用） */
 /* 依類型群組排序；群組內維持使用者排的順序（state.accounts 的先後） */
 function sortedAccounts(list){
   return list.slice().sort(function(a,b){
@@ -9055,7 +9207,7 @@ function viewAccountDetail(acc){
       ?'<button class="btn ghost sm" data-action="account-month-back" style="margin-left:0" aria-label="回到每月結餘">‹ 每月</button>'
       :'<button class="btn ghost sm" data-action="account-back" style="margin-left:0" aria-label="回到帳戶列表">‹ 帳戶</button>')+
     '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
-    esc(acc.icon||"💵")+" "+esc(acc.name)+"</span></h1>";
+    esc(accountIcon(acc))+" "+esc(acc.name)+"</span></h1>";
   if(selMonth){
     var r=periodRange(selMonth.ym);
     var mTx=list.filter(function(t){return t.date>=r.start&&t.date<=r.end});
@@ -9114,23 +9266,24 @@ function viewAccounts(){
     if(detailAcc)return viewAccountDetail(detailAcc);
     ui.accountDetail=null;ui.accountMonth=null;
   }
-  var base=activeLedger().baseCurrency;
-  var assets=totalAssets(base);
+  var ledger=activeLedger(),base=ledger.baseCurrency;
+  var assets=totalAssets(base,ledger.id);
   var pos=0,negSum=0;
-  state.accounts.forEach(function(a){
+  var myAccounts=ledgerAccounts(ledger.id);
+  myAccounts.forEach(function(a){
     if(a.archived||a.includeInAssets===false)return;
     var v=convert(accountBalance(a),a.currency,base);
     if(v>=0)pos+=v;else negSum+=v;
   });
   var edit=!!ui.accountEdit;
-  var visible=state.accounts.filter(function(a){return !a.archived});
-  var archivedCount=state.accounts.length-visible.length;
+  var visible=myAccounts.filter(function(a){return !a.archived});
+  var archivedCount=myAccounts.length-visible.length;
   function accRow(a,idx,groupLen){
     var bal=accountBalance(a);
     var conv=a.currency!==base?'<span class="tiny muted" style="display:block">≈ '+esc(fmtMoney(convert(bal,a.currency,base),base))+"</span>":"";
     var main='<button class="listrow" data-action="'+(edit?"edit-account":"account-detail")+'" data-id="'+esc(a.id)+'" '+
       'aria-label="'+(edit?"編輯帳戶 ":"查看帳戶每月結餘 ")+esc(a.name)+'">'+
-      '<span class="ic" style="background:'+esc(a.color||"#0e7c86")+'26">'+esc(a.icon||"💵")+"</span>"+
+      '<span class="ic" style="background:'+esc(a.color||"#0e7c86")+'26">'+esc(accountIcon(a))+"</span>"+
       '<span class="grow"><b>'+esc(a.name)+'</b><span class="small muted" style="display:block">'+
         esc(a.currency)+(a.includeInAssets===false?" · 不計入資產":"")+
         (a.type==="investment"
@@ -9173,7 +9326,7 @@ function viewAccounts(){
     '<div class="sumcard"><div class="lab">負債／應繳</div><div class="val num neg">'+esc(fmtMoney(negSum,base))+"</div></div></div>"+
   (edit?'<p class="small muted" style="margin:0 2px 10px">編輯模式：點帳戶進入設定畫面，右邊 ↑ ↓ 調整同群組內的排序；按「完成」回到看每月結餘。已封存帳戶在「更多」裡管理。</p>'
     :(archivedCount?'<p class="small muted" style="margin:0 2px 10px">已封存的 '+archivedCount+' 個帳戶不在這裡顯示，可到「更多」移出封存。</p>':""))+
-  (groupCards||'<section class="card"><div class="empty">還沒有帳戶</div></section>');
+  (groupCards||'<section class="card"><div class="empty"><span class="big">👛</span>這個帳本還沒有帳戶，點右上角「＋ 新增帳戶」建立（每個帳本的帳戶各自獨立）</div></section>');
 }
 
 
@@ -9236,7 +9389,7 @@ function tradeHistoryRow(acc,t){
 }
 function viewInvestment(){
   var base=activeLedger().baseCurrency;
-  var accs=investmentAccounts();
+  var accs=investmentAccounts(activeLedger().id);
   /* 第三層：單一持股 */
   if(ui.investAccountId&&ui.investSymbol){
     var acc3=accountById(ui.investAccountId);
@@ -9252,7 +9405,7 @@ function viewInvestment(){
             'aria-label="回到持股列表">‹ 持股</button>'+
           '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
             esc(h.symbol)+(h.name?" "+esc(h.name):"")+"</span></h1>"+
-        '<p class="small muted" style="margin:0 2px 10px">'+esc(acc3.icon||"📈")+" "+
+        '<p class="small muted" style="margin:0 2px 10px">'+esc(accountIcon(acc3))+" "+
           esc(acc3.name)+" · "+esc(acc3.currency)+"</p>"+
         '<div class="summary sum3">'+
           '<div class="sumcard"><div class="lab">持有股數</div><div class="val num">'+
@@ -9315,12 +9468,12 @@ function viewInvestment(){
         '<button class="btn ghost sm" data-action="inv-back" style="margin-left:0" '+
           'aria-label="回到投資帳戶列表">‹ 投資</button>'+
         '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
-          esc(acc2.icon||"📈")+" "+esc(acc2.name)+"</span>"+
+          esc(accountIcon(acc2))+" "+esc(acc2.name)+"</span>"+
         '<span class="title-actions"><button class="btn ghost sm" data-action="edit-account" '+
           'data-id="'+esc(acc2.id)+'">編輯帳戶</button></span></h1>'+
       invSummaryCards(sum2.marketValue,sum2.cost,sum2.unrealized,sum2.unrealizedPct,acc2.currency)+
       '<p class="small muted" style="margin:0 2px 10px">交割帳戶：'+
-        (settle2?esc(settle2.icon||"")+" "+esc(settle2.name):"未設定（買賣不自動扣款，可點編輯帳戶設定）")+
+        (settle2?esc(accountIcon(settle2))+" "+esc(settle2.name):"未設定（買賣不自動扣款，可點編輯帳戶設定）")+
         (acc2.settlementAccountNo?" · 交割帳號末四碼 "+esc(String(acc2.settlementAccountNo).slice(-4)):"")+
         " · 已實現 "+(sum2.realized>0?"+":"")+esc(fmtMoney(sum2.realized,acc2.currency))+
         " · 累計股息 "+esc(fmtMoney(sum2.dividends,acc2.currency))+"</p>"+
@@ -9343,7 +9496,7 @@ function viewInvestment(){
     var cls=s.unrealized>0?"pos":s.unrealized<0?"neg":"";
     return '<button class="listrow" data-action="inv-account" data-id="'+esc(a.id)+
       '" aria-label="查看投資帳戶 '+esc(a.name)+' 持股">'+
-      '<span class="ic" style="background:'+esc(a.color||"#0e7c86")+'26">'+esc(a.icon||"📈")+"</span>"+
+      '<span class="ic" style="background:'+esc(a.color||"#0e7c86")+'26">'+esc(accountIcon(a))+"</span>"+
       '<span class="grow"><b>'+esc(a.name)+"</b>"+
       '<span class="small muted" style="display:block">'+esc(a.currency)+" · 持股 "+
         s.open.length+" 檔 · 交割："+(settle?esc(settle.name):"未設定")+"</span>"+
@@ -9372,17 +9525,31 @@ function viewInvestment(){
 
 /* ---------------- 股票交易編輯器 ---------------- */
 var invCtx=null;
+/* 交割帳戶只出現銀行：同帳本、類型是銀行的帳戶（已封存的除非正是目前選的，
+   否則不出現）。帳戶編輯與股票交易共用。 */
+function settlementBankOptions(ledgerId,excludeId,selectedId){
+  return sortedAccounts(state.accounts.filter(function(a){
+    return a.ledgerId===ledgerId&&accountTypeKey(a)==="bank"&&
+      a.id!==excludeId&&(!a.archived||a.id===selectedId);
+  })).map(function(a){
+    return '<option value="'+esc(a.id)+'"'+(a.id===selectedId?" selected":"")+">"+
+      esc(accountIcon(a))+" "+esc(a.name)+"（銀行 · "+esc(a.currency)+"）</option>";
+  }).join("");
+}
 function settlementOptions(acc,selectedId){
   var opts='<option value=""'+(!selectedId?" selected":"")+
     ">未設定（用投資帳戶現金，不自動扣款）</option>";
-  opts+=sortedAccounts(state.accounts.filter(function(a){
-    return a.id!==acc.id&&(!a.archived||a.id===selectedId);
-  })).map(function(a){
-    return '<option value="'+esc(a.id)+'"'+(a.id===selectedId?" selected":"")+">"+
-      esc(a.icon||"")+" "+esc(a.name)+"（"+esc(ACCOUNT_TYPES[accountTypeKey(a)])+" · "+
-      esc(a.currency)+"）</option>";
-  }).join("");
+  opts+=settlementBankOptions(acc.ledgerId,acc.id,selectedId);
   return opts;
+}
+/* 目前設定的交割帳戶若不是同帳本銀行（舊資料），提醒儲存後會清除 */
+function settlementWarningHtml(acc,selectedId){
+  var cur=selectedId?accountById(selectedId):null;
+  if(!cur)return "";
+  if(accountTypeKey(cur)==="bank"&&cur.ledgerId===acc.ledgerId)return "";
+  return '<p class="small" style="margin:0 0 10px;color:var(--coral)">⚠️ 目前交割帳戶「'+
+    esc(cur.name)+'」不是這個帳本的銀行帳戶，交割帳戶現在只選銀行；'+
+    "儲存後會改成未設定，請改選一個銀行帳戶。</p>";
 }
 function openStockTradeEditor(kind,accountId,symbol,tradeId){
   var acc=accountById(accountId);
@@ -9406,7 +9573,7 @@ function openStockTradeEditor(kind,accountId,symbol,tradeId){
     '<input id="invNote" value="'+esc(t?t.note||"":"")+'"></div>';
   var actions='<div class="actions"><button class="btn ghost" data-action="close-modal">取消</button>'+
     '<button class="btn" data-action="inv-trade-save">儲存</button></div>';
-  var html=head;
+  var html=head+settlementWarningHtml(acc,t?t.settlementAccountId:acc.settlementAccountId);
   if(kind==="buy"||kind==="sell"){
     var tradeDate=t?t.tradeDate:today;
     html+=symField+
@@ -9436,7 +9603,7 @@ function openStockTradeEditor(kind,accountId,symbol,tradeId){
     (kind==="sell"
       ?'<p class="small muted" style="margin:-4px 0 10px"><button class="btn ghost sm" '+
         'data-action="inv-recalc-fee">依設定重新計算手續費與證交稅</button></p>':"")+
-    '<div class="field"><label for="invSettlement">交割帳戶</label>'+
+    '<div class="field"><label for="invSettlement">交割帳戶（銀行）</label>'+
       '<select id="invSettlement">'+
         settlementOptions(acc,t?t.settlementAccountId:acc.settlementAccountId)+"</select></div>"+
     '<p class="small" id="invSummary" style="margin:0 0 10px;line-height:1.7"></p>'+
@@ -9456,7 +9623,7 @@ function openStockTradeEditor(kind,accountId,symbol,tradeId){
         esc(acc.currency)+'）</label>'+
       '<input id="invDividendFee" type="number" step="any" min="0" inputmode="decimal" value="'+
         esc(t&&+t.fee?+t.fee:"")+'" placeholder="沒有就留空，例如：10"></div>'+
-    '<div class="field"><label for="invSettlement">現金股利入帳帳戶</label>'+
+    '<div class="field"><label for="invSettlement">現金股利入帳帳戶（銀行）</label>'+
       '<select id="invSettlement">'+
         settlementOptions(acc,t?t.settlementAccountId:acc.settlementAccountId)+"</select></div>"+
     '<p class="small" id="invSummary" style="margin:0 0 10px;line-height:1.7"></p>'+
@@ -9577,7 +9744,7 @@ function saveStockTrade(){
     accountId:acc.id,kind:kind,symbol:symbol,
     name:invFormVal("invName").trim(),
     tradeDate:tradeDate,note:invFormVal("invNote").trim(),
-    ledgerId:existing?existing.ledgerId:activeLedger().id,
+    ledgerId:existing?existing.ledgerId:(acc.ledgerId||activeLedger().id),
     createdAt:existing?existing.createdAt:Date.now(),
     updatedAt:Date.now()
   };
@@ -9785,7 +9952,7 @@ function viewManage(){
     var n=ledgerTx(l.id).length;
     return '<button class="listrow" data-action="edit-ledger" data-id="'+esc(l.id)+'">'+
       '<span class="ic" style="background:'+esc(l.color||"#0e7c86")+'26">'+esc(l.icon||"🐟")+"</span>"+
-      '<span class="grow"><b>'+esc(l.name)+'</b><span class="small muted" style="display:block">基準幣別 '+esc(l.baseCurrency)+" · "+n+" 筆紀錄"+
+      '<span class="grow"><b>'+esc(l.name)+'</b><span class="small muted" style="display:block">基準幣別 '+esc(l.baseCurrency)+" · "+n+" 筆紀錄 · "+ledgerAccounts(l.id).length+" 個帳戶"+
       (l.id===activeLedger().id?" · 使用中":"")+"</span></span><span aria-hidden=\"true\">›</span></button>";
   }).join("");
   function catChip(c){
@@ -9815,7 +9982,7 @@ function viewManage(){
   }).join("");
   return '<h1 class="viewtitle">帳本與分類</h1>'+
   '<section class="card"><div class="row"><h2 class="grow">📚 帳本</h2><button class="btn sm" data-action="edit-ledger">＋ 新增帳本</button></div>'+
-    '<p class="small muted">日常一本、出國旅行一本，各自有基準幣別（例如日本行用 JPY）。帳戶是共用的，餘額會一起計算。</p>'+ledgerRows+"</section>"+
+    '<p class="small muted">日常一本、出國旅行一本，各自有基準幣別（例如日本行用 JPY），帳戶也是各自獨立的：切換帳本只會看到該帳本的帳戶與淨資產。新增帳本會先建立現金／銀行／信用卡／電子錢包，之後可自行增刪；舊帳戶已依使用紀錄歸到最常使用的帳本，想調整到編輯帳戶改「所屬帳本」。</p>'+ledgerRows+"</section>"+
   '<section class="card"><div class="row"><h2 class="grow">🏷️ 分類</h2>'+
     '<button class="btn sm" data-action="edit-category">＋ 新增大類別</button></div>'+
     '<p class="small muted">像天天記帳一樣分兩層：大類別（例如「必要」「飲食」）底下放小類別（例如「電話網路」「午餐」）。記帳選小類別，圖表可以依大類別看花費；點小類別可以編輯或搬到別的大類別。沒有大類別的分類會放在「未分類」底下，不會自己變成大類別。</p>'+
@@ -9932,11 +10099,11 @@ function viewMore(){
     return '<option value="'+o[0]+'"'+(ds.monthStartAdjust===o[0]?" selected":"")+">"+o[1]+"</option>";
   }).join("");
   var curPk=currentPeriodKey();
-  var archived=sortedAccounts(state.accounts.filter(function(a){return a.archived}));
+  var archived=sortedAccounts(ledgerAccounts(activeLedger().id).filter(function(a){return a.archived}));
   var archivedRows=archived.map(function(a){
     var bal=accountBalance(a);
     return '<div class="listrow">'+
-      '<span class="ic" style="background:'+esc(a.color||"#0e7c86")+'26">'+esc(a.icon||"💵")+"</span>"+
+      '<span class="ic" style="background:'+esc(a.color||"#0e7c86")+'26">'+esc(accountIcon(a))+"</span>"+
       '<span class="grow"><b>'+esc(a.name)+'</b><span class="small muted" style="display:block">'+
         esc(ACCOUNT_TYPES[accountTypeKey(a)])+" · "+esc(a.currency)+"</span></span>"+
       '<b class="num '+(bal<0?"neg":"")+'">'+esc(fmtMoney(bal,a.currency))+"</b>"+
@@ -9993,8 +10160,8 @@ function viewMore(){
     '<button class="btn ghost sm" data-action="inv-download-symbols">⬇ 下載 stock-symbols.json</button>'+
     '</div></section>'+
     '<section class="card" aria-label="已封存帳戶"><h2>🗄️ 已封存帳戶</h2>'+
-    '<p class="small muted" style="margin:4px 0 6px">封存的帳戶不會出現在記帳／帳戶頁面，舊紀錄保留；要恢復使用就移出封存。</p>'+
-    (archivedRows||'<p class="small muted" style="margin:0 2px">目前沒有已封存帳戶。</p>')+
+    '<p class="small muted" style="margin:4px 0 6px">這裡是目前帳本「'+esc(activeLedger().name)+'」的封存帳戶（切換帳本可管理其他帳本的）。封存的帳戶不會出現在記帳／帳戶頁面，舊紀錄保留；要恢復使用就移出封存。</p>'+
+    (archivedRows||'<p class="small muted" style="margin:0 2px">這個帳本目前沒有已封存帳戶。</p>')+
     "</section>"+
     '<section class="card" aria-label="顯示與主畫面"><h2>📱 顯示與主畫面</h2>'+
     '<p class="small muted" style="margin:4px 0 10px">'+
@@ -10113,13 +10280,19 @@ function currencyOptions(selected,short){
     return '<option value="'+c.code+'"'+(c.code===selected?" selected":"")+">"+c.code+(short?"":" "+c.name)+"</option>";
   }).join("");
 }
-function accountOptions(selected,excludeId){
-  var usable=state.accounts.filter(function(a){return !a.archived||a.id===selected});
+function accountOptions(selected,excludeId,ledgerId){
+  var usable=state.accounts.filter(function(a){
+    if(a.id===selected)return true; /* 舊紀錄的帳戶即使跨帳本也保留，避免編輯時被換掉 */
+    if(ledgerId&&a.ledgerId!==ledgerId)return false;
+    return !a.archived;
+  });
   return groupedAccounts(usable).map(function(g){
     return '<optgroup label="'+esc(ACCOUNT_TYPE_ICONS[g.type]+" "+ACCOUNT_TYPES[g.type])+'">'+
       g.items.map(function(a){
+        var otherLedger=ledgerId&&a.ledgerId!==ledgerId
+          ?" · "+ledgerById(a.ledgerId).name:"";
         return '<option value="'+esc(a.id)+'"'+(a.id===selected?" selected":"")+(a.id===excludeId?" disabled":"")+">"+
-          esc(a.icon||"")+" "+esc(a.name)+"（"+esc(a.currency)+"）</option>";
+          esc(accountIcon(a))+" "+esc(a.name)+"（"+esc(a.currency)+esc(otherLedger)+"）</option>";
       }).join("")+"</optgroup>";
   }).join("");
 }
@@ -10149,7 +10322,8 @@ function openTxEditor(txId,preset){
     return;
   }
   var ledger=t?ledgerById(t.ledgerId):activeLedger();
-  var firstAcc=state.accounts.filter(function(a){return !a.archived})[0]||state.accounts[0];
+  var ledgerAccs=ledgerAccounts(ledger.id);
+  var firstAcc=ledgerAccs.filter(function(a){return !a.archived})[0]||ledgerAccs[0];
   var type=t?t.type:(preset.type||"expense");
   var cats=pickableCategories(type==="income"?"income":"expense");
   draft={
@@ -10167,7 +10341,7 @@ function openTxEditor(txId,preset){
     note:t?t.note||"":"",tags:t?(t.tags||[]).join(", "):"",showCats:false,showMore:false,showKeypad:true
   };
   if(draft.type==="transfer"&&!draft.toAccountId){
-    var other=state.accounts.filter(function(a){return !a.archived&&a.id!==draft.accountId})[0];
+    var other=ledgerAccounts(draft.ledgerId).filter(function(a){return !a.archived&&a.id!==draft.accountId})[0];
     draft.toAccountId=other?other.id:null;
   }
   renderTxEditor();
@@ -10294,14 +10468,14 @@ function renderTxEditor(){
       :"")+
     (isTr
       ?'<div class="compact-grid">'+
-        '<div class="compact-field"><label for="txAccount">轉出帳戶</label><select id="txAccount" aria-label="轉出帳戶">'+accountOptions(draft.accountId)+"</select></div>"+
-        '<div class="compact-field"><label for="txToAccount">轉入帳戶</label><select id="txToAccount" aria-label="轉入帳戶">'+accountOptions(draft.toAccountId,draft.accountId)+"</select></div></div>"+
+        '<div class="compact-field"><label for="txAccount">轉出帳戶</label><select id="txAccount" aria-label="轉出帳戶">'+accountOptions(draft.accountId,null,draft.ledgerId)+"</select></div>"+
+        '<div class="compact-field"><label for="txToAccount">轉入帳戶</label><select id="txToAccount" aria-label="轉入帳戶">'+accountOptions(draft.toAccountId,draft.accountId,draft.ledgerId)+"</select></div></div>"+
         '<div class="compact-grid">'+dateField+
         '<div class="compact-field"><label for="txToAmount">收到金額（'+esc(toAcc?toAcc.currency:"")+'，空白自動換算）</label>'+
         '<input id="txToAmount" type="number" aria-label="轉入帳戶收到金額" step="any" min="0" placeholder="自動換算" value="'+esc(draft.toAmount)+'"></div></div>'
       :'<div class="compact-grid">'+
         '<div class="compact-field"><label for="txAccount">'+(draft.type==="expense"?"付款帳戶":"入帳帳戶")+'</label>'+
-        '<select id="txAccount" aria-label="帳戶">'+accountOptions(draft.accountId)+"</select></div>"+dateField+"</div>")+
+        '<select id="txAccount" aria-label="帳戶">'+accountOptions(draft.accountId,null,draft.ledgerId)+"</select></div>"+dateField+"</div>")+
     '<div class="note-row"><span aria-hidden="true">📝</span>'+
       '<input id="txNote" type="text" aria-label="備註" placeholder="備註（例如：一蘭拉麵）" value="'+esc(draft.note)+'"></div>'+
     '<button class="more-toggle" data-action="tx-more" aria-expanded="'+draft.showMore+'">'+
@@ -10335,7 +10509,7 @@ function setTxType(type){
     var a=accountById(draft.accountId);
     if(a)draft.currency=a.currency;
     if(!draft.toAccountId||draft.toAccountId===draft.accountId){
-      var o=state.accounts.filter(function(x){return !x.archived&&x.id!==draft.accountId})[0];
+      var o=ledgerAccounts(draft.ledgerId).filter(function(x){return !x.archived&&x.id!==draft.accountId})[0];
       draft.toAccountId=o?o.id:null;
     }
   }
@@ -10375,7 +10549,7 @@ function bindTxEditorEvents(){
     var a=accountById(acc.value);
     if(draft.type!=="transfer"&&a&&!draft.id){draft.currency=a.currency;draft.rate=null}
     if(draft.type==="transfer"&&draft.toAccountId===draft.accountId){
-      var other=state.accounts.filter(function(x){return !x.archived&&x.id!==draft.accountId})[0];
+      var other=ledgerAccounts(draft.ledgerId).filter(function(x){return !x.archived&&x.id!==draft.accountId})[0];
       draft.toAccountId=other?other.id:null;draft.toAmountEdited=false;draft.toAmount="";
     }
     renderTxEditor();
@@ -10389,7 +10563,22 @@ function bindTxEditorEvents(){
   var toAmt=$("#txToAmount");
   if(toAmt)toAmt.addEventListener("input",function(){draft.toAmount=toAmt.value;draft.toAmountEdited=true});
   var led=$("#txLedger");
-  if(led)led.addEventListener("change",function(){collectDraft();draft.ledgerId=led.value;draft.rate=null;renderTxEditor()});
+  if(led)led.addEventListener("change",function(){
+    collectDraft();draft.ledgerId=led.value;draft.rate=null;
+    /* 帳戶是帳本獨立的：換帳本就換成新帳本的帳戶 */
+    var accs=ledgerAccounts(draft.ledgerId).filter(function(a){return !a.archived});
+    var cur=accountById(draft.accountId);
+    if(!cur||cur.ledgerId!==draft.ledgerId){
+      draft.accountId=accs[0]?accs[0].id:null;
+      if(!draft.id&&accs[0])draft.currency=accs[0].currency;
+    }
+    var toCur=accountById(draft.toAccountId);
+    if(!toCur||toCur.ledgerId!==draft.ledgerId||draft.toAccountId===draft.accountId){
+      var other=accs.filter(function(a){return a.id!==draft.accountId})[0];
+      draft.toAccountId=other?other.id:null;draft.toAmountEdited=false;draft.toAmount="";
+    }
+    renderTxEditor();
+  });
 }
 function updateConvertNote(){
   var el=$("#convertNote");if(!el||!draft)return;
@@ -10409,7 +10598,7 @@ function saveTx(){
   collectDraft();
   var amount=evalAmountExpr(draft.amount);
   if(isNaN(amount)||amount<0){toast("請輸入 0 或大於 0 的金額");return}
-  if(!draft.accountId){toast("請先建立帳戶");return}
+  if(!draft.accountId){toast("這個帳本還沒有帳戶，請先到「記帳 → 帳戶」新增");return}
   if(!draft.date){toast("請選擇日期");return}
   var ledger=ledgerById(draft.ledgerId),base=ledger.baseCurrency;
   var fromAcc=accountById(draft.accountId);
@@ -10456,18 +10645,12 @@ function openAccountEditor(id,preset){
   var feeCfg=a?normalizeFeeConfig(a.feeConfig||state.settings.investmentFees)
               :normalizeFeeConfig(state.settings.investmentFees);
   var feeMode=a&&a.feeMode==="custom"?"custom":"global";
+  var accLedgerId=a?a.ledgerId:activeLedger().id;
   var settleOpts='<option value="">未設定（買賣不自動扣款）</option>'+
-    sortedAccounts(state.accounts.filter(function(x){
-      return (!id||x.id!==id)&&(!x.archived||(a&&x.id===a.settlementAccountId));
-    })).map(function(x){
-      return '<option value="'+esc(x.id)+'"'+
-        (a&&x.id===a.settlementAccountId?" selected":"")+">"+
-        esc(x.icon||"")+" "+esc(x.name)+"（"+esc(ACCOUNT_TYPES[accountTypeKey(x)])+" · "+
-        esc(x.currency)+"）</option>";
-    }).join("");
+    settlementBankOptions(accLedgerId,id,a?a.settlementAccountId:null);
   var invFields='<div id="invAccountFields"'+(presetType==="investment"?"":' style="display:none"')+">"+
     '<h3 class="muted" style="margin:16px 0 8px">📈 投資帳戶設定</h3>'+
-    '<div class="field"><label for="fSettlementAccount">交割帳戶（買賣扣款／入帳的帳戶）</label>'+
+    '<div class="field"><label for="fSettlementAccount">交割帳戶（同帳本的銀行帳戶）</label>'+
       '<select id="fSettlementAccount">'+settleOpts+"</select></div>"+
     '<div class="field"><label for="fSettlementNo">交割帳號（選填，銀行帳號）</label>'+
       '<input id="fSettlementNo" value="'+esc(a?a.settlementAccountNo||"":"")+
@@ -10482,13 +10665,14 @@ function openAccountEditor(id,preset){
       '<p class="small muted" style="margin:0">手續費＝成交金額 × 費率 × 折扣倍率，'+
         "依小數處理取整，不低於最低手續費；賣出另外加證交稅。</p>"+
       feeFieldsHtml("fFee",feeCfg)+"</div>"+
+    (a?settlementWarningHtml(a,a.settlementAccountId):"")+
     '<p class="small muted">期初餘額視為還沒買股票的現金；買進後投資帳戶餘額會以股票市值＋未投資現金計算。</p>'+
     "</div>";
   openModal("<h2>"+(a?"編輯帳戶":"新增帳戶")+'<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
     '<div class="grid2"><div class="field"><label for="fName">名稱</label><input id="fName" value="'+esc(a?a.name:"")+'" placeholder="例如：玉山銀行"></div>'+
-    '<div class="field"><label for="fIcon">圖示（emoji）</label><input id="fIcon" value="'+esc(a?a.icon:(ACCOUNT_TYPE_ICONS[presetType]||"💵"))+'" maxlength="4"></div></div>'+
-    '<div class="grid2"><div class="field"><label for="fType">類型</label><select id="fType">'+
-      Object.keys(ACCOUNT_TYPES).map(function(k){return '<option value="'+k+'"'+(presetType===k?" selected":"")+">"+ACCOUNT_TYPES[k]+"</option>"}).join("")+"</select></div>"+
+    '<div class="field"><label for="fLedger">所屬帳本</label><select id="fLedger">'+ledgerOptions(accLedgerId)+"</select></div></div>"+
+    '<div class="grid2"><div class="field"><label for="fType">類型（圖示跟著類型 <span id="fTypeIcon">'+esc(ACCOUNT_TYPE_ICONS[presetType]||"🧺")+'</span>）</label><select id="fType">'+
+      Object.keys(ACCOUNT_TYPES).map(function(k){return '<option value="'+k+'"'+(presetType===k?" selected":"")+">"+ACCOUNT_TYPE_ICONS[k]+" "+ACCOUNT_TYPES[k]+"</option>"}).join("")+"</select></div>"+
     '<div class="field"><label for="fCurrency">幣別</label><select id="fCurrency">'+currencyOptions(a?a.currency:"TWD")+"</select></div></div>"+
     '<div class="field"><label for="fOpening">期初餘額（開始記帳前帳戶裡已有的錢）</label>'+
     '<input id="fOpening" type="number" step="any" value="'+esc(a?a.opening:0)+'"></div>'+
@@ -10586,8 +10770,8 @@ function openRecurringEditor(id){
     '<div class="field"><label for="fCategory">分類</label><select id="fCategory">'+catOpts+"</select></div></div>"+
     '<div class="grid2"><div class="field"><label for="fAmount">金額</label><input id="fAmount" type="number" step="any" min="0" value="'+esc(r?r.amount:"")+'"></div>'+
     '<div class="field"><label for="fCurrency">幣別</label><select id="fCurrency">'+currencyOptions(r?r.currency:ledger.baseCurrency)+"</select></div></div>"+
-    '<div class="grid2"><div class="field"><label for="fAccount">帳戶</label><select id="fAccount">'+accountOptions(r?r.accountId:(state.accounts[0]||{}).id)+"</select></div>"+
-    '<div class="field"><label for="fToAccount">轉入帳戶（轉帳時）</label><select id="fToAccount">'+accountOptions(r?r.toAccountId:null)+"</select></div></div>"+
+    '<div class="grid2"><div class="field"><label for="fAccount">帳戶</label><select id="fAccount">'+accountOptions(r?r.accountId:((ledgerAccounts(ledger.id).filter(function(a){return !a.archived})[0]||{}).id),null,ledger.id)+"</select></div>"+
+    '<div class="field"><label for="fToAccount">轉入帳戶（轉帳時）</label><select id="fToAccount">'+accountOptions(r?r.toAccountId:null,null,ledger.id)+"</select></div></div>"+
     '<div class="grid3"><div class="field"><label for="fFreq">頻率</label><select id="fFreq">'+
       Object.keys(FREQ_LABEL).map(function(k){return '<option value="'+k+'"'+((r?r.frequency:"monthly")===k?" selected":"")+">"+FREQ_LABEL[k]+"</option>"}).join("")+"</select></div>"+
     '<div class="field"><label for="fInterval">每幾次</label><input id="fInterval" type="number" min="1" max="12" value="'+esc(r?r.interval:1)+'"></div>'+
@@ -10608,12 +10792,19 @@ function saveForm(){
     if(id&&accType!=="investment"&&(state.investments||[]).some(function(t){
       return t.accountId===id})){
       toast("這個帳戶已有股票交易紀錄，不能改成其他類型；先到投資頁刪除紀錄");return}
-    var data={name:name,icon:formVal("fIcon").trim()||"💵",type:accType,
+    var accLedgerId=formVal("fLedger")||activeLedger().id;
+    if(!state.ledgers.some(function(l){return l.id===accLedgerId}))
+      accLedgerId=activeLedger().id;
+    var data={name:name,icon:ACCOUNT_TYPE_ICONS[accType]||"🧺",type:accType,
+      ledgerId:accLedgerId,
       currency:formVal("fCurrency"),opening:parseFloat(formVal("fOpening"))||0,
       includeInAssets:formChecked("fInclude"),archived:id?formChecked("fArchived"):false};
     if(accType==="investment"){
       data.settlementAccountId=formVal("fSettlementAccount")||null;
-      if(data.settlementAccountId===id)data.settlementAccountId=null;
+      var settleAcc=data.settlementAccountId?accountById(data.settlementAccountId):null;
+      if(!settleAcc||settleAcc.id===id||accountTypeKey(settleAcc)!=="bank"||
+         settleAcc.ledgerId!==accLedgerId)
+        data.settlementAccountId=null;
       data.settlementAccountNo=formVal("fSettlementNo").trim();
       data.feeMode=formVal("fFeeMode")==="custom"?"custom":"global";
       if(data.feeMode==="custom"){
@@ -10637,6 +10828,15 @@ function saveForm(){
       var nl={id:uid("ledger"),name:lname,baseCurrency:base,icon:formVal("fIcon").trim()||"🐟",
         color:PALETTE[state.ledgers.length%PALETTE.length],createdAt:Date.now()};
       state.ledgers.push(nl);state.settings.activeLedgerId=nl.id;
+      /* 每個帳本有自己的帳戶：新帳本先給現金／銀行／信用卡／電子錢包，
+         幣別跟帳本基準幣別，之後可自行增刪改名 */
+      [["現金","cash","#1d9e75"],["銀行帳戶","bank","#4a90d9"],
+       ["信用卡","credit","#7c6bd9"],["電子錢包","ewallet","#e8930c"]]
+      .forEach(function(d){
+        state.accounts.push({id:uid("acc"),ledgerId:nl.id,name:d[0],type:d[1],
+          currency:base,opening:0,icon:ACCOUNT_TYPE_ICONS[d[1]],color:d[2],
+          archived:false,includeInAssets:true});
+      });
     }
   }else if(kind==="category"){
     var cname=formVal("fName").trim();if(!cname){toast("請輸入分類名稱");return}
@@ -10713,6 +10913,21 @@ function deleteForm(){
       });
       state.budgets=state.budgets.filter(function(b){return b.ledgerId!==id});
       state.recurring=state.recurring.filter(function(r){return r.ledgerId!==id});
+      state.accounts=state.accounts.filter(function(a){
+        if(a.ledgerId!==id)return true;
+        var usedElsewhere=state.transactions.some(function(t){
+              return t.accountId===a.id||t.toAccountId===a.id})||
+          state.recurring.some(function(r){
+              return r.accountId===a.id||r.toAccountId===a.id})||
+          (state.investments||[]).some(function(t){
+              return t.accountId===a.id||t.settlementAccountId===a.id});
+        if(usedElsewhere&&otherLedger){a.ledgerId=otherLedger.id;return true}
+        return false;
+      });
+      state.accounts.forEach(function(a){
+        if(a.settlementAccountId&&!accountById(a.settlementAccountId))
+          a.settlementAccountId=null;
+      });
       state.ledgers=state.ledgers.filter(function(l){return l.id!==id});
       if(state.settings.activeLedgerId===id)state.settings.activeLedgerId=state.ledgers[0].id;
     }else if(kind==="category"){
@@ -10731,7 +10946,7 @@ function deleteForm(){
     }
     formCtx=null;closeModal();commit({scrollY:modalReturnScrollY||0});toast("已刪除");
   };
-  var names={account:"帳戶",ledger:"帳本（裡面的紀錄、預算、週期收支會一起刪除）",category:"分類",budget:"預算",recurring:"週期收支"};
+  var names={account:"帳戶",ledger:"帳本（裡面的紀錄、帳戶、預算、週期收支會一起刪除；投資帳戶會改掛到剩下的帳本）",category:"分類",budget:"預算",recurring:"週期收支"};
   confirmModal("確定刪除？","要刪除這個"+names[kind]+"嗎？刪除後會同步到雲端，無法復原。","刪除",doDelete,true);
 }
 
@@ -11039,7 +11254,7 @@ function prepareCsvImport(parsed,fileName){
   var accMap={},accList=[];
   var noteAccount=function(name,currency){
     if(!accMap[name]){
-      var exact=state.accounts.filter(function(a){return a.name===name})[0];
+      var exact=ledgerAccounts(activeLedger().id).filter(function(a){return a.name===name})[0];
       accMap[name]={name:name,count:0,currencies:{},
         defaultTarget:exact?exact.id:"new",exact:!!exact};
       accList.push(accMap[name]);
@@ -11157,7 +11372,9 @@ function csvStatsHtml(stats){
 }
 function openCsvImportPreview(ctx){
   csvImportCtx=ctx;
-  var stats=csvImportStats(ctx,true);
+  if(!ctx.ledgerId)ctx.ledgerId=activeLedger().id;
+  var importLedger=ledgerById(ctx.ledgerId);
+  var stats=csvImportStats(ctx,ctx.skipDup!==false);
   var issueCounts={};
   ctx.issues.forEach(function(x){issueCounts[x.reason]=(issueCounts[x.reason]||0)+1});
   var issueHtml=ctx.issues.length
@@ -11166,13 +11383,20 @@ function openCsvImportPreview(ctx){
       '<br><span class="muted">第 '+ctx.issues.slice(0,5).map(function(x){return x.line}).join("、")+" 列</span></div>"
     :"";
   var accHtml=ctx.accounts.map(function(a,idx){
-    var opts='<option value="new"'+(a.defaultTarget==="new"?" selected":"")+">➕ 建立新帳戶「"+esc(a.name)+"」（"+esc(a.mainCurrency)+"）</option>"+
-      state.accounts.map(function(acc){
-        return '<option value="'+esc(acc.id)+'"'+(a.defaultTarget===acc.id?" selected":"")+">"+
-          esc(acc.icon||"")+" "+esc(acc.name)+"（"+esc(acc.currency)+"）</option>";
+    /* 對應選項只列匯入目標帳本的帳戶；預設同名對應、沒有就建立新帳戶 */
+    var ledgerAccs=ledgerAccounts(importLedger.id);
+    var exact=ledgerAccs.filter(function(x){return x.name===a.name})[0];
+    var target=a.defaultTarget;
+    if(target!=="new"&&!ledgerAccs.some(function(x){return x.id===target}))
+      target=exact?exact.id:"new";
+    a.defaultTarget=target;
+    var opts='<option value="new"'+(target==="new"?" selected":"")+">➕ 在「"+esc(importLedger.name)+"」建立新帳戶「"+esc(a.name)+"」（"+esc(a.mainCurrency)+"）</option>"+
+      ledgerAccs.map(function(acc){
+        return '<option value="'+esc(acc.id)+'"'+(target===acc.id?" selected":"")+">"+
+          esc(accountIcon(acc))+" "+esc(acc.name)+"（"+esc(acc.currency)+"）</option>";
       }).join("");
     return '<div class="imp-acc"><div><b>'+esc(a.name)+'</b> <span class="small muted">'+a.count+" 筆"+
-      (a.exact?" · 已有同名帳戶":"")+'</span></div>'+
+      (exact?" · 這個帳本已有同名帳戶":"")+'</span></div>'+
       '<select class="csv-acc-map" data-idx="'+idx+'" aria-label="帳戶 '+esc(a.name)+' 的對應">'+opts+"</select></div>";
   }).join("");
   var parentHtml=(ctx.newParents&&ctx.newParents.length)
@@ -11222,14 +11446,14 @@ function openCsvImportPreview(ctx){
       csvStatsHtml(stats)+"</p>"+
     issueHtml+
     '<div class="field" style="margin-top:12px"><label for="csvLedger">匯入到哪個帳本</label>'+
-      '<select id="csvLedger" aria-label="匯入到哪個帳本">'+ledgerOptions(activeLedger().id)+"</select></div>"+
+      '<select id="csvLedger" aria-label="匯入到哪個帳本">'+ledgerOptions(importLedger.id)+"</select></div>"+
     "<h3>帳戶對應</h3>"+(accHtml||'<p class="small muted">沒有可匯入的紀錄。</p>')+
     '<p class="small muted">新建帳戶的期初餘額為 0，餘額會依匯入的歷史紀錄計算；若和實際餘額有差，匯入後到「帳戶」調整期初餘額即可。</p>'+
     catSection+
-    '<label class="radio-card" style="margin-top:14px"><input type="checkbox" id="csvSkipDup" checked>'+
+    '<label class="radio-card" style="margin-top:14px"><input type="checkbox" id="csvSkipDup"'+(ctx.skipDup!==false?" checked":"")+'>'+
       "<span><b>略過重複紀錄</b><span>用 UUID 判斷（沒有 UUID 時用日期＋金額＋帳戶＋分類／轉入帳戶＋備註比對），同一份檔案重複匯入不會變兩筆；已匯入的紀錄不會被更新。</span></span></label>"+
     (ctx.kind==="transfer"?""
-      :'<label class="radio-card"><input type="checkbox" id="csvParentTag">'+
+      :'<label class="radio-card"><input type="checkbox" id="csvParentTag"'+(ctx.parentTag?" checked":"")+'>'+
         "<span><b>另外把大類別加為標籤</b><span>大類別已經會建成真正的分類層級；勾選會再加上 #必要 這類標籤。</span></span></label>")+
     (ctx.otherMemberCount?'<p class="small muted">成員不是「自己」的有 '+ctx.otherMemberCount+" 筆，會加上「成員:名字」標籤保留。</p>":"")+
     (sample?'<h3 style="margin-top:16px">前幾筆預覽</h3><div class="imp-sample">'+sample+"</div>":"")+
@@ -11257,7 +11481,7 @@ function confirmCsvImport(){
     if(!src)return;
     if(sel.value==="new"){
       var meta=guessAccountMeta(src.name);
-      var acc={id:uid("acc"),name:src.name,type:meta.type,currency:src.mainCurrency,
+      var acc={id:uid("acc"),ledgerId:ledger.id,name:src.name,type:meta.type,currency:src.mainCurrency,
         opening:0,icon:meta.icon,color:PALETTE[state.accounts.length%PALETTE.length],
         archived:false,includeInAssets:true};
       state.accounts.push(acc);
@@ -11428,6 +11652,7 @@ function applyImportedState(obj,sourceLabel){
   obj.settings.investmentFees=normalizeFeeConfig(obj.settings.investmentFees);
   if(!Array.isArray(obj.settings.settlementHolidays))obj.settings.settlementHolidays=[];
   migrateCategories(obj);
+  migrateAccountLedgers(obj);
   ensureGame(obj);
   obj.settings.clientId=keepClientId||obj.settings.clientId||DEFAULT_GOOGLE_CLIENT_ID;
   obj.settings.syncMode=keepMode;obj.settings.intervalMin=keepInterval;
@@ -11721,8 +11946,11 @@ document.addEventListener("click",function(ev){
     case "chart-level":ui.chartLevel=el.getAttribute("data-level");ui.chartDrills={};render({keepScroll:true});break;
     case "chart-drill":{
       var did=el.getAttribute("data-id");
-      if(ui.chartDrills[did])delete ui.chartDrills[did];else ui.chartDrills[did]=true;
+      if(ui.chartLevel!=="parent"){ui.chartLevel="parent";ui.chartDrills[did]=true}
+      else if(ui.chartDrills[did])delete ui.chartDrills[did];
+      else ui.chartDrills[did]=true;
       render({keepScroll:true});break}
+    case "chart-cat-detail":openCategoryDetail(el.getAttribute("data-id"));break;
     case "chart-mode":ui.chartMode=el.getAttribute("data-mode");render();break;
     case "chart-year":ui.chartYear+=+el.getAttribute("data-n");render({keepScroll:true});break;
     case "chart-goto-month":ui.chartMonth=el.getAttribute("data-v");ui.chartMode="month";render();break;
@@ -11770,7 +11998,8 @@ document.addEventListener("click",function(ev){
       var mvAcc=accountById(mvId);
       if(mvAcc){
         var peers=state.accounts.filter(function(a){
-          return !a.archived&&accountTypeKey(a)===accountTypeKey(mvAcc)});
+          return !a.archived&&a.ledgerId===mvAcc.ledgerId&&
+            accountTypeKey(a)===accountTypeKey(mvAcc)});
         var peerIdx=peers.indexOf(mvAcc),swapWith=peers[peerIdx+mvDir];
         if(swapWith){
           var i1=state.accounts.indexOf(mvAcc),i2=state.accounts.indexOf(swapWith);
@@ -12075,7 +12304,9 @@ document.addEventListener("change",function(ev){
   var el=ev.target;
   if(el.id==="ledgerSelect"){
     state.settings.activeLedgerId=el.value;
-    commit();toast("已切換到「"+activeLedger().name+"」");
+    ui.accountDetail=null;ui.accountMonth=null;ui.accountEdit=false;
+    ui.investAccountId=null;ui.investSymbol=null;
+    commit();toast("已切換到「"+activeLedger().name+"」，帳戶只顯示這個帳本的");
   }else if(el.id==="listMonth"){
     ui.listMonth=el.value;render({keepScroll:true});
   }else if(el.getAttribute&&el.getAttribute("data-change")==="date-setting"){
@@ -12119,6 +12350,15 @@ document.addEventListener("change",function(ev){
   }else if(el.id==="csvImportFile"&&el.files&&el.files[0]){
     handleCsvImportFile(el.files[0]);
     el.value="";
+  }else if(el.id==="csvLedger"&&csvImportCtx){
+    $$(".csv-acc-map").forEach(function(sel){
+      var src=csvImportCtx.accounts[+sel.getAttribute("data-idx")];
+      if(src)src.defaultTarget=sel.value;
+    });
+    csvImportCtx.skipDup=!!($("#csvSkipDup")||{}).checked;
+    csvImportCtx.parentTag=!!($("#csvParentTag")||{}).checked;
+    csvImportCtx.ledgerId=el.value;
+    openCsvImportPreview(csvImportCtx);
   }else if(el.id==="csvSkipDup"){
     refreshCsvImportPreview();
   }else if(el.id==="fType"&&formCtx&&formCtx.kind==="category"){
@@ -12127,6 +12367,13 @@ document.addEventListener("change",function(ev){
   }else if(el.id==="fType"&&formCtx&&formCtx.kind==="account"){
     var invFieldsEl=document.getElementById("invAccountFields");
     if(invFieldsEl)invFieldsEl.style.display=el.value==="investment"?"":"none";
+    var typeIconEl=document.getElementById("fTypeIcon");
+    if(typeIconEl)typeIconEl.textContent=ACCOUNT_TYPE_ICONS[el.value]||"🧺";
+  }else if(el.id==="fLedger"&&formCtx&&formCtx.kind==="account"){
+    var settleSel=document.getElementById("fSettlementAccount");
+    if(settleSel)settleSel.innerHTML=
+      '<option value="">未設定（買賣不自動扣款）</option>'+
+      settlementBankOptions(el.value,formCtx.id,null);
   }else if(el.id==="fFeeMode"){
     var feeCustomEl=document.getElementById("fFeeCustom");
     if(feeCustomEl)feeCustomEl.style.display=el.value==="custom"?"":"none";
@@ -12135,22 +12382,29 @@ document.addEventListener("change",function(ev){
   }
 });
 var searchDebounce=null;
+function applySearchInput(el){
+  var isGame=el.id==="gameSearch";
+  if(isGame){ui.gameSearch=el.value;ui.gameShopLimit=60;refreshShopResults()}
+  else{ui.search=el.value;refreshListResults()}
+}
 document.addEventListener("input",function(ev){
   if(invCtx&&/^inv(Symbol|Shares|Price|Fee|Tax|SplitRatio|TradeDate|SettleDate|CashDividend|DividendFee|StockDividend)$/
       .test(ev.target.id||"")){
     updateInvForm(ev.target.id);
     return;
   }
-  var isGame=ev.target.id==="gameSearch";
-  if(ev.target.id!=="searchInput"&&!isGame)return;
-  var v=ev.target.value;
+  if(ev.target.id!=="searchInput"&&ev.target.id!=="gameSearch")return;
+  /* 中文輸入法組字中先不更新，等組字完成（compositionend）再套用，
+     才不會打到一半被重繪打斷、沒辦法完整打完 */
+  if(ev.isComposing)return;
+  var el=ev.target;
   clearTimeout(searchDebounce);
-  searchDebounce=setTimeout(function(){
-    if(isGame){ui.gameSearch=v;ui.gameShopLimit=60}else ui.search=v;
-    render();
-    var inp=$(isGame?"#gameSearch":"#searchInput");
-    if(inp){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}
-  },260);
+  searchDebounce=setTimeout(function(){applySearchInput(el)},160);
+});
+document.addEventListener("compositionend",function(ev){
+  if(ev.target.id!=="searchInput"&&ev.target.id!=="gameSearch")return;
+  clearTimeout(searchDebounce);
+  applySearchInput(ev.target);
 });
 document.addEventListener("keydown",function(ev){
   if(ev.key==="Escape")closeModal();
