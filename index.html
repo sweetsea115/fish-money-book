@@ -250,6 +250,17 @@ html.modal-open,html.modal-open body{overflow:hidden;overscroll-behavior:none}
 .seg button.on-exp{background:var(--coral);color:#fff}
 .seg button.on-inc{background:var(--green);color:#fff}
 .seg button.on-tr{background:var(--teal);color:#fff}
+.seg.seg4{grid-template-columns:repeat(4,1fr)}
+.seg.seg4 button{padding:10px 2px;font-size:.88rem}
+.seg button.on-loan{background:var(--teal);color:#fff}
+/* 借貸帳戶：分人清單與對象明細 */
+.loan-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.loan-actions .btn{min-height:50px}
+.person-ic{width:44px;height:44px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:900;background:var(--amber-soft);color:var(--amber)}
+.person-ic.owe{background:var(--coral-soft);color:var(--coral)}
+.person-ic.owed{background:var(--green-soft);color:var(--green)}
+.loan-cta{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:4px 2px}
+.loan-cta .ic{width:44px;height:44px;flex:none;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:21px;background:var(--amber-soft)}
 .amountbox{display:flex;align-items:center;gap:10px;background:var(--surface2);border:1.5px solid var(--line);border-radius:16px;padding:8px 8px 8px 16px;margin-bottom:6px}
 .amountbox input{flex:1;min-width:0;border:0;background:none;font-size:1.9rem;font-weight:800;text-align:right;font-family:"Baloo 2",sans-serif;padding:4px 2px}
 .amountbox select{border:1px solid var(--line);background:var(--surface);border-radius:11px;font-weight:900;padding:8px 6px;min-height:44px}
@@ -785,10 +796,11 @@ var CURRENCIES = [
 var PALETTE = ["#f2604c","#0e7c86","#e8930c","#1d9e75","#7c6bd9","#e5639e","#4a90d9","#8a6d3b","#5b8c5a","#c94f7c","#3aa6b9","#f2a03d"];
 
 /* 帳戶類型與圖示：圖示一律跟隨類型（現金💵 銀行🏦 信用卡💳 電子錢包👛
-   投資📈 理財🐷 其他🧺），不再讓每個帳戶自訂圖示，避免類型改了圖示沒跟上。 */
-var ACCOUNT_TYPES={cash:"現金",bank:"銀行",credit:"信用卡",ewallet:"電子錢包",investment:"投資",finance:"理財",other:"其他"};
-var ACCOUNT_TYPE_ORDER=["cash","bank","credit","ewallet","investment","finance","other"];
-var ACCOUNT_TYPE_ICONS={cash:"💵",bank:"🏦",credit:"💳",ewallet:"👛",investment:"📈",finance:"🐷",other:"🧺"};
+   投資📈 理財🐷 借貸🧾 其他🧺），不再讓每個帳戶自訂圖示，避免類型改了圖示沒跟上。
+   借貸帳戶一個就夠：裡面依對象分人，欠誰、借誰一眼看得出來（見下方借貸 helpers）。 */
+var ACCOUNT_TYPES={cash:"現金",bank:"銀行",credit:"信用卡",ewallet:"電子錢包",investment:"投資",finance:"理財",loan:"借貸",other:"其他"};
+var ACCOUNT_TYPE_ORDER=["cash","bank","credit","ewallet","investment","finance","loan","other"];
+var ACCOUNT_TYPE_ICONS={cash:"💵",bank:"🏦",credit:"💳",ewallet:"👛",investment:"📈",finance:"🐷",loan:"🧾",other:"🧺"};
 function accountTypeKey(a){return a&&ACCOUNT_TYPES[a.type]?a.type:"other"}
 function accountIcon(a){return ACCOUNT_TYPE_ICONS[accountTypeKey(a)]}
 
@@ -891,10 +903,11 @@ function seedState(){
       {id:uid("acc"),ledgerId:ledgerId,name:"現金",type:"cash",currency:"TWD",opening:0,icon:"💵",color:"#1d9e75",archived:false,includeInAssets:true},
       {id:uid("acc"),ledgerId:ledgerId,name:"銀行帳戶",type:"bank",currency:"TWD",opening:0,icon:"🏦",color:"#4a90d9",archived:false,includeInAssets:true},
       {id:uid("acc"),ledgerId:ledgerId,name:"信用卡",type:"credit",currency:"TWD",opening:0,icon:"💳",color:"#7c6bd9",archived:false,includeInAssets:true},
-      {id:uid("acc"),ledgerId:ledgerId,name:"電子錢包",type:"ewallet",currency:"TWD",opening:0,icon:"👛",color:"#e8930c",archived:false,includeInAssets:true}
+      {id:uid("acc"),ledgerId:ledgerId,name:"電子錢包",type:"ewallet",currency:"TWD",opening:0,icon:"👛",color:"#e8930c",archived:false,includeInAssets:true},
+      {id:uid("acc"),ledgerId:ledgerId,name:"借貸",type:"loan",currency:"TWD",opening:0,icon:"🧾",color:"#e8930c",archived:false,includeInAssets:true}
     ],
     categories:cats,transactions:[],budgets:[],recurring:[],rates:rates,game:freshGame(0),
-    investments:[],stockPrices:{},
+    investments:[],loans:[],loanPlans:[],stockPrices:{},
     settings:{
       activeLedgerId:ledgerId,syncMode:"auto",intervalMin:5,
       monthStartDay:1,weekStartDay:0,monthStartAdjust:"none",
@@ -969,7 +982,7 @@ function parseStoredState(raw){
     (s.settings&&typeof s.settings==="object"&&!Array.isArray(s.settings))?s.settings:{});
   s.rates=Object.assign({},base.rates,
     (s.rates&&typeof s.rates==="object")?s.rates:{});
-  ["accounts","categories","transactions","budgets","recurring","investments"].forEach(function(k){
+  ["accounts","categories","transactions","budgets","recurring","investments","loans","loanPlans"].forEach(function(k){
     s[k]=Array.isArray(s[k])?s[k].filter(function(x){return x&&typeof x==="object"}):[];
   });
   if(!s.stockPrices||typeof s.stockPrices!=="object"||Array.isArray(s.stockPrices))s.stockPrices={};
@@ -1327,9 +1340,248 @@ function accountTxBalance(acc){
   });
   return round2(bal);
 }
+/* ---------------- 借貸帳戶（一個帳戶裡分人） ----------------
+   借貸紀錄存在 state.loans，每筆掛在借貸帳戶底下並標對象（person），
+   不用為了不同人開一堆帳戶。對象餘額：正 = 他欠我（應收），負 = 我欠他（應付）。
+   四種紀錄：
+   - borrow 欠款登記：只登記我欠他多少，先不扣我的錢（有拿到現金可選入帳帳戶）；
+     確定還了再記 repay，還款時才從選的帳戶扣款。不算支出。
+   - lend   借出：從選的帳戶扣款（可選不扣款、只登記，例如代墊已記過支出），不算支出。
+   - repay  還款：從選的帳戶扣款還給對方，不算支出；可部分還款。
+   - collect 收回：對方還錢回到選的帳戶，不算收入；可部分收回。
+   現金進出同步一筆轉帳（帶 loanEntryId 標記），所以行事曆／明細看得到錢的流向，
+   但轉帳不進收支圖表與預算；借貸帳戶本身的餘額只看分人淨額，不看轉帳，
+   避免重複計算。借貸帳戶不出現在一般記帳的帳戶選單裡，只能從借貸頁操作。 */
+var LOAN_KINDS={
+  borrow:{label:"欠款登記",icon:"🔴"},
+  lend:{label:"借出",icon:"🟢"},
+  repay:{label:"還款",icon:"↩️"},
+  collect:{label:"收回",icon:"↪️"}
+};
+function loanEntries(accountId){
+  return (state.loans||[]).filter(function(e){return e.accountId===accountId});
+}
+function loanEntryById(id){
+  return (state.loans||[]).filter(function(e){return e.id===id})[0]||null;
+}
+/* 這筆對「他欠我」餘額的影響：借出／還款往正走，收回／欠款登記往負走 */
+function loanEffect(e){
+  var amt=+e.amount||0;
+  return (e.kind==="lend"||e.kind==="repay")?amt:-amt;
+}
+function loanPersonBalance(accountId,person){
+  var bal=0;
+  loanEntries(accountId).forEach(function(e){
+    if(e.person===person)bal+=loanEffect(e);
+  });
+  return round2(bal);
+}
+/* 借貸帳戶彙總：應收（別人欠我總和）、應付（我欠別人總和）、淨額、分人清單 */
+function loanSummary(acc){
+  var byPerson={},order=[];
+  loanEntries(acc.id).forEach(function(e){
+    if(!byPerson[e.person]){
+      byPerson[e.person]={person:e.person,balance:0,count:0,lastDate:"",overdue:false};
+      order.push(e.person);
+    }
+    var p=byPerson[e.person];
+    p.balance=round2(p.balance+loanEffect(e));
+    p.count++;
+    if(e.date>p.lastDate)p.lastDate=e.date;
+    if((e.kind==="borrow"||e.kind==="lend")&&e.dueDate&&e.dueDate<todayStr())
+      p.overdue=true;
+  });
+  var people=order.map(function(name){return byPerson[name]});
+  people.forEach(function(p){if(!p.balance)p.overdue=false});
+  people.sort(function(a,b){
+    var az=a.balance===0?1:0,bz=b.balance===0?1:0;
+    if(az!==bz)return az-bz;               /* 已結清排最後 */
+    if(Math.abs(a.balance)!==Math.abs(b.balance))
+      return Math.abs(b.balance)-Math.abs(a.balance);
+    return a.lastDate<b.lastDate?1:-1;
+  });
+  var receivable=0,payable=0;
+  people.forEach(function(p){
+    if(p.balance>0)receivable+=p.balance;else payable-=p.balance;
+  });
+  return {people:people,receivable:round2(receivable),payable:round2(payable),
+    net:round2((+acc.opening||0)+receivable-payable)};
+}
+function loanBalanceLabel(balance,currency){
+  if(balance>0)return "他欠我 "+fmtMoney(balance,currency);
+  if(balance<0)return "我欠他 "+fmtMoney(-balance,currency);
+  return "已結清";
+}
+/* 現金同步轉帳的標題（明細／行事曆顯示） */
+function loanTxTitle(e){
+  if(!e)return "借貸";
+  if(e.kind==="borrow")return "向"+e.person+"借入";
+  if(e.kind==="lend")return "借給"+e.person;
+  if(e.kind==="repay")return "還款給"+e.person;
+  return e.person+"還款收回";
+}
+/* 依借貸紀錄重建現金同步轉帳；沒選現金帳戶（只登記）就不產生轉帳。
+   金額以借貸帳戶幣別為準，現金帳戶不同幣別時用目前匯率換算。 */
+/* 利息的收支分類：還款利息是支出（貸款利息，沒有就建在居住生活底下），
+   收回利息是收入（利息）。本金部分永遠是轉帳，不進收支圖表。 */
+function loanInterestCategory(kind){
+  var isIncome=kind==="collect";
+  var type=isIncome?"income":"expense";
+  var names=isIncome?["利息"]:["貸款利息","利息支出"];
+  var cat=state.categories.filter(function(c){
+    return c.type===type&&names.indexOf(c.name)>=0&&c.parentId})[0]
+    ||state.categories.filter(function(c){
+      return c.type===type&&names.indexOf(c.name)>=0})[0];
+  if(cat)return cat;
+  var parentName=isIncome?"理財收入":"居住生活";
+  var parent=state.categories.filter(function(c){
+    return c.type===type&&c.name===parentName&&!c.parentId})[0];
+  cat={id:uid("cat"),name:isIncome?"利息":"貸款利息",icon:"🏦",type:type,
+    color:PALETTE[state.categories.length%PALETTE.length],archived:false,
+    parentId:parent?parent.id:null,explicitParent:!parent};
+  state.categories.push(cat);
+  return cat;
+}
+function syncLoanTx(entry,acc){
+  ["txId","interestTxId"].forEach(function(k){
+    if(entry[k]){
+      state.transactions=state.transactions.filter(function(t){return t.id!==entry[k]});
+      entry[k]=null;
+    }
+  });
+  var cash=entry.cashAccountId?accountById(entry.cashAccountId):null;
+  if(!cash||cash.id===acc.id)return;
+  var ledger=ledgerById(acc.ledgerId),base=ledger.baseCurrency;
+  /* entry.amount 是本金（影響分人餘額）；分期繳款的現金總額是 paymentAmount，
+     其中利息部分另外同步一筆支出／收入，本金部分同步轉帳。 */
+  var amt=round2(+entry.amount||0);
+  var interest=round2(+entry.interestPart||0);
+  var cashAmt=round2(convert(amt,acc.currency,cash.currency));
+  /* 錢離開我：借出、還款（現金 → 借貸）；錢回到我：借入入帳、收回（借貸 → 現金） */
+  var out=(entry.kind==="lend"||entry.kind==="repay");
+  if(amt>0){
+    var tx={
+      id:uid("tx"),ledgerId:acc.ledgerId,type:"transfer",date:entry.date,
+      amount:out?cashAmt:amt,currency:out?cash.currency:acc.currency,
+      categoryId:null,
+      accountId:out?cash.id:acc.id,toAccountId:out?acc.id:cash.id,
+      toAmount:out?amt:cashAmt,
+      accountAmount:out?cashAmt:amt,
+      baseAmount:round2(convert(amt,acc.currency,base)),
+      note:loanTxTitle(entry)+(entry.planId&&entry.installmentNo
+        ?"・第 "+entry.installmentNo+" 期本金":"")+(entry.note?"・"+entry.note:""),
+      tags:["借貸"],loanEntryId:entry.id,
+      createdAt:entry.createdAt||Date.now(),updatedAt:Date.now()
+    };
+    state.transactions.push(tx);
+    entry.txId=tx.id;
+  }
+  if(interest>0&&(entry.kind==="repay"||entry.kind==="collect")){
+    var cat=loanInterestCategory(entry.kind);
+    var intCashAmt=round2(convert(interest,acc.currency,cash.currency));
+    var itx={
+      id:uid("tx"),ledgerId:acc.ledgerId,
+      type:entry.kind==="repay"?"expense":"income",date:entry.date,
+      amount:intCashAmt,currency:cash.currency,categoryId:cat.id,
+      accountId:cash.id,toAccountId:null,toAmount:null,
+      accountAmount:intCashAmt,
+      baseAmount:round2(convert(interest,acc.currency,base)),
+      note:entry.person+"利息"+(entry.installmentNo
+        ?"・第 "+entry.installmentNo+" 期":"")+(entry.note?"・"+entry.note:""),
+      tags:["借貸","利息"],loanEntryId:entry.id,
+      createdAt:entry.createdAt||Date.now(),updatedAt:Date.now()
+    };
+    state.transactions.push(itx);
+    entry.interestTxId=itx.id;
+  }
+}
+/* ---------------- 分期／貸款還款計畫（房貸・信貸算法） ----------------
+   計畫掛在借貸帳戶底下、依對象分人（例如「銀行」房貸、「小華」借出分期）。
+   direction：owe = 我欠他（房貸／信貸，我繳款），owed = 他欠我（借出分期，他還我）。
+   建立計畫時同步一筆本金紀錄（owe→borrow 欠款登記、owed→lend 借出），
+   所以分人餘額就是剩餘本金；每期繳款是一筆 repay／collect，
+   amount 只算本金部分、interestPart 是利息，現金總額 paymentAmount。
+   算法：annuity 本息平均攤還、equalPrincipal 本金平均攤還、
+   interestOnly 只繳息到期還本、zero 無息分期。寬限期（gracePeriods）
+   前幾期只繳息，之後再攤還剩餘期數。月利率 = 年利率 ÷ 12。 */
+var LOAN_METHODS={
+  annuity:"本息平均攤還",
+  equalPrincipal:"本金平均攤還",
+  interestOnly:"只繳息、到期還本",
+  zero:"無息分期"
+};
+function loanPlansOf(accountId){
+  return (state.loanPlans||[]).filter(function(p){return p.accountId===accountId});
+}
+function loanPlanById(id){
+  return (state.loanPlans||[]).filter(function(p){return p.id===id})[0]||null;
+}
+function addMonthsToDate(dateStr,n){
+  var d=parseDate(dateStr),day=d.getDate();
+  d.setDate(1);d.setMonth(d.getMonth()+n);
+  var dim=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
+  d.setDate(Math.min(day,dim));
+  return fmtDate(d);
+}
+/* 產生還款計畫表：每期 {no,date,payment,interest,principal,balanceAfter} */
+function loanSchedule(plan){
+  var principal=round2(+plan.principal||0);
+  var periods=Math.max(1,parseInt(plan.periods,10)||1);
+  var method=LOAN_METHODS[plan.method]?plan.method:"annuity";
+  var rate=method==="zero"?0:Math.max(0,+plan.annualRatePct||0)/100/12;
+  var grace=method==="interestOnly"?0
+    :Math.min(Math.max(0,parseInt(plan.gracePeriods,10)||0),periods-1);
+  var amort=periods-grace;
+  var annuityPay=0;
+  if(method==="annuity"){
+    annuityPay=rate>0
+      ?round2(principal*rate/(1-Math.pow(1+rate,-amort)))
+      :round2(principal/amort);
+  }
+  var rows=[],bal=principal;
+  for(var i=1;i<=periods;i++){
+    var interest=round2(bal*rate),prin=0;
+    if(i<=grace)prin=0;
+    else if(method==="interestOnly")prin=(i===periods)?bal:0;
+    else if(i===periods)prin=bal;
+    else if(method==="annuity")prin=round2(annuityPay-interest);
+    else prin=round2(principal/amort); /* equalPrincipal / zero */
+    if(prin>bal)prin=bal;
+    if(prin<0)prin=0;
+    bal=round2(bal-prin);
+    rows.push({no:i,date:addMonthsToDate(plan.firstDueDate,i-1),
+      payment:round2(prin+interest),interest:interest,
+      principal:round2(prin),balanceAfter:bal});
+  }
+  return rows;
+}
+function loanPlanPayments(planId){
+  return (state.loans||[]).filter(function(e){
+    return e.planId===planId&&(e.kind==="repay"||e.kind==="collect")});
+}
+function loanPlanStatus(plan){
+  var rows=loanSchedule(plan);
+  var payments=loanPlanPayments(plan.id);
+  var paidNos={},paidPrincipal=0,paidInterest=0;
+  payments.forEach(function(e){
+    if(e.installmentNo)paidNos[e.installmentNo]=e;
+    paidPrincipal+=+e.amount||0;
+    paidInterest+=+e.interestPart||0;
+  });
+  var next=rows.filter(function(r){return !paidNos[r.no]})[0]||null;
+  var totalInterest=rows.reduce(function(s,r){return s+r.interest},0);
+  return {rows:rows,paidNos:paidNos,paidCount:Object.keys(paidNos).length,
+    paidPrincipal:round2(paidPrincipal),paidInterest:round2(paidInterest),
+    remaining:round2(Math.max(0,(+plan.principal||0)-paidPrincipal)),
+    next:next,totalInterest:round2(totalInterest),
+    totalPayment:round2((+plan.principal||0)+totalInterest),
+    done:!next};
+}
 /* 投資帳戶餘額 = 股票市值 + 未投資現金（期初／手動轉入扣掉買進、加上賣出回收）；
-   沒有股票交易時就等於一般帳戶餘額，舊資料不受影響。 */
+   借貸帳戶餘額 = 應收－應付淨額（期初淨額＋分人餘額）；
+   其他帳戶沒有股票交易時就等於一般帳戶餘額，舊資料不受影響。 */
 function accountBalance(acc){
+  if(acc&&acc.type==="loan")return loanSummary(acc).net;
   var bal=accountTxBalance(acc);
   if(acc&&acc.type==="investment"&&(state.investments||[]).some(function(t){
     return t.accountId===acc.id})){
@@ -1890,7 +2142,7 @@ var ui={
   chartLevel:"parent",chartDrills:{},
   gameTab:"room",gameRoom:"main",gameTheme:-1,gameCat:"all",gameSearch:"",
   gameShopLimit:60,gameCatalogTheme:0,gameSel:null,gameEdit:false,radialPos:null,gameSpeech:null,
-  accountEdit:false,accountDetail:null,accountMonth:null,
+  accountEdit:false,accountDetail:null,accountMonth:null,loanPerson:null,loanPlanId:null,
   investAccountId:null,investSymbol:null
 };
 var ICONS={
@@ -1986,7 +2238,7 @@ function render(opts){
   window.scrollTo(0,keepY);
   startRoom();
 }
-function goto(view){ui.view=view;ui.gameSel=null;ui.gameEdit=false;ui.accountEdit=false;ui.accountDetail=null;ui.accountMonth=null;
+function goto(view){ui.view=view;ui.gameSel=null;ui.gameEdit=false;ui.accountEdit=false;ui.accountDetail=null;ui.accountMonth=null;ui.loanPerson=null;ui.loanPlanId=null;
   if(view==="investment"){ui.investAccountId=null;ui.investSymbol=null}
   if(view==="game")ui.gameTab="room";render();
   if(view==="investment"&&(autoPriceState.status==="idle"||
@@ -1994,6 +2246,14 @@ function goto(view){ui.view=view;ui.gameSel=null;ui.gameEdit=false;ui.accountEdi
 
 /* ---------------- transaction row ---------------- */
 function txTitle(t){
+  if(t.loanEntryId){
+    var le=loanEntryById(t.loanEntryId);
+    if(t.type==="expense"||t.type==="income"){
+      var lc=categoryById(t.categoryId);
+      return (lc?lc.name:"利息")+(le?"・"+le.person:"");
+    }
+    return loanTxTitle(le);
+  }
   if(t.type==="transfer"){
     var a=accountById(t.accountId),b=accountById(t.toAccountId);
     return (a?a.name:"帳戶")+" → "+(b?b.name:"帳戶");
@@ -2014,8 +2274,8 @@ function txRow(t){
   var ledger=ledgerById(t.ledgerId);
   var cat=categoryById(t.categoryId);
   var acc=accountById(t.accountId);
-  var icon=t.type==="transfer"?"🔁":(cat?cat.icon:"🧺");
-  var bg=t.type==="transfer"?"var(--teal-soft)":(cat?cat.color+"26":"var(--surface2)");
+  var icon=t.loanEntryId?"🧾":(t.type==="transfer"?"🔁":(cat?cat.icon:"🧺"));
+  var bg=t.loanEntryId?"var(--amber-soft)":(t.type==="transfer"?"var(--teal-soft)":(cat?cat.color+"26":"var(--surface2)"));
   var sign=t.type==="expense"?"-":(t.type==="income"?"+":"");
   var cls=t.type==="expense"?"neg":(t.type==="income"?"pos":"");
   var sub=[];
@@ -9199,8 +9459,8 @@ function accountTxDelta(t,acc){
 }
 function accountTxRow(t,acc,balAfter){
   var cat=categoryById(t.categoryId);
-  var icon=t.type==="transfer"?"🔁":(cat?cat.icon:"🧺");
-  var bg=t.type==="transfer"?"var(--teal-soft)":(cat?cat.color+"26":"var(--surface2)");
+  var icon=t.loanEntryId?"🧾":(t.type==="transfer"?"🔁":(cat?cat.icon:"🧺"));
+  var bg=t.loanEntryId?"var(--amber-soft)":(t.type==="transfer"?"var(--teal-soft)":(cat?cat.color+"26":"var(--surface2)"));
   var d=accountTxDelta(t,acc);
   var sub=[];
   var parentCat=categoryParent(cat);
@@ -9315,11 +9575,228 @@ function viewAccountDetail(acc){
   '<section class="card">'+(monthRows||'<div class="empty"><span class="big">🐠</span>這個帳戶還沒有紀錄</div>')+
     openingRow+"</section>";
 }
+/* ---------------- 借貸帳戶頁面（分人） ---------------- */
+function loanPersonRow(acc,p){
+  var cls=p.balance>0?"owed":p.balance<0?"owe":"";
+  var amtCls=p.balance>0?"pos":p.balance<0?"neg":"muted";
+  var sub=p.count+" 筆紀錄 · 最近 "+p.lastDate+(p.overdue?" · ⚠️ 有到期未結清":"");
+  return '<button class="listrow" data-action="loan-person" data-v="'+esc(p.person)+
+    '" aria-label="查看與 '+esc(p.person)+' 的借貸紀錄，'+esc(loanBalanceLabel(p.balance,acc.currency))+'">'+
+    '<span class="person-ic '+cls+'" aria-hidden="true">'+esc(p.person.slice(0,1))+"</span>"+
+    '<span class="grow"><b>'+esc(p.person)+'</b>'+
+    '<span class="small muted" style="display:block">'+esc(sub)+"</span></span>"+
+    '<span style="text-align:right"><b class="num '+amtCls+'">'+
+      (p.balance?esc(fmtMoney(Math.abs(p.balance),acc.currency)):"已結清")+"</b>"+
+      (p.balance?'<span class="small '+amtCls+'" style="display:block">'+
+        (p.balance>0?"他欠我":"我欠他")+"</span>":"")+"</span>"+
+    '<span aria-hidden="true" style="flex:none;color:var(--muted)">›</span></button>';
+}
+function loanPlanRow(acc,plan){
+  var st=loanPlanStatus(plan);
+  var owe=plan.direction!=="owed";
+  var nextText=st.done?"🎉 已全部繳完"
+    :"下一期 "+st.next.date+" · "+fmtMoney(st.next.payment,acc.currency)+
+     (st.next.date<todayStr()?" · ⚠️ 已到期":"");
+  return '<button class="listrow" data-action="loan-plan" data-id="'+esc(plan.id)+
+    '" aria-label="查看還款計畫 '+esc(plan.name||"分期")+'">'+
+    '<span class="ic" style="background:var(--amber-soft)">'+(owe?"🏠":"🧾")+"</span>"+
+    '<span class="grow"><b>'+esc(plan.name||"分期計畫")+" · "+esc(plan.person)+"</b>"+
+    '<span class="small muted" style="display:block">'+
+      esc(LOAN_METHODS[plan.method]||"")+" · 年利率 "+esc(plan.annualRatePct||0)+"% · "+
+      st.paidCount+"/"+plan.periods+" 期</span>"+
+    '<span class="small muted" style="display:block">'+esc(nextText)+"</span></span>"+
+    '<span style="text-align:right"><b class="num '+(owe?"neg":"pos")+'">'+
+      esc(fmtMoney(st.remaining,acc.currency))+"</b>"+
+      '<span class="small muted" style="display:block">剩餘本金</span></span>'+
+    '<span aria-hidden="true" style="flex:none;color:var(--muted)">›</span></button>';
+}
+function viewLoanDetail(acc){
+  if(ui.loanPlanId){
+    var plan=loanPlanById(ui.loanPlanId);
+    if(plan&&plan.accountId===acc.id)return viewLoanPlanDetail(acc,plan);
+    ui.loanPlanId=null;
+  }
+  if(ui.loanPerson)return viewLoanPerson(acc,ui.loanPerson);
+  var sum=loanSummary(acc);
+  var plans=loanPlansOf(acc.id);
+  var title='<h1 class="viewtitle">'+
+    '<button class="btn ghost sm" data-action="account-back" style="margin-left:0" '+
+      'aria-label="回到帳戶列表">‹ 帳戶</button>'+
+    '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
+      esc(accountIcon(acc))+" "+esc(acc.name)+"</span>"+
+    '<span class="title-actions"><button class="btn ghost sm" data-action="edit-account" '+
+      'data-id="'+esc(acc.id)+'">編輯帳戶</button></span></h1>';
+  return title+
+  '<div class="sumcard hero acc-net"><div class="lab">借貸淨額（應收－應付）· '+
+    esc(acc.currency)+(acc.archived?" · 已封存":"")+
+    (acc.includeInAssets===false?" · 不計入資產":"")+"</div>"+
+    '<div class="val num">'+esc(fmtMoney(sum.net,acc.currency))+"</div></div>"+
+  '<div class="acc-sub">'+
+    '<div class="sumcard"><div class="lab">🟢 別人欠我（應收）</div>'+
+      '<div class="val num pos">'+esc(fmtMoney(sum.receivable,acc.currency))+"</div></div>"+
+    '<div class="sumcard"><div class="lab">🔴 我欠別人（應付）</div>'+
+      '<div class="val num neg">'+esc(fmtMoney(sum.payable,acc.currency))+"</div></div></div>"+
+  '<div class="loan-actions">'+
+    '<button class="btn coral" data-action="loan-new" data-kind="borrow">🔴 我欠別人</button>'+
+    '<button class="btn" data-action="loan-new" data-kind="lend">🟢 借給別人</button>'+
+    '<button class="btn ghost" data-action="loan-plan-new">🏠 新增分期／貸款計畫</button>'+
+    '<button class="btn ghost" data-action="loan-new" data-kind="repay">↩️ 還款／收回</button>'+
+  "</div>"+
+  '<p class="small muted" style="margin:0 2px 10px">欠款先登記、不扣你的錢，確定還了記「還款」才扣款；'+
+    "借出不算支出、拿回來不算收入。房貸／信貸／分期可用還款計畫，自動拆每期本金與利息。</p>"+
+  (plans.length?'<section class="card"><h2>還款計畫</h2>'+
+    plans.map(function(p){return loanPlanRow(acc,p)}).join("")+"</section>":"")+
+  '<section class="card"><h2>分人看（'+sum.people.length+" 人）</h2>"+
+    (sum.people.length
+      ?sum.people.map(function(p){return loanPersonRow(acc,p)}).join("")
+      :'<div class="empty"><span class="big">🧾</span>還沒有借貸對象。點上面「我欠別人」或「借給別人」記第一筆，'+
+       "打名字就好，之後同一個人不用重打。</div>")+
+  "</section>";
+}
+function loanEntryRow(acc,e,balAfter){
+  var k=LOAN_KINDS[e.kind]||{label:e.kind,icon:"🧾"};
+  var cash=e.cashAccountId?accountById(e.cashAccountId):null;
+  var plan=e.planId?loanPlanById(e.planId):null;
+  var sub=[];
+  if(plan)sub.push((plan.name||"分期")+(e.installmentNo?" 第 "+e.installmentNo+" 期":""));
+  sub.push(cash?cash.name:"只登記、不動現金");
+  if(e.dueDate)sub.push("到期 "+e.dueDate);
+  if(e.note)sub.push(e.note);
+  var interest=+e.interestPart||0;
+  var total=e.paymentAmount!=null?+e.paymentAmount:(+e.amount||0);
+  var split=interest>0
+    ?'<span class="bal num">本金 '+esc(fmtNum(e.amount,acc.currency))+" · 利息 "+
+      esc(fmtNum(interest,acc.currency))+"</span>":"";
+  return '<button class="tx" data-action="loan-entry-edit" data-id="'+esc(e.id)+
+    '" aria-label="編輯 '+esc(k.label)+" "+esc(fmtMoney(total,acc.currency))+'">'+
+    '<span class="ic" style="background:var(--amber-soft)">'+k.icon+"</span>"+
+    '<span class="grow"><span class="tt">'+esc(k.label)+
+      (e.kind==="borrow"?"（先不扣）":"")+"</span>"+
+    '<span class="ts" style="display:block">'+esc(sub.join(" · "))+"</span></span>"+
+    '<span class="ta"><b class="num '+(loanEffect(e)>0?"pos":loanEffect(e)<0?"neg":"")+'">'+
+      esc(fmtMoney(total,acc.currency))+"</b>"+split+
+      '<span class="bal num">'+esc(loanBalanceLabel(balAfter,acc.currency))+"</span></span></button>";
+}
+function viewLoanPerson(acc,person){
+  var bal=loanPersonBalance(acc.id,person);
+  var list=loanEntries(acc.id).filter(function(e){return e.person===person})
+    .sort(function(a,b){
+      if(a.date!==b.date)return a.date<b.date?1:-1;
+      return (b.createdAt||0)-(a.createdAt||0);
+    });
+  var balAfter={},running=bal;
+  list.forEach(function(e){
+    balAfter[e.id]=running;
+    running=round2(running-loanEffect(e));
+  });
+  var groups={},order=[];
+  list.forEach(function(e){
+    if(!groups[e.date]){groups[e.date]=[];order.push(e.date)}
+    groups[e.date].push(e);
+  });
+  var body=order.map(function(date){
+    return '<div class="daygroup"><div class="dg-head"><span>'+esc(date)+" 週"+
+      weekdayName(date)+"</span></div>"+
+      groups[date].map(function(e){return loanEntryRow(acc,e,balAfter[e.id])}).join("")+
+      "</div>";
+  }).join("");
+  var plans=loanPlansOf(acc.id).filter(function(p){return p.person===person});
+  var heroCls=bal<0?"neg":bal>0?"pos":"";
+  return '<h1 class="viewtitle">'+
+    '<button class="btn ghost sm" data-action="loan-person-back" style="margin-left:0" '+
+      'aria-label="回到借貸分人名單">‹ 借貸</button>'+
+    '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
+      esc(person)+"</span>"+
+    '<span class="title-actions"><button class="btn ghost sm" data-action="loan-person-rename">改名</button></span></h1>'+
+  '<div class="sumcard hero acc-net"><div class="lab">'+
+    (bal<0?"🔴 我欠"+esc(person):bal>0?"🟢 "+esc(person)+"欠我":"已結清")+
+    " · "+esc(acc.currency)+"</div>"+
+    '<div class="val num">'+esc(fmtMoney(Math.abs(bal),acc.currency))+"</div></div>"+
+  '<div class="loan-actions">'+
+    (bal<0
+      ?'<button class="btn" data-action="loan-new" data-kind="repay" data-v="'+esc(person)+'">↩️ 還款給他</button>'+
+       '<button class="btn ghost" data-action="loan-new" data-kind="borrow" data-v="'+esc(person)+'">🔴 再欠一筆</button>'
+      :bal>0
+      ?'<button class="btn" data-action="loan-new" data-kind="collect" data-v="'+esc(person)+'">↪️ 收回借款</button>'+
+       '<button class="btn ghost" data-action="loan-new" data-kind="lend" data-v="'+esc(person)+'">🟢 再借一筆</button>'
+      :'<button class="btn coral" data-action="loan-new" data-kind="borrow" data-v="'+esc(person)+'">🔴 我欠他</button>'+
+       '<button class="btn" data-action="loan-new" data-kind="lend" data-v="'+esc(person)+'">🟢 借給他</button>')+
+    '<button class="btn ghost" data-action="loan-plan-new" data-v="'+esc(person)+'">🏠 新增分期／貸款計畫</button>'+
+    '<button class="btn ghost" data-action="loan-new" data-kind="'+(bal<0?"collect":"repay")+
+      '" data-v="'+esc(person)+'">'+(bal<0?"↪️ 收回":"↩️ 還款")+"</button>"+
+  "</div>"+
+  (plans.length?'<section class="card"><h2>還款計畫</h2>'+
+    plans.map(function(p){return loanPlanRow(acc,p)}).join("")+"</section>":"")+
+  '<section class="card"><h2>借還紀錄（'+list.length+" 筆）</h2>"+
+    (body||'<div class="empty"><span class="big">🧾</span>還沒有紀錄</div>')+
+    '<p class="small muted" style="margin:10px 2px 0">點任一筆可以編輯或刪除；'+
+    "還款／收回可以部分金額，不用一次結清。</p></section>";
+}
+function viewLoanPlanDetail(acc,plan){
+  var st=loanPlanStatus(plan);
+  var owe=plan.direction!=="owed";
+  var cash=plan.cashAccountId?accountById(plan.cashAccountId):null;
+  var pct=plan.periods?Math.round(st.paidCount/plan.periods*100):0;
+  var rowsHtml=st.rows.map(function(r){
+    var paid=st.paidNos[r.no];
+    var overdue=!paid&&r.date<todayStr();
+    return '<div class="listrow" style="'+(paid?"opacity:.62":"")+'">'+
+      '<span class="ic" style="background:'+(paid?"var(--green-soft)":overdue?"var(--coral-soft)":"var(--surface2)")+'">'+
+        (paid?"✓":r.no)+"</span>"+
+      '<span class="grow"><b>第 '+r.no+" 期 · "+esc(r.date)+
+        (overdue?' <span class="neg">⚠️ 已到期</span>':"")+"</b>"+
+      '<span class="small muted" style="display:block">本金 '+
+        esc(fmtNum(r.principal,acc.currency))+" · 利息 "+
+        esc(fmtNum(r.interest,acc.currency))+" · 繳後剩 "+
+        esc(fmtNum(r.balanceAfter,acc.currency))+
+        (paid?" · 已繳 "+esc(paid.date):"")+"</span></span>"+
+      '<span style="text-align:right"><b class="num">'+
+        esc(fmtMoney(r.payment,acc.currency))+"</b>"+
+        '<span class="small muted" style="display:block">應繳</span></span></div>';
+  }).join("");
+  return '<h1 class="viewtitle">'+
+    '<button class="btn ghost sm" data-action="loan-plan-back" style="margin-left:0" '+
+      'aria-label="回到借貸">‹ 借貸</button>'+
+    '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
+      esc(plan.name||"分期計畫")+" · "+esc(plan.person)+"</span>"+
+    '<span class="title-actions"><button class="btn ghost sm" data-action="loan-plan-edit" '+
+      'data-id="'+esc(plan.id)+'">編輯計畫</button></span></h1>'+
+  '<div class="sumcard hero acc-net"><div class="lab">'+
+    (owe?"🔴 我欠":"🟢 他欠我")+" · 剩餘本金 · "+esc(acc.currency)+"</div>"+
+    '<div class="val num">'+esc(fmtMoney(st.remaining,acc.currency))+"</div></div>"+
+  '<div class="acc-sub">'+
+    '<div class="sumcard"><div class="lab">已繳 '+st.paidCount+"/"+plan.periods+" 期</div>"+
+      '<div class="val num">'+esc(fmtMoney(round2(st.paidPrincipal+st.paidInterest),acc.currency))+"</div></div>"+
+    '<div class="sumcard"><div class="lab">總利息（預估）</div>'+
+      '<div class="val num">'+esc(fmtMoney(st.totalInterest,acc.currency))+"</div></div></div>"+
+  '<div class="progress" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100" '+
+    'aria-label="繳款進度"><i style="width:'+pct+'%"></i></div>'+
+  '<p class="small muted" style="margin:8px 2px 10px">'+
+    esc(LOAN_METHODS[plan.method]||"")+" · 年利率 "+esc(plan.annualRatePct||0)+"% · 本金 "+
+    esc(fmtMoney(plan.principal,acc.currency))+" · 共 "+plan.periods+" 期"+
+    ((+plan.gracePeriods>0)?" · 寬限期 "+plan.gracePeriods+" 期只繳息":"")+
+    " · 首期 "+esc(plan.firstDueDate)+
+    (cash?" · "+(owe?"扣款":"入帳")+"帳戶 "+esc(cash.name):"")+
+    (plan.note?" · "+esc(plan.note):"")+"</p>"+
+  (st.done
+    ?'<section class="card"><div class="empty"><span class="big">🎉</span>這個計畫已全部繳完，剩餘本金歸零。</div></section>'
+    :'<div class="loan-actions" style="grid-template-columns:1fr">'+
+      '<button class="btn" data-action="loan-plan-pay" data-id="'+esc(plan.id)+'">'+
+        (owe?"↩️ 繳第 ":"↪️ 收第 ")+st.next.no+" 期 · "+
+        esc(fmtMoney(st.next.payment,acc.currency))+
+        "（本金 "+esc(fmtNum(st.next.principal,acc.currency))+"＋利息 "+
+        esc(fmtNum(st.next.interest,acc.currency))+"）</button></div>")+
+  '<section class="card"><h2>還款計畫表</h2>'+rowsHtml+
+    '<p class="small muted" style="margin:10px 2px 0">每期利息依剩餘本金計算；'+
+    "繳款時本金是轉帳（不算收支），利息會記成"+(owe?"支出（貸款利息）":"收入（利息）")+
+    "。提前多繳的部分會算進本金。</p></section>";
+}
 function viewAccounts(){
   if(ui.accountDetail){
     var detailAcc=accountById(ui.accountDetail);
+    if(detailAcc&&detailAcc.type==="loan")return viewLoanDetail(detailAcc);
     if(detailAcc)return viewAccountDetail(detailAcc);
-    ui.accountDetail=null;ui.accountMonth=null;
+    ui.accountDetail=null;ui.accountMonth=null;ui.loanPerson=null;ui.loanPlanId=null;
   }
   var ledger=activeLedger(),base=ledger.baseCurrency;
   var assets=totalAssets(base,ledger.id);
@@ -9327,6 +9804,13 @@ function viewAccounts(){
   var myAccounts=ledgerAccounts(ledger.id);
   myAccounts.forEach(function(a){
     if(a.archived||a.includeInAssets===false)return;
+    if(a.type==="loan"){
+      /* 借貸拆開看：應收算資產、應付算負債，淨資產仍是兩者相抵 */
+      var ls=loanSummary(a);
+      pos+=convert(ls.receivable,a.currency,base);
+      negSum-=convert(ls.payable,a.currency,base);
+      return;
+    }
     var v=convert(accountBalance(a),a.currency,base);
     if(v>=0)pos+=v;else negSum+=v;
   });
@@ -9337,13 +9821,17 @@ function viewAccounts(){
     var bal=accountBalance(a);
     var conv=a.currency!==base?'<span class="tiny muted" style="display:block">≈ '+esc(fmtMoney(convert(bal,a.currency,base),base))+"</span>":"";
     var main='<button class="listrow" data-action="'+(edit?"edit-account":"account-detail")+'" data-id="'+esc(a.id)+'" '+
-      'aria-label="'+(edit?"編輯帳戶 ":"查看帳戶每月結餘 ")+esc(a.name)+'">'+
+      'aria-label="'+(edit?"編輯帳戶 ":a.type==="loan"?"查看借貸分人 ":"查看帳戶每月結餘 ")+esc(a.name)+'">'+
       '<span class="ic" style="background:'+esc(a.color||"#0e7c86")+'26">'+esc(accountIcon(a))+"</span>"+
       '<span class="grow"><b>'+esc(a.name)+'</b><span class="small muted" style="display:block">'+
         esc(a.currency)+(a.includeInAssets===false?" · 不計入資產":"")+
         (a.type==="investment"
           ?" · 交割："+(a.settlementAccountId&&accountById(a.settlementAccountId)
               ?esc(accountById(a.settlementAccountId).name):"未設定")
+          :a.type==="loan"
+          ?(function(){var ls=loanSummary(a);
+              return " · 🟢應收 "+esc(fmtNum(ls.receivable,a.currency))+
+                " · 🔴應付 "+esc(fmtNum(ls.payable,a.currency))})()
           :"")+"</span></span>"+
       '<span style="text-align:right"><b class="num '+(bal<0?"neg":"")+'">'+esc(fmtMoney(bal,a.currency))+"</b>"+conv+"</span>"+
       '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+(edit?"✏️":"›")+"</span></button>";
@@ -9381,6 +9869,15 @@ function viewAccounts(){
     '<div class="sumcard"><div class="lab">負債／應繳</div><div class="val num neg">'+esc(fmtMoney(negSum,base))+"</div></div></div>"+
   (edit?'<p class="small muted" style="margin:0 2px 10px">編輯模式：點帳戶進入設定畫面，右邊 ↑ ↓ 調整同群組內的排序；按「完成」回到看每月結餘。已封存帳戶在「更多」裡管理。</p>'
     :(archivedCount?'<p class="small muted" style="margin:0 2px 10px">已封存的 '+archivedCount+' 個帳戶不在這裡顯示，可到「更多」移出封存。</p>':""))+
+  (!edit&&!visible.some(function(a){return a.type==="loan"})
+    ?'<section class="card"><button class="loan-cta" data-action="loan-new-account" '+
+      'aria-label="新增借貸帳戶，裡面分人記欠款與借出">'+
+      '<span class="ic" aria-hidden="true">🧾</span>'+
+      '<span class="grow"><b>借貸帳戶（欠誰／借誰，分人看）</b>'+
+      '<span class="small muted" style="display:block">一個帳戶裡分人：欠款先登記不扣錢、還了才扣；'+
+      "借出不算支出、拿回不算收入；房貸／信貸可設分期計畫。點這裡新增。</span></span>"+
+      '<span aria-hidden="true" style="flex:none;color:var(--muted)">›</span></button></section>'
+    :"")+
   (groupCards||'<section class="card"><div class="empty"><span class="big">👛</span>這個帳本還沒有帳戶，點右上角「＋ 新增帳戶」建立（每個帳本的帳戶各自獨立）</div></section>');
 }
 
@@ -10037,7 +10534,7 @@ function viewManage(){
   }).join("");
   return '<h1 class="viewtitle">帳本與分類</h1>'+
   '<section class="card"><div class="row"><h2 class="grow">📚 帳本</h2><button class="btn sm" data-action="edit-ledger">＋ 新增帳本</button></div>'+
-    '<p class="small muted">日常一本、出國旅行一本，各自有基準幣別（例如日本行用 JPY），帳戶也是各自獨立的：切換帳本只會看到該帳本的帳戶與淨資產。新增帳本會先建立現金／銀行／信用卡／電子錢包，之後可自行增刪；舊帳戶已依使用紀錄歸到最常使用的帳本，想調整到編輯帳戶改「所屬帳本」。</p>'+ledgerRows+"</section>"+
+    '<p class="small muted">日常一本、出國旅行一本，各自有基準幣別（例如日本行用 JPY），帳戶也是各自獨立的：切換帳本只會看到該帳本的帳戶與淨資產。新增帳本會先建立現金／銀行／信用卡／電子錢包／借貸，之後可自行增刪；舊帳戶已依使用紀錄歸到最常使用的帳本，想調整到編輯帳戶改「所屬帳本」。</p>'+ledgerRows+"</section>"+
   '<section class="card"><div class="row"><h2 class="grow">🏷️ 分類</h2>'+
     '<button class="btn sm" data-action="edit-category">＋ 新增大類別</button></div>'+
     '<p class="small muted">像天天記帳一樣分兩層：大類別（例如「必要」「飲食」）底下放小類別（例如「電話網路」「午餐」）。記帳選小類別，圖表可以依大類別看花費；點小類別可以編輯或搬到別的大類別。沒有大類別的分類會放在「未分類」底下，不會自己變成大類別。</p>'+
@@ -10342,6 +10839,7 @@ function currencyOptions(selected,short){
 function accountOptions(selected,excludeId,ledgerId){
   var usable=state.accounts.filter(function(a){
     if(a.id===selected)return true; /* 舊紀錄的帳戶即使跨帳本也保留，避免編輯時被換掉 */
+    if(a.type==="loan")return false; /* 借貸帳戶只能從借貸頁操作，一般記帳選不到 */
     if(ledgerId&&a.ledgerId!==ledgerId)return false;
     return !a.archived;
   });
@@ -10372,6 +10870,18 @@ function openTxEditor(txId,preset){
   var t=txId?state.transactions.filter(function(x){return x.id===txId})[0]
     :preset.copyFrom?state.transactions.filter(function(x){return x.id===preset.copyFrom})[0]:null;
   var isCopy=!!(t&&preset.copyFrom);
+  if(t&&t.loanEntryId){
+    var loanEntry=loanEntryById(t.loanEntryId);
+    openModal("<h2>🧾 借貸同步紀錄"+
+      '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
+      '<p style="line-height:1.8">這筆是借貸'+(loanEntry?"「"+esc(loanTxTitle(loanEntry))+"」":"")+
+      "自動同步的現金／利息紀錄，為了讓分人餘額對得起來，"+
+      "請到「記帳 → 帳戶 → 借貸」裡修改或刪除那筆借貸紀錄，這裡會跟著更新。</p>"+
+      '<div class="actions"><button class="btn ghost" data-action="close-modal">知道了</button>'+
+      '<button class="btn" data-action="loan-goto" data-id="'+
+        esc(loanEntry?loanEntry.accountId:"")+'">前往借貸帳戶</button></div>');
+    return;
+  }
   if(t&&t.investmentTradeId){
     var trade=(state.investments||[]).filter(function(x){
       return x.id===t.investmentTradeId})[0];
@@ -10387,7 +10897,8 @@ function openTxEditor(txId,preset){
   }
   var ledger=t?ledgerById(t.ledgerId):activeLedger();
   var ledgerAccs=ledgerAccounts(ledger.id);
-  var firstAcc=ledgerAccs.filter(function(a){return !a.archived})[0]||ledgerAccs[0];
+  var firstAcc=ledgerAccs.filter(function(a){return !a.archived&&a.type!=="loan"})[0]
+    ||ledgerAccs.filter(function(a){return a.type!=="loan"})[0];
   var type=t?t.type:(preset.type||"expense");
   var cats=pickableCategories(type==="income"?"income":"expense");
   draft={
@@ -10405,7 +10916,7 @@ function openTxEditor(txId,preset){
     note:t?t.note||"":"",tags:t?(t.tags||[]).join(", "):"",showCats:false,showMore:false,showKeypad:true
   };
   if(draft.type==="transfer"&&!draft.toAccountId){
-    var other=ledgerAccounts(draft.ledgerId).filter(function(a){return !a.archived&&a.id!==draft.accountId})[0];
+    var other=ledgerAccounts(draft.ledgerId).filter(function(a){return !a.archived&&a.type!=="loan"&&a.id!==draft.accountId})[0];
     draft.toAccountId=other?other.id:null;
   }
   renderTxEditor();
@@ -10589,7 +11100,7 @@ function setTxType(type){
     var a=accountById(draft.accountId);
     if(a)draft.currency=a.currency;
     if(!draft.toAccountId||draft.toAccountId===draft.accountId){
-      var o=ledgerAccounts(draft.ledgerId).filter(function(x){return !x.archived&&x.id!==draft.accountId})[0];
+      var o=ledgerAccounts(draft.ledgerId).filter(function(x){return !x.archived&&x.type!=="loan"&&x.id!==draft.accountId})[0];
       draft.toAccountId=o?o.id:null;
     }
   }
@@ -10630,7 +11141,7 @@ function bindTxEditorEvents(){
     var a=accountById(acc.value);
     if(draft.type!=="transfer"&&a&&!draft.id){draft.currency=a.currency;draft.rate=null}
     if(draft.type==="transfer"&&draft.toAccountId===draft.accountId){
-      var other=ledgerAccounts(draft.ledgerId).filter(function(x){return !x.archived&&x.id!==draft.accountId})[0];
+      var other=ledgerAccounts(draft.ledgerId).filter(function(x){return !x.archived&&x.type!=="loan"&&x.id!==draft.accountId})[0];
       draft.toAccountId=other?other.id:null;draft.toAmountEdited=false;draft.toAmount="";
     }
     renderTxEditor();
@@ -10647,7 +11158,7 @@ function bindTxEditorEvents(){
   if(led)led.addEventListener("change",function(){
     collectDraft();draft.ledgerId=led.value;draft.rate=null;
     /* 帳戶是帳本獨立的：換帳本就換成新帳本的帳戶 */
-    var accs=ledgerAccounts(draft.ledgerId).filter(function(a){return !a.archived});
+    var accs=ledgerAccounts(draft.ledgerId).filter(function(a){return !a.archived&&a.type!=="loan"});
     var cur=accountById(draft.accountId);
     if(!cur||cur.ledgerId!==draft.ledgerId){
       draft.accountId=accs[0]?accs[0].id:null;
@@ -10741,7 +11252,7 @@ function openAccountEditor(id,preset){
     '<p class="small muted">期初餘額視為還沒買股票的現金；買進後投資帳戶餘額會以股票市值＋未投資現金計算。</p>'+
     "</div>";
   openModal("<h2>"+(a?"編輯帳戶":"新增帳戶")+'<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
-    '<div class="grid2"><div class="field"><label for="fName">名稱</label><input id="fName" value="'+esc(a?a.name:"")+'" placeholder="例如：玉山銀行"></div>'+
+    '<div class="grid2"><div class="field"><label for="fName">名稱</label><input id="fName" value="'+esc(a?a.name:(preset.name||""))+'" placeholder="例如：玉山銀行"></div>'+
     '<div class="field"><label for="fLedger">所屬帳本</label><select id="fLedger">'+ledgerOptions(accLedgerId)+"</select></div></div>"+
     '<div class="grid2"><div class="field"><label for="fType">類型（圖示跟著類型 <span id="fTypeIcon">'+esc(ACCOUNT_TYPE_ICONS[presetType]||"🧺")+'</span>）</label><select id="fType">'+
       Object.keys(ACCOUNT_TYPES).map(function(k){return '<option value="'+k+'"'+(presetType===k?" selected":"")+">"+ACCOUNT_TYPE_ICONS[k]+" "+ACCOUNT_TYPES[k]+"</option>"}).join("")+"</select></div>"+
@@ -10749,11 +11260,425 @@ function openAccountEditor(id,preset){
     '<div class="field"><label for="fOpening">期初餘額（開始記帳前帳戶裡已有的錢）</label>'+
     '<input id="fOpening" type="number" step="any" value="'+esc(a?a.opening:0)+'"></div>'+
     invFields+
+    '<div id="loanAccountFields"'+(presetType==="loan"?"":' style="display:none"')+">"+
+    '<p class="small muted" style="margin:0 0 10px">🧾 借貸帳戶一個就夠，裡面依對象分人：'+
+    "欠款先登記不扣錢、還了才扣；借出不算支出、拿回不算收入；房貸／信貸可設分期計畫拆本金利息。"+
+    "期初餘額是還沒分人的淨額（應收為正、應付為負），通常填 0，之後在帳戶裡分人登記。</p></div>"+
     (a?'<p class="small muted">目前餘額 '+esc(fmtMoney(accountBalance(a),a.currency))+"（期初餘額＋所有紀錄自動計算）</p>":"")+
     '<label class="radio-card"><input type="checkbox" id="fInclude"'+(!a||a.includeInAssets!==false?" checked":"")+'><span><b>計入總資產</b><span>關閉後這個帳戶不算進淨資產</span></span></label>'+
     (a?'<label class="radio-card"><input type="checkbox" id="fArchived"'+(a.archived?" checked":"")+'><span><b>封存帳戶</b><span>不再出現在記帳選單與帳戶列表，舊紀錄保留；要恢復到「更多」移出封存</span></span></label>':"")+
     '<div class="actions">'+(a?'<button class="btn danger" data-action="form-delete">刪除</button>':"")+
     '<button class="btn ghost" data-action="close-modal">取消</button><button class="btn" data-action="form-save">儲存</button></div>');
+}
+/* ---------------- 借貸紀錄編輯器 ---------------- */
+var loanDraft=null;
+function loanCashAccounts(acc){
+  return sortedAccounts(state.accounts.filter(function(a){
+    return a.ledgerId===acc.ledgerId&&!a.archived&&
+      a.type!=="loan"&&a.type!=="investment";
+  }));
+}
+function loanCashOptions(acc,kind,selected){
+  var noneLabel=kind==="borrow"?"不入帳，只登記欠款（代墊／先欠著）"
+    :kind==="lend"?"不扣款，只登記（代墊已記過支出）"
+    :"不動現金，只登記（抵銷／其他方式結清）";
+  return '<option value=""'+(!selected?" selected":"")+">"+noneLabel+"</option>"+
+    loanCashAccounts(acc).map(function(a){
+      return '<option value="'+esc(a.id)+'"'+(a.id===selected?" selected":"")+">"+
+        esc(accountIcon(a))+" "+esc(a.name)+"（"+esc(a.currency)+"）</option>";
+    }).join("");
+}
+var LOAN_KIND_HELP={
+  borrow:"只登記我欠對方多少，先不扣你的錢；確定還了再記「還款」，那時才扣款。不算支出。",
+  lend:"借出去的錢從選的帳戶扣款，不算支出；對方還回來記「收回」，也不算收入。",
+  repay:"從選的帳戶扣款還給對方，不算支出。可以部分還款，剩下的繼續欠著。",
+  collect:"對方還的錢回到選的帳戶，不算收入。可以部分收回。"
+};
+var LOAN_CASH_LABEL={
+  borrow:"現金入帳帳戶（有拿到現金才選）",
+  lend:"從哪個帳戶借出",
+  repay:"從哪個帳戶還款",
+  collect:"收回到哪個帳戶"
+};
+function openLoanEditor(accountId,preset){
+  preset=preset||{};
+  var acc=accountById(accountId);
+  if(!acc)return;
+  var e=preset.entryId?loanEntryById(preset.entryId):null;
+  if(e&&e.planId&&!e.installmentNo&&(e.kind==="borrow"||e.kind==="lend")){
+    toast("這是分期計畫的本金紀錄，請在計畫裡編輯金額");
+    openLoanPlanEditor(accountId,e.planId);
+    return;
+  }
+  var kind=e?e.kind:(preset.kind||"borrow");
+  var cashDefault=e?e.cashAccountId
+    :preset.cashAccountId!==undefined?preset.cashAccountId
+    :kind==="borrow"?"":((loanCashAccounts(acc)[0]||{}).id||"");
+  loanDraft={
+    accountId:accountId,entryId:e?e.id:null,kind:kind,
+    person:e?e.person:(preset.person||""),
+    amount:e?String(e.paymentAmount!=null?e.paymentAmount:e.amount)
+      :(preset.amount!=null?String(preset.amount):""),
+    date:e?e.date:(preset.date||todayStr()),
+    dueDate:e?(e.dueDate||""):"",
+    cashAccountId:cashDefault||"",
+    note:e?(e.note||""):"",
+    planId:e?(e.planId||null):(preset.planId||null),
+    installmentNo:e?(e.installmentNo||null):(preset.installmentNo||null),
+    principalPart:preset.principalPart!=null?preset.principalPart
+      :(e?+e.amount||0:null),
+    interestPart:preset.interestPart!=null?preset.interestPart
+      :(e?+e.interestPart||0:0)
+  };
+  renderLoanEditor();
+}
+function collectLoanDraft(){
+  if(!loanDraft)return;
+  var g=function(id){var el=document.getElementById(id);return el?el.value:null};
+  var v;
+  if((v=g("loanPerson"))!==null)loanDraft.person=v;
+  if((v=g("loanAmount"))!==null)loanDraft.amount=v;
+  if((v=g("loanDate"))!==null)loanDraft.date=v;
+  if((v=g("loanDueDate"))!==null)loanDraft.dueDate=v;
+  if((v=g("loanCash"))!==null)loanDraft.cashAccountId=v;
+  if((v=g("loanNote"))!==null)loanDraft.note=v;
+}
+function renderLoanEditor(){
+  var d=loanDraft,acc=accountById(d.accountId);
+  if(!acc)return;
+  var people=loanSummary(acc).people.map(function(p){return p.person});
+  var bal=d.person?loanPersonBalance(acc.id,d.person.trim()):0;
+  var fullBtn="";
+  if(d.person&&d.kind==="repay"&&bal<0)
+    fullBtn='<button class="chip" data-action="loan-fill-full" data-v="'+Math.abs(bal)+
+      '">全部還清 '+esc(fmtMoney(Math.abs(bal),acc.currency))+"</button>";
+  if(d.person&&d.kind==="collect"&&bal>0)
+    fullBtn='<button class="chip" data-action="loan-fill-full" data-v="'+bal+
+      '">全部收回 '+esc(fmtMoney(bal,acc.currency))+"</button>";
+  var plan=d.planId?loanPlanById(d.planId):null;
+  var splitHtml=plan
+    ?'<p class="small" style="margin:0 0 12px;background:var(--amber-soft);border-radius:12px;padding:10px 12px">'+
+      "🏠 "+esc(plan.name||"分期計畫")+" 第 "+esc(d.installmentNo||"")+" 期：本金 "+
+      esc(fmtMoney(d.principalPart||0,acc.currency))+"＋利息 "+
+      esc(fmtMoney(d.interestPart||0,acc.currency))+
+      "。多繳的部分算進本金（提前還本）；利息會記成"+
+      (d.kind==="repay"?"支出（貸款利息）":"收入（利息）")+"。</p>"
+    :"";
+  openModal("<h2>🧾 "+(d.entryId?"編輯借貸紀錄":"新增借貸紀錄")+
+    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
+    '<div class="seg seg4" role="group" aria-label="借貸類型">'+
+    ["borrow","lend","repay","collect"].map(function(k){
+      return '<button data-action="loan-kind" data-kind="'+k+'" aria-pressed="'+
+        (d.kind===k)+'" class="'+(d.kind===k?"on-loan":"")+'">'+
+        LOAN_KINDS[k].icon+" "+LOAN_KINDS[k].label+"</button>";
+    }).join("")+"</div>"+
+    '<p class="small muted" style="margin:-4px 2px 12px">'+esc(LOAN_KIND_HELP[d.kind])+"</p>"+
+    splitHtml+
+    '<div class="grid2"><div class="field"><label for="loanPerson">對象（打名字，第一次會自動建立）</label>'+
+      '<input id="loanPerson" value="'+esc(d.person)+'" placeholder="例如：小明、媽媽、銀行" '+
+      'list="loanPersons" autocomplete="off"><datalist id="loanPersons">'+
+      people.map(function(n){return '<option value="'+esc(n)+'">'}).join("")+
+      "</datalist></div>"+
+    '<div class="field"><label for="loanAmount">金額（'+esc(acc.currency)+
+      (plan?"，本期應繳總額":"")+"）</label>"+
+      '<input id="loanAmount" type="number" step="any" min="0" inputmode="decimal" value="'+
+      esc(d.amount)+'" placeholder="例如：3000"></div></div>'+
+    (fullBtn||(d.person&&bal?'<p class="small muted" style="margin:-4px 2px 12px">目前'+
+      esc(loanBalanceLabel(bal,acc.currency))+"</p>":""))+
+    (fullBtn?'<div style="margin:-2px 0 12px">'+fullBtn+"</div>":"")+
+    '<div class="field"><label for="loanCash">'+esc(LOAN_CASH_LABEL[d.kind])+"</label>"+
+      '<select id="loanCash">'+loanCashOptions(acc,d.kind,d.cashAccountId)+"</select></div>"+
+    '<div class="grid2"><div class="field"><label for="loanDate">日期</label>'+
+      '<input id="loanDate" type="date" value="'+esc(d.date)+'"></div>'+
+    '<div class="field"><label for="loanDueDate">到期日（選填）</label>'+
+      '<input id="loanDueDate" type="date" value="'+esc(d.dueDate)+'"></div></div>'+
+    '<div class="field"><label for="loanNote">備註（選填）</label>'+
+      '<input id="loanNote" value="'+esc(d.note)+'" placeholder="例如：福岡旅費代墊"></div>'+
+    '<div class="actions">'+
+      (d.entryId?'<button class="btn danger" data-action="loan-entry-delete">刪除</button>':"")+
+      '<button class="btn ghost" data-action="close-modal">取消</button>'+
+      '<button class="btn" data-action="loan-save">儲存</button></div>');
+}
+function saveLoanEntry(){
+  collectLoanDraft();
+  var d=loanDraft,acc=accountById(d.accountId);
+  if(!acc)return;
+  var person=(d.person||"").trim();
+  if(!person){toast("請輸入對象名字");return}
+  var total=parseFloat(d.amount);
+  if(!(total>0)){toast("請輸入大於 0 的金額");return}
+  if(!d.date){toast("請選擇日期");return}
+  var interest=d.planId?round2(+d.interestPart||0):0;
+  var principal=round2(total-interest);
+  if(principal<0){
+    toast("金額比本期利息 "+fmtMoney(interest,acc.currency)+" 還少，請確認");
+    return;
+  }
+  if(!Array.isArray(state.loans))state.loans=[];
+  var e=d.entryId?loanEntryById(d.entryId):null;
+  if(!e){
+    e={id:uid("loan"),createdAt:Date.now()};
+    state.loans.push(e);
+  }
+  Object.assign(e,{
+    accountId:acc.id,ledgerId:acc.ledgerId,person:person,kind:d.kind,
+    amount:principal,
+    paymentAmount:d.planId?round2(total):null,
+    interestPart:d.planId?interest:null,
+    planId:d.planId||null,installmentNo:d.installmentNo||null,
+    date:d.date,dueDate:d.dueDate||null,
+    cashAccountId:d.cashAccountId||null,note:(d.note||"").trim(),
+    updatedAt:Date.now()
+  });
+  syncLoanTx(e,acc);
+  ui.accountDetail=acc.id;ui.loanPerson=person;
+  if(d.planId)ui.loanPlanId=d.planId;
+  loanDraft=null;closeModal();
+  commit({scrollY:modalReturnScrollY||0});
+  toast("已儲存 🧾 "+person+"："+loanBalanceLabel(loanPersonBalance(acc.id,person),acc.currency));
+}
+function deleteLoanEntry(){
+  var e=loanDraft&&loanDraft.entryId?loanEntryById(loanDraft.entryId):null;
+  if(!e)return;
+  confirmModal("刪除這筆借貸紀錄？",
+    "「"+LOAN_KINDS[e.kind].label+" "+fmtMoney(
+      e.paymentAmount!=null?e.paymentAmount:e.amount,
+      (accountById(e.accountId)||{}).currency||"TWD")+"」（"+e.person+"，"+e.date+
+    "）刪除後同步的現金紀錄也會一起刪除，無法復原。",
+    "刪除",function(){
+      state.transactions=state.transactions.filter(function(t){
+        return t.id!==e.txId&&t.id!==e.interestTxId});
+      state.loans=state.loans.filter(function(x){return x.id!==e.id});
+      loanDraft=null;closeModal();
+      commit({scrollY:modalReturnScrollY||0});toast("已刪除");
+    },true);
+}
+function openLoanRename(acc,person){
+  loanDraft={accountId:acc.id,renameFrom:person};
+  openModal("<h2>✏️ 對象改名"+
+    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
+    '<p class="small muted" style="margin-top:0">「'+esc(person)+
+    "」的全部借還紀錄與還款計畫會一起改名；改成已存在的對象會合併。</p>"+
+    '<div class="field"><label for="loanRename">新名字</label>'+
+    '<input id="loanRename" value="'+esc(person)+'" autocomplete="off"></div>'+
+    '<div class="actions"><button class="btn ghost" data-action="close-modal">取消</button>'+
+    '<button class="btn" data-action="loan-rename-save">儲存</button></div>');
+}
+
+/* ---------------- 分期／貸款計畫編輯器 ---------------- */
+var planDraft=null;
+function openLoanPlanEditor(accountId,planId,preset){
+  preset=preset||{};
+  var acc=accountById(accountId);
+  if(!acc)return;
+  var p=planId?loanPlanById(planId):null;
+  planDraft={
+    accountId:accountId,planId:p?p.id:null,
+    direction:p?p.direction:(preset.direction||"owe"),
+    person:p?p.person:(preset.person||""),
+    name:p?(p.name||""):(preset.name||""),
+    principal:p?String(p.principal):"",
+    annualRatePct:p?String(p.annualRatePct):"2",
+    periods:p?String(p.periods):"240",
+    method:p?p.method:"annuity",
+    gracePeriods:p?String(p.gracePeriods||0):"0",
+    startDate:p?(p.startDate||todayStr()):todayStr(),
+    firstDueDate:p?p.firstDueDate:addMonthsToDate(todayStr(),1),
+    cashAccountId:p?(p.cashAccountId||"")
+      :((loanCashAccounts(acc)[0]||{}).id||""),
+    note:p?(p.note||""):""
+  };
+  renderLoanPlanEditor();
+}
+function collectPlanDraft(){
+  if(!planDraft)return;
+  var g=function(id){var el=document.getElementById(id);return el?el.value:null};
+  var v;
+  if((v=g("lpPerson"))!==null)planDraft.person=v;
+  if((v=g("lpName"))!==null)planDraft.name=v;
+  if((v=g("lpPrincipal"))!==null)planDraft.principal=v;
+  if((v=g("lpRate"))!==null)planDraft.annualRatePct=v;
+  if((v=g("lpPeriods"))!==null)planDraft.periods=v;
+  if((v=g("lpMethod"))!==null)planDraft.method=v;
+  if((v=g("lpGrace"))!==null)planDraft.gracePeriods=v;
+  if((v=g("lpStart"))!==null)planDraft.startDate=v;
+  if((v=g("lpFirstDue"))!==null)planDraft.firstDueDate=v;
+  if((v=g("lpCash"))!==null)planDraft.cashAccountId=v;
+  if((v=g("lpNote"))!==null)planDraft.note=v;
+}
+function planPreviewHtml(){
+  var acc=accountById(planDraft.accountId);
+  var principal=parseFloat(planDraft.principal);
+  var periods=parseInt(planDraft.periods,10);
+  if(!acc||!(principal>0)||!(periods>0)||!planDraft.firstDueDate)
+    return "填入金額、期數與首期繳款日，這裡會即時試算每期金額與總利息。";
+  var temp={principal:principal,periods:periods,method:planDraft.method,
+    annualRatePct:parseFloat(planDraft.annualRatePct)||0,
+    gracePeriods:parseInt(planDraft.gracePeriods,10)||0,
+    firstDueDate:planDraft.firstDueDate};
+  var rows=loanSchedule(temp);
+  var totalInterest=round2(rows.reduce(function(s,r){return s+r.interest},0));
+  var first=rows[0],last=rows[rows.length-1];
+  var perText;
+  if(temp.method==="annuity")
+    perText="每期繳 "+fmtMoney(first.payment,acc.currency)+
+      ((+temp.gracePeriods>0)?"（寬限期每期只繳息 "+fmtMoney(first.interest,acc.currency)+"）":"");
+  else if(temp.method==="equalPrincipal")
+    perText="首期繳 "+fmtMoney(first.payment,acc.currency)+"，之後逐期遞減，末期 "+
+      fmtMoney(last.payment,acc.currency);
+  else if(temp.method==="interestOnly")
+    perText="每期只繳息 "+fmtMoney(first.interest,acc.currency)+"，到期一次還本 "+
+      fmtMoney(principal,acc.currency);
+  else perText="每期繳 "+fmtMoney(first.payment,acc.currency)+"（無息）";
+  return "📐 "+perText+" · 總利息 "+fmtMoney(totalInterest,acc.currency)+
+    " · 總還款 "+fmtMoney(round2(principal+totalInterest),acc.currency)+
+    " · 末期 "+last.date;
+}
+function updateLoanPlanPreview(){
+  collectPlanDraft();
+  var el=document.getElementById("lpPreview");
+  if(el)el.textContent=planPreviewHtml();
+}
+function renderLoanPlanEditor(){
+  var d=planDraft,acc=accountById(d.accountId);
+  if(!acc)return;
+  var owe=d.direction!=="owed";
+  var people=loanSummary(acc).people.map(function(p){return p.person});
+  var cashLabel=owe?"撥款入帳／之後扣款帳戶":"借出扣款／之後收回入帳帳戶";
+  var cashNone=owe?"不入帳，只登記（已有貸款）":"不扣款，只登記";
+  var cashOpts='<option value=""'+(!d.cashAccountId?" selected":"")+">"+cashNone+"</option>"+
+    loanCashAccounts(acc).map(function(a){
+      return '<option value="'+esc(a.id)+'"'+(a.id===d.cashAccountId?" selected":"")+">"+
+        esc(accountIcon(a))+" "+esc(a.name)+"（"+esc(a.currency)+"）</option>";
+    }).join("");
+  openModal("<h2>🏠 "+(d.planId?"編輯還款計畫":"新增分期／貸款計畫")+
+    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
+    '<div class="seg" style="grid-template-columns:1fr 1fr" role="group" aria-label="計畫方向">'+
+      '<button data-action="loan-plan-direction" data-v="owe" aria-pressed="'+owe+
+        '" class="'+(owe?"on-loan":"")+'">🔴 我欠他（房貸／信貸）</button>'+
+      '<button data-action="loan-plan-direction" data-v="owed" aria-pressed="'+(!owe)+
+        '" class="'+(!owe?"on-loan":"")+'">🟢 他欠我（借出分期）</button></div>'+
+    '<div class="grid2"><div class="field"><label for="lpPerson">對象</label>'+
+      '<input id="lpPerson" value="'+esc(d.person)+'" placeholder="'+
+      (owe?"例如：銀行":"例如：小華")+'" list="lpPersons" autocomplete="off">'+
+      '<datalist id="lpPersons">'+people.map(function(n){
+        return '<option value="'+esc(n)+'">'}).join("")+"</datalist></div>"+
+    '<div class="field"><label for="lpName">計畫名稱</label>'+
+      '<input id="lpName" value="'+esc(d.name)+'" placeholder="'+
+      (owe?"例如：房貸、信貸":"例如：借出分期")+'"></div></div>'+
+    '<div class="grid2"><div class="field"><label for="lpPrincipal">本金（'+esc(acc.currency)+'）</label>'+
+      '<input id="lpPrincipal" type="number" step="any" min="0" inputmode="decimal" value="'+
+      esc(d.principal)+'" placeholder="例如：6000000"></div>'+
+    '<div class="field"><label for="lpRate">年利率 %</label>'+
+      '<input id="lpRate" type="number" step="any" min="0" inputmode="decimal" value="'+
+      esc(d.annualRatePct)+'" placeholder="例如：2.1"></div></div>'+
+    '<div class="grid2"><div class="field"><label for="lpMethod">算法</label>'+
+      '<select id="lpMethod">'+Object.keys(LOAN_METHODS).map(function(k){
+        return '<option value="'+k+'"'+(d.method===k?" selected":"")+">"+
+          LOAN_METHODS[k]+"</option>"}).join("")+"</select></div>"+
+    '<div class="field"><label for="lpPeriods">期數（月）</label>'+
+      '<input id="lpPeriods" type="number" min="1" max="600" inputmode="numeric" value="'+
+      esc(d.periods)+'" placeholder="房貸 20 年 = 240"></div></div>'+
+    '<div class="grid2"><div class="field"><label for="lpGrace">寬限期（期，只繳息）</label>'+
+      '<input id="lpGrace" type="number" min="0" max="599" inputmode="numeric" value="'+
+      esc(d.gracePeriods)+'"></div>'+
+    '<div class="field"><label for="lpCash">'+esc(cashLabel)+"</label>"+
+      '<select id="lpCash">'+cashOpts+"</select></div></div>"+
+    '<div class="grid2"><div class="field"><label for="lpStart">'+
+      (owe?"撥款／開始日期":"借出日期")+'</label>'+
+      '<input id="lpStart" type="date" value="'+esc(d.startDate)+'"></div>'+
+    '<div class="field"><label for="lpFirstDue">首期繳款日</label>'+
+      '<input id="lpFirstDue" type="date" value="'+esc(d.firstDueDate)+'"></div></div>'+
+    '<p class="small" id="lpPreview" style="margin:0 0 12px;background:var(--surface2);'+
+      'border-radius:12px;padding:10px 12px;line-height:1.7">'+esc(planPreviewHtml())+"</p>"+
+    '<div class="field"><label for="lpNote">備註（選填）</label>'+
+      '<input id="lpNote" value="'+esc(d.note)+'" placeholder="例如：玉山房貸、每月 5 號扣款"></div>'+
+    '<div class="actions">'+
+      (d.planId?'<button class="btn danger" data-action="loan-plan-delete">刪除計畫</button>':"")+
+      '<button class="btn ghost" data-action="close-modal">取消</button>'+
+      '<button class="btn" data-action="loan-plan-save">儲存計畫</button></div>');
+}
+function saveLoanPlan(){
+  collectPlanDraft();
+  var d=planDraft,acc=accountById(d.accountId);
+  if(!acc)return;
+  var person=(d.person||"").trim();
+  if(!person){toast("請輸入對象（例如：銀行）");return}
+  var principal=round2(parseFloat(d.principal));
+  if(!(principal>0)){toast("請輸入大於 0 的本金");return}
+  var periods=parseInt(d.periods,10);
+  if(!(periods>=1&&periods<=600)){toast("期數請填 1 到 600（月）");return}
+  var rate=parseFloat(d.annualRatePct);
+  if(isNaN(rate)||rate<0){toast("年利率請填 0 或大於 0 的數字");return}
+  var grace=parseInt(d.gracePeriods,10)||0;
+  if(grace<0||grace>=periods){toast("寬限期要小於總期數");return}
+  if(!d.startDate||!d.firstDueDate){toast("請選擇開始日期與首期繳款日");return}
+  if(!Array.isArray(state.loanPlans))state.loanPlans=[];
+  if(!Array.isArray(state.loans))state.loans=[];
+  var plan=d.planId?loanPlanById(d.planId):null;
+  var isNew=!plan;
+  if(plan&&plan.direction!==d.direction&&loanPlanPayments(plan.id).length){
+    toast("已有繳款紀錄，不能改計畫方向；請刪除計畫重新建立");
+    return;
+  }
+  if(!plan){
+    plan={id:uid("plan"),createdAt:Date.now()};
+    state.loanPlans.push(plan);
+  }
+  var oldPerson=plan.person;
+  Object.assign(plan,{
+    accountId:acc.id,ledgerId:acc.ledgerId,direction:d.direction,person:person,
+    name:(d.name||"").trim()||(d.direction==="owe"?"貸款":"借出分期"),
+    principal:principal,annualRatePct:rate,periods:periods,method:d.method,
+    gracePeriods:d.method==="interestOnly"?0:grace,
+    startDate:d.startDate,firstDueDate:d.firstDueDate,
+    cashAccountId:d.cashAccountId||null,note:(d.note||"").trim(),
+    updatedAt:Date.now()
+  });
+  /* 本金紀錄：owe 是欠款登記（先不扣，撥款有選帳戶才入帳），owed 是借出 */
+  var initial=state.loans.filter(function(e){
+    return e.planId===plan.id&&!e.installmentNo&&
+      (e.kind==="borrow"||e.kind==="lend")})[0];
+  if(!initial){
+    initial={id:uid("loan"),createdAt:Date.now()};
+    state.loans.push(initial);
+  }
+  Object.assign(initial,{
+    accountId:acc.id,ledgerId:acc.ledgerId,person:person,
+    kind:d.direction==="owe"?"borrow":"lend",
+    amount:principal,paymentAmount:null,interestPart:null,
+    planId:plan.id,installmentNo:null,
+    date:d.startDate,dueDate:null,
+    cashAccountId:d.cashAccountId||null,
+    note:plan.name,updatedAt:Date.now()
+  });
+  syncLoanTx(initial,acc);
+  if(oldPerson&&oldPerson!==person){
+    loanPlanPayments(plan.id).forEach(function(e){e.person=person});
+  }
+  ui.accountDetail=acc.id;ui.loanPerson=person;ui.loanPlanId=plan.id;
+  planDraft=null;closeModal();
+  commit({scrollY:modalReturnScrollY||0});
+  var st=loanPlanStatus(plan);
+  toast((isNew?"還款計畫已建立 🏠 ":"計畫已更新 🏠 ")+
+    (st.next?"下一期 "+st.next.date+" 繳 "+fmtMoney(st.next.payment,acc.currency):""));
+}
+function deleteLoanPlan(){
+  var plan=planDraft&&planDraft.planId?loanPlanById(planDraft.planId):null;
+  if(!plan)return;
+  var acc=accountById(plan.accountId);
+  confirmModal("刪除這個還款計畫？",
+    "「"+(plan.name||"分期計畫")+" · "+plan.person+"」與它的本金、繳款紀錄和同步的現金／利息紀錄會一起刪除，無法復原。",
+    "刪除計畫",function(){
+      var entryIds={};
+      state.loans.forEach(function(e){if(e.planId===plan.id)entryIds[e.id]=true});
+      state.transactions=state.transactions.filter(function(t){
+        return !entryIds[t.loanEntryId]});
+      state.loans=state.loans.filter(function(e){return e.planId!==plan.id});
+      state.loanPlans=state.loanPlans.filter(function(p){return p.id!==plan.id});
+      planDraft=null;ui.loanPlanId=null;closeModal();
+      commit({scrollY:modalReturnScrollY||0});toast("計畫已刪除");
+    },true);
 }
 function openLedgerEditor(id){
   var l=id?ledgerById(id):null;
@@ -10842,7 +11767,7 @@ function openRecurringEditor(id){
     '<div class="field"><label for="fCategory">分類</label><select id="fCategory">'+catOpts+"</select></div></div>"+
     '<div class="grid2"><div class="field"><label for="fAmount">金額</label><input id="fAmount" type="number" step="any" min="0" value="'+esc(r?r.amount:"")+'"></div>'+
     '<div class="field"><label for="fCurrency">幣別</label><select id="fCurrency">'+currencyOptions(r?r.currency:ledger.baseCurrency)+"</select></div></div>"+
-    '<div class="grid2"><div class="field"><label for="fAccount">帳戶</label><select id="fAccount">'+accountOptions(r?r.accountId:((ledgerAccounts(ledger.id).filter(function(a){return !a.archived})[0]||{}).id),null,ledger.id)+"</select></div>"+
+    '<div class="grid2"><div class="field"><label for="fAccount">帳戶</label><select id="fAccount">'+accountOptions(r?r.accountId:((ledgerAccounts(ledger.id).filter(function(a){return !a.archived&&a.type!=="loan"})[0]||{}).id),null,ledger.id)+"</select></div>"+
     '<div class="field"><label for="fToAccount">轉入帳戶（轉帳時）</label><select id="fToAccount">'+accountOptions(r?r.toAccountId:null,null,ledger.id)+"</select></div></div>"+
     '<div class="grid3"><div class="field"><label for="fFreq">頻率</label><select id="fFreq">'+
       Object.keys(FREQ_LABEL).map(function(k){return '<option value="'+k+'"'+((r?r.frequency:"monthly")===k?" selected":"")+">"+FREQ_LABEL[k]+"</option>"}).join("")+"</select></div>"+
@@ -10864,6 +11789,11 @@ function saveForm(){
     if(id&&accType!=="investment"&&(state.investments||[]).some(function(t){
       return t.accountId===id})){
       toast("這個帳戶已有股票交易紀錄，不能改成其他類型；先到投資頁刪除紀錄");return}
+    if(id&&accType!=="loan"&&loanEntries(id).length){
+      toast("這個借貸帳戶已有分人紀錄，不能改成其他類型；先刪除借貸紀錄");return}
+    if(id&&accType==="loan"&&accountById(id).type!=="loan"&&
+       state.transactions.some(function(t){return t.accountId===id||t.toAccountId===id})){
+      toast("這個帳戶已有一般紀錄，不能改成借貸；請另外新增一個借貸帳戶");return}
     var accLedgerId=formVal("fLedger")||activeLedger().id;
     if(!state.ledgers.some(function(l){return l.id===accLedgerId}))
       accLedgerId=activeLedger().id;
@@ -10900,10 +11830,11 @@ function saveForm(){
       var nl={id:uid("ledger"),name:lname,baseCurrency:base,icon:formVal("fIcon").trim()||"🐟",
         color:PALETTE[state.ledgers.length%PALETTE.length],createdAt:Date.now()};
       state.ledgers.push(nl);state.settings.activeLedgerId=nl.id;
-      /* 每個帳本有自己的帳戶：新帳本先給現金／銀行／信用卡／電子錢包，
+      /* 每個帳本有自己的帳戶：新帳本先給現金／銀行／信用卡／電子錢包／借貸，
          幣別跟帳本基準幣別，之後可自行增刪改名 */
       [["現金","cash","#1d9e75"],["銀行帳戶","bank","#4a90d9"],
-       ["信用卡","credit","#7c6bd9"],["電子錢包","ewallet","#e8930c"]]
+       ["信用卡","credit","#7c6bd9"],["電子錢包","ewallet","#e8930c"],
+       ["借貸","loan","#e8930c"]]
       .forEach(function(d){
         state.accounts.push({id:uid("acc"),ledgerId:nl.id,name:d[0],type:d[1],
           currency:base,opening:0,icon:ACCOUNT_TYPE_ICONS[d[1]],color:d[2],
@@ -10969,6 +11900,9 @@ function deleteForm(){
       if((state.investments||[]).some(function(t){return t.accountId===id})){
         toast("這個投資帳戶已有股票交易紀錄，請改用封存，或先到投資頁刪除紀錄");return;
       }
+      if(loanEntries(id).length||loanPlansOf(id).length){
+        toast("這個借貸帳戶已有分人紀錄或還款計畫，請改用封存，或先刪除紀錄");return;
+      }
       if(state.transactions.some(function(t){return t.accountId===id||t.toAccountId===id})){
         toast("這個帳戶已有紀錄，請改用封存");return;
       }
@@ -10999,6 +11933,17 @@ function deleteForm(){
       state.accounts.forEach(function(a){
         if(a.settlementAccountId&&!accountById(a.settlementAccountId))
           a.settlementAccountId=null;
+      });
+      /* 借貸紀錄／計畫跟著帳戶走：帳戶被刪就一起刪，改掛帳本的同步更新 */
+      state.loans=(state.loans||[]).filter(function(e){
+        var a=accountById(e.accountId);
+        if(!a)return false;
+        e.ledgerId=a.ledgerId;return true;
+      });
+      state.loanPlans=(state.loanPlans||[]).filter(function(pl){
+        var a=accountById(pl.accountId);
+        if(!a)return false;
+        pl.ledgerId=a.ledgerId;return true;
       });
       state.ledgers=state.ledgers.filter(function(l){return l.id!==id});
       if(state.settings.activeLedgerId===id)state.settings.activeLedgerId=state.ledgers[0].id;
@@ -11716,7 +12661,7 @@ function applyImportedState(obj,sourceLabel){
   var base=seedState();
   obj.settings=Object.assign({},base.settings,obj.settings||{});
   obj.rates=Object.assign({},base.rates,obj.rates||{});
-  ["accounts","categories","transactions","budgets","recurring","investments"].forEach(function(k){
+  ["accounts","categories","transactions","budgets","recurring","investments","loans","loanPlans"].forEach(function(k){
     if(!Array.isArray(obj[k]))obj[k]=[];
   });
   if(!obj.stockPrices||typeof obj.stockPrices!=="object"||Array.isArray(obj.stockPrices))
@@ -11733,7 +12678,7 @@ function applyImportedState(obj,sourceLabel){
   state=obj;
   if(!state.ledgers.some(function(l){return l.id===state.settings.activeLedgerId}))
     state.settings.activeLedgerId=state.ledgers[0].id;
-  ui.month=currentPeriodKey();ui.selectedDate=todayStr();ui.chartMonth=ui.month;ui.accountMonth=null;ui.chartDrills={};
+  ui.month=currentPeriodKey();ui.selectedDate=todayStr();ui.chartMonth=ui.month;ui.accountMonth=null;ui.accountDetail=null;ui.loanPerson=null;ui.loanPlanId=null;ui.chartDrills={};
   var made=generateRecurring();
   commit();
   if(applyAutoStockPrices())render({keepScroll:true});
@@ -12104,6 +13049,8 @@ document.addEventListener("click",function(ev){
       if(!copyTx)break;
       if(copyTx.investmentTradeId){
         toast("股票交割紀錄不能直接複製，請到「記帳 → 投資」新增交易");break}
+      if(copyTx.loanEntryId){
+        toast("借貸同步紀錄不能直接複製，請到借貸帳戶新增紀錄");break}
       openTxEditor(null,{copyFrom:copyTx.id});break}
     case "tx-delete-row":{
       var delTx=state.transactions.filter(function(x){
@@ -12112,6 +13059,8 @@ document.addEventListener("click",function(ev){
       if(!delTx)break;
       if(delTx.investmentTradeId){
         toast("股票交割紀錄請到「記帳 → 投資」刪除那筆股票交易");break}
+      if(delTx.loanEntryId){
+        toast("借貸同步紀錄請到借貸帳戶刪除那筆借貸紀錄");break}
       var delId=delTx.id;
       var delSign=delTx.type==="expense"?"-":delTx.type==="income"?"+":"";
       confirmModal("刪除這筆紀錄？",
@@ -12199,6 +13148,88 @@ document.addEventListener("click",function(ev){
     case "account-back":ui.accountDetail=null;ui.accountMonth=null;render();break;
     case "account-month":ui.accountMonth=el.getAttribute("data-v");render();break;
     case "account-month-back":ui.accountMonth=null;render();break;
+    case "loan-new-account":
+      openAccountEditor(null,{type:"loan",name:"借貸"});break;
+    case "loan-person":
+      ui.loanPerson=el.getAttribute("data-v");ui.loanPlanId=null;render();break;
+    case "loan-person-back":ui.loanPerson=null;ui.loanPlanId=null;render();break;
+    case "loan-person-rename":{
+      var renameAcc=accountById(ui.accountDetail);
+      if(renameAcc&&ui.loanPerson)openLoanRename(renameAcc,ui.loanPerson);
+      break}
+    case "loan-rename-save":{
+      if(!loanDraft||!loanDraft.renameFrom)break;
+      var newName=(formVal("loanRename")||"").trim();
+      if(!newName){toast("請輸入新名字");break}
+      var fromName=loanDraft.renameFrom,renameAccId=loanDraft.accountId;
+      (state.loans||[]).forEach(function(e){
+        if(e.accountId===renameAccId&&e.person===fromName){
+          e.person=newName;e.updatedAt=Date.now();
+          var acc2=accountById(e.accountId);
+          if(acc2)syncLoanTx(e,acc2);
+        }
+      });
+      (state.loanPlans||[]).forEach(function(pl){
+        if(pl.accountId===renameAccId&&pl.person===fromName)pl.person=newName;
+      });
+      ui.loanPerson=newName;loanDraft=null;closeModal();
+      commit({scrollY:modalReturnScrollY||0});
+      toast("已改名為「"+newName+"」");
+      break}
+    case "loan-new":
+      openLoanEditor(ui.accountDetail,{kind:el.getAttribute("data-kind"),
+        person:el.getAttribute("data-v")||ui.loanPerson||""});
+      break;
+    case "loan-kind":
+      collectLoanDraft();loanDraft.kind=el.getAttribute("data-kind");
+      if(loanDraft.kind==="borrow"&&!loanDraft.entryId)loanDraft.cashAccountId="";
+      if(loanDraft.kind!=="borrow"&&!loanDraft.cashAccountId){
+        var loanAcc2=accountById(loanDraft.accountId);
+        if(loanAcc2)loanDraft.cashAccountId=(loanCashAccounts(loanAcc2)[0]||{}).id||"";
+      }
+      renderLoanEditor();break;
+    case "loan-fill-full":{
+      var amtEl2=document.getElementById("loanAmount");
+      if(amtEl2)amtEl2.value=el.getAttribute("data-v");
+      break}
+    case "loan-save":saveLoanEntry();break;
+    case "loan-entry-edit":
+      openLoanEditor(ui.accountDetail,{entryId:el.getAttribute("data-id")});break;
+    case "loan-entry-delete":deleteLoanEntry();break;
+    case "loan-goto":
+      closeModal();ui.view="accounts";
+      ui.accountDetail=el.getAttribute("data-id")||null;
+      ui.loanPerson=null;ui.loanPlanId=null;render();
+      break;
+    case "loan-plan-new":
+      openLoanPlanEditor(ui.accountDetail,null,
+        {person:el.getAttribute("data-v")||ui.loanPerson||""});
+      break;
+    case "loan-plan":
+      ui.loanPlanId=el.getAttribute("data-id");render();break;
+    case "loan-plan-back":ui.loanPlanId=null;render();break;
+    case "loan-plan-edit":
+      openLoanPlanEditor(ui.accountDetail,el.getAttribute("data-id"));break;
+    case "loan-plan-direction":
+      collectPlanDraft();planDraft.direction=el.getAttribute("data-v");
+      renderLoanPlanEditor();break;
+    case "loan-plan-save":saveLoanPlan();break;
+    case "loan-plan-delete":deleteLoanPlan();break;
+    case "loan-plan-pay":{
+      var payPlan=loanPlanById(el.getAttribute("data-id"));
+      if(payPlan){
+        var paySt=loanPlanStatus(payPlan);
+        if(paySt.next)openLoanEditor(payPlan.accountId,{
+          kind:payPlan.direction==="owed"?"collect":"repay",
+          person:payPlan.person,amount:paySt.next.payment,
+          date:todayStr(),planId:payPlan.id,
+          installmentNo:paySt.next.no,
+          principalPart:paySt.next.principal,
+          interestPart:paySt.next.interest,
+          cashAccountId:payPlan.cashAccountId||undefined
+        });
+      }
+      break}
     case "account-move":{
       var mvId=el.getAttribute("data-id"),mvDir=+el.getAttribute("data-dir");
       var mvAcc=accountById(mvId);
@@ -12499,7 +13530,7 @@ document.addEventListener("click",function(ev){
           var cid=state.settings.clientId;
           state=seedState();state.settings.clientId=cid;
           ui.view="game";ui.gameTab="room";ui.month=currentPeriodKey();ui.chartMonth=ui.month;
-          ui.selectedDate=todayStr();ui.accountDetail=null;ui.accountMonth=null;ui.chartDrills={};
+          ui.selectedDate=todayStr();ui.accountDetail=null;ui.accountMonth=null;ui.loanPerson=null;ui.loanPlanId=null;ui.chartDrills={};
           ui.investAccountId=null;ui.investSymbol=null;
           commit();toast("已清除，重新開始");
         },true);
@@ -12510,7 +13541,7 @@ document.addEventListener("change",function(ev){
   var el=ev.target;
   if(el.id==="ledgerSelect"){
     state.settings.activeLedgerId=el.value;
-    ui.accountDetail=null;ui.accountMonth=null;ui.accountEdit=false;
+    ui.accountDetail=null;ui.accountMonth=null;ui.accountEdit=false;ui.loanPerson=null;ui.loanPlanId=null;
     ui.investAccountId=null;ui.investSymbol=null;
     commit();toast("已切換到「"+activeLedger().name+"」，帳戶只顯示這個帳本的");
   }else if(el.id==="listMonth"){
@@ -12573,6 +13604,8 @@ document.addEventListener("change",function(ev){
   }else if(el.id==="fType"&&formCtx&&formCtx.kind==="account"){
     var invFieldsEl=document.getElementById("invAccountFields");
     if(invFieldsEl)invFieldsEl.style.display=el.value==="investment"?"":"none";
+    var loanFieldsEl=document.getElementById("loanAccountFields");
+    if(loanFieldsEl)loanFieldsEl.style.display=el.value==="loan"?"":"none";
     var typeIconEl=document.getElementById("fTypeIcon");
     if(typeIconEl)typeIconEl.textContent=ACCOUNT_TYPE_ICONS[el.value]||"🧺";
   }else if(el.id==="fLedger"&&formCtx&&formCtx.kind==="account"){
@@ -12583,6 +13616,8 @@ document.addEventListener("change",function(ev){
   }else if(el.id==="fFeeMode"){
     var feeCustomEl=document.getElementById("fFeeCustom");
     if(feeCustomEl)feeCustomEl.style.display=el.value==="custom"?"":"none";
+  }else if(planDraft&&(el.id==="lpMethod"||el.id==="lpCash")){
+    updateLoanPlanPreview();
   }else if(invCtx&&/^inv(TradeDate|SettleDate|SplitMode|Symbol)$/.test(el.id||"")){
     updateInvForm(el.id);
   }
@@ -12594,6 +13629,10 @@ function applySearchInput(el){
   else{ui.search=el.value;refreshListResults()}
 }
 document.addEventListener("input",function(ev){
+  if(planDraft&&/^lp(Person|Name|Principal|Rate|Periods|Grace|Start|FirstDue|Note)$/.test(ev.target.id||"")){
+    if(!ev.isComposing)updateLoanPlanPreview();
+    return;
+  }
   if(invCtx&&/^inv(Symbol|Shares|Price|Fee|Tax|SplitRatio|TradeDate|SettleDate|CashDividend|DividendFee|StockDividend)$/
       .test(ev.target.id||"")){
     updateInvForm(ev.target.id);
