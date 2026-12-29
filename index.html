@@ -160,13 +160,13 @@ a{color:var(--teal)}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
 .cal .dow{text-align:center;font-size:.74rem;font-weight:900;color:var(--muted);padding:4px 0}
 .cal .dow.sun{color:var(--coral)} .cal .dow.sat{color:var(--teal)}
-.day{min-height:58px;border-radius:13px;background:var(--surface2);border:1.5px solid transparent;padding:6px 5px;text-align:center;display:flex;flex-direction:column;gap:1px;align-items:center;overflow:hidden}
+.day{min-height:50px;border-radius:13px;background:var(--surface2);border:1.5px solid transparent;padding:5px;text-align:center;display:flex;flex-direction:column;gap:1px;align-items:center;overflow:hidden}
 .day .dn{font-weight:800;font-size:.95rem;line-height:1.15}
-.day .dots{display:flex;gap:4px;justify-content:center;align-items:center;min-height:9px;margin-top:4px}
-.day .dots i{width:8px;height:8px;border-radius:50%;flex:none}
+.day .dots{display:flex;gap:3px;justify-content:center;align-items:center;min-height:5px;margin-top:3px}
+.day .dots i{width:5px;height:5px;border-radius:50%;flex:none}
 .day .dots .d-inc{background:#2ea87c}.day .dots .d-exp{background:#ef6a8a}.day .dots .d-tr{background:#9aa3ad}
-.cal-legend{display:flex;gap:14px;justify-content:center;font-size:.72rem;font-weight:700;color:var(--muted);margin-top:9px}
-.cal-legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:0}
+.cal-legend{display:flex;gap:14px;justify-content:center;font-size:.7rem;font-weight:700;color:var(--muted);margin-top:7px}
+.cal-legend i{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:1px}
 .budget-strip{margin-top:10px}
 .budget-strip .progress{height:8px;margin-top:6px}
 .day.other{opacity:.38}
@@ -174,11 +174,29 @@ a{color:var(--teal)}
 .day.today .dn{color:var(--teal)}
 .day.sel{background:var(--teal-soft);border-color:var(--teal)}
 .day .amt{font-size:.62rem;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-@media(min-width:700px){.day{min-height:72px;padding:8px}}
+@media(min-width:700px){.day{min-height:64px;padding:8px}}
 
 /* ---------- tx list ---------- */
 .tx{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 6px;border-radius:14px}
 .tx:hover{background:var(--surface2)}
+/* 明細左滑：露出複製／刪除（寬度與 JS 的 TX_ACT_W 一致） */
+.txwrap{position:relative;overflow:hidden;border-radius:14px}
+.txwrap>.tx{position:relative;z-index:1;background:var(--surface);touch-action:pan-y;
+  transition:transform .24s ease;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.txwrap>.tx:hover{background:var(--surface2)}
+.txwrap>.tx:focus-visible{outline-offset:-3px}
+.txwrap.open>.tx{transform:translateX(-136px)}
+.txwrap.swiping>.tx{transition:none}
+.tx-actions{position:absolute;top:0;right:0;bottom:0;width:136px;display:flex;
+  visibility:hidden;transition:visibility 0s linear .24s}
+.txwrap.open .tx-actions,.txwrap.swiping .tx-actions{visibility:visible;transition-delay:0s}
+.tx-act{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  color:#fff;font-weight:900;font-size:.86rem;min-height:0;padding:4px 0}
+.tx-act span{font-size:1.05rem;line-height:1}
+.tx-act.copy{background:#6a4bb5}
+.tx-act.del{background:#d64570}
+.tx-act:active{filter:brightness(.9)}
+.swipe-tip{font-size:.74rem;color:var(--muted);font-weight:700}
 .tx .ic{width:44px;height:44px;flex:none;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:21px}
 .tx .tt{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tx .ts{font-size:.76rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -212,9 +230,18 @@ body.has-sub .fab{bottom:calc(var(--bottombar) + var(--subbar) + max(env(safe-ar
 .fab:active{transform:scale(.96)}
 
 /* ---------- modal sheet ---------- */
-.overlay{position:fixed;inset:0;z-index:60;background:rgba(8,32,38,.55);display:flex;align-items:flex-end;justify-content:center}
+.overlay{position:fixed;inset:0;z-index:60;background:rgba(8,32,38,.55);display:flex;align-items:flex-end;justify-content:center;
+  overscroll-behavior:contain;touch-action:none}
 @media(min-width:700px){.overlay{align-items:center;padding:22px}}
-.sheet{background:var(--surface);width:100%;max-width:560px;max-height:92dvh;overflow-y:auto;border-radius:24px 24px 0 0;padding:18px 18px calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));box-shadow:var(--shadow)}
+/* 彈窗開啟時鎖定背景捲動，捲動只發生在彈窗裡，不穿透到後面的頁面 */
+html.modal-open,html.modal-open body{overflow:hidden;overscroll-behavior:none}
+.sheet{background:var(--surface);width:100%;max-width:560px;max-height:92dvh;overflow-y:auto;border-radius:24px 24px 0 0;padding:18px 18px calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));box-shadow:var(--shadow);
+  overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+/* 圖表小類別明細：標題與關閉鈕固定，中間清單自己捲 */
+.sheet.catsheet{display:flex;flex-direction:column;overflow:hidden}
+.catsheet .cat-detail-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;padding-bottom:6px}
+.catsheet .actions{flex:none}
 @media(min-width:700px){.sheet{border-radius:24px;max-height:88dvh}}
 .sheet h2{margin:2px 0 14px;font-size:1.18rem;display:flex;align-items:center;gap:9px}
 .sheet h2 .x{margin-left:auto}
@@ -236,6 +263,8 @@ body.has-sub .fab{bottom:calc(var(--bottombar) + var(--subbar) + max(env(safe-ar
 .keypad button{background:var(--surface2);border:1px solid var(--line);border-radius:14px;font-size:1.25rem;font-weight:800;padding:13px 0;min-height:54px;font-family:"Baloo 2",sans-serif}
 .keypad button:active{background:var(--teal-soft)}
 .keypad .op{color:var(--teal)}
+.keypad .eq{grid-column:1/-1;background:var(--teal);border-color:var(--teal);color:#fff}
+.keypad .eq:active{background:var(--teal-dark)}
 .sheet .actions{display:flex;gap:10px;margin-top:16px}
 .sheet .actions .btn{flex:1}
 .radio-card{display:flex;gap:11px;align-items:flex-start;border:1.5px solid var(--line);background:var(--surface2);border-radius:15px;padding:13px 14px;margin-bottom:10px;cursor:pointer;min-height:52px}
@@ -500,19 +529,32 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:7px;p
   .room-dialogue p{font-size:.82rem;-webkit-line-clamp:3}
   body.has-sub.view-game,body.has-sub.view-calendar{
     padding-bottom:calc(var(--bottombar) + var(--subbar) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
-  /* 行事曆一頁式 */
+  /* 行事曆一頁式：日期格與圓點縮小、標題列壓低，省下的高度全給下方當日明細
+     （iPhone 12 也能多看到幾筆，不用在小框框裡硬捲） */
   .cal-summary{display:none}
-  .cal-page{display:flex;flex-direction:column;gap:10px;
-    height:calc(100dvh - 88px - var(--bottombar) - var(--subbar) - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  body.view-calendar .main{padding-top:10px}
+  body.view-calendar .topbar{margin-bottom:8px}
+  .cal-page{display:flex;flex-direction:column;gap:8px;
+    height:calc(100dvh - 74px - var(--bottombar) - var(--subbar) - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
   .cal-page .card{margin-bottom:0}
-  .cal-page .cal-card{padding:12px}
-  .cal-page .monthbar{margin-bottom:6px}
-  .cal-page .monthbar .mtitle{font-size:1.12rem}
-  .cal-page .day{min-height:45px;padding:4px 2px;border-radius:11px}
-  .cal-page .day .dn{font-size:.9rem}
+  .cal-page .cal-card{padding:9px 12px 8px}
+  .cal-page .monthbar{margin-bottom:3px;gap:6px}
+  .cal-page .monthbar .mtitle{font-size:1.08rem}
+  .cal-page .monthbar .iconbtn{width:34px;height:34px;min-height:34px;border-radius:10px}
+  .cal-page .monthbar .chip{min-height:34px;padding:5px 12px;font-size:.84rem}
+  .cal-page .cal{gap:4px}
+  .cal-page .cal .dow{font-size:.7rem;padding:1px 0}
+  .cal-page .day{min-height:37px;padding:3px 2px;border-radius:10px}
+  .cal-page .day .dn{font-size:.88rem;line-height:1.1}
   .cal-page .day .dots{margin-top:2px}
-  .cal-page .day-card{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px 14px}
-  .cal-page .day-list{flex:1;min-height:0;overflow-y:auto;padding-bottom:64px}
+  .cal-page .cal-legend{margin-top:5px}
+  .cal-page .budget-strip{margin-top:7px}
+  .cal-page .day-card{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px 12px}
+  .cal-page .day-card h2{font-size:1rem;margin-bottom:2px}
+  .cal-page .day-card .btn.sm{min-height:36px;padding:6px 12px}
+  .cal-page .day-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:64px}
+  .cal-page .day-list .tx{padding:8px 5px;gap:10px}
+  .cal-page .day-list .tx .ic{width:38px;height:38px;border-radius:12px;font-size:19px}
   .cal-page .empty{padding:16px}
 }
 /* 芋圓（胖胖毛毛人偶風）動畫 */
@@ -571,11 +613,12 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:7px;p
 .note-row{display:flex;align-items:center;gap:9px;background:var(--surface2);border:1.5px solid var(--line);border-radius:15px;padding:4px 13px;margin-bottom:8px}
 .note-row input{flex:1;min-width:0;border:0;background:none;min-height:38px;font-size:.95rem}
 .more-toggle{align-self:center;color:var(--teal-dark);font-weight:800;font-size:.8rem;padding:2px 14px;min-height:30px}
-.txsheet .keypad{flex:1;min-height:0;grid-template-rows:repeat(4,1fr);margin:6px 0 4px;gap:7px}
+.txsheet .keypad{flex:1;min-height:0;grid-template-rows:repeat(4,1fr) .82fr;margin:6px 0 4px;gap:7px}
 .txsheet .keypad button{padding:0;min-height:0;font-size:1.3rem;border-radius:13px}
+.txsheet .keypad .eq{font-size:1.45rem}
 .txsheet .actions{margin-top:8px}
 .txsheet .actions .btn{min-height:50px;font-size:1.02rem;border-radius:15px}
-.catpicker{flex:1;min-height:0;overflow-y:auto;padding-bottom:6px}
+.catpicker{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:6px}
 .catpicker .catgrid{grid-template-columns:repeat(4,1fr);gap:9px}
 .catpicker .catbtn{min-height:74px;font-size:.82rem}
 @media(max-width:380px){.catpicker .catgrid{grid-template-columns:repeat(3,1fr)}}
@@ -1958,6 +2001,15 @@ function txTitle(t){
   var c=categoryById(t.categoryId);
   return c?c.name:(t.type==="income"?"收入":"支出");
 }
+/* 明細列左滑露出複製／刪除；按鈕預設不可聚焦，滑開時才啟用（見 setTxWrapOpen） */
+function txSwipeWrap(t,inner){
+  return '<div class="txwrap"><div class="tx-actions" aria-hidden="true">'+
+    '<button class="tx-act copy" data-action="tx-copy" data-id="'+esc(t.id)+
+      '" tabindex="-1" aria-label="複製這筆紀錄"><span aria-hidden="true">⧉</span>複製</button>'+
+    '<button class="tx-act del" data-action="tx-delete-row" data-id="'+esc(t.id)+
+      '" tabindex="-1" aria-label="刪除這筆紀錄"><span aria-hidden="true">🗑</span>刪除</button>'+
+    "</div>"+inner+"</div>";
+}
 function txRow(t){
   var ledger=ledgerById(t.ledgerId);
   var cat=categoryById(t.categoryId);
@@ -1975,11 +2027,12 @@ function txRow(t){
   var tags=(t.tags||[]).map(function(x){return '<span class="tag">#'+esc(x)+"</span>"}).join("");
   var baseNote=(t.currency!==ledger.baseCurrency&&t.type!=="transfer")
     ?"<span>≈ "+esc(fmtMoney(t.baseAmount,ledger.baseCurrency))+"</span>":"";
-  return '<button class="tx" data-action="edit-tx" data-id="'+esc(t.id)+'" aria-label="編輯 '+esc(txTitle(t))+'">'+
+  return txSwipeWrap(t,'<button class="tx" data-action="edit-tx" data-id="'+esc(t.id)+
+    '" aria-label="編輯 '+esc(txTitle(t))+'，左滑可複製或刪除">'+
     '<span class="ic" style="background:'+esc(bg)+'">'+esc(icon)+"</span>"+
     '<span class="grow"><span class="tt">'+esc(txTitle(t))+"</span>"+
     '<span class="ts" style="display:block">'+esc(sub.join(" · "))+(tags?" "+tags:"")+"</span></span>"+
-    '<span class="ta"><b class="num '+cls+'">'+sign+esc(fmtMoney(t.amount,t.currency))+"</b>"+baseNote+"</span></button>";
+    '<span class="ta"><b class="num '+cls+'">'+sign+esc(fmtMoney(t.amount,t.currency))+"</b>"+baseNote+"</span></button>");
 }
 function sortedTx(list){
   return list.slice().sort(function(a,b){
@@ -8768,6 +8821,7 @@ function viewList(){
     '<div class="searchbar"><input id="searchInput" type="search" placeholder="搜尋備註、分類、標籤、帳戶…" value="'+esc(ui.search)+'" aria-label="搜尋明細">'+
     '<select id="listMonth" class="list-month-select" aria-label="月份篩選">'+monthOpts+"</select></div>"+
     '<div class="row wrap" style="margin-bottom:12px">'+typeChips+
+    '<span class="swipe-tip">← 左滑每一筆可複製／刪除</span>'+
     '<span class="small muted" id="listCount" style="margin-left:auto">共 '+list.length+" 筆</span></div>"+
     '<div id="listResults">'+listResultsHtml(ledger,base,list)+"</div></div>";
 }
@@ -9109,9 +9163,10 @@ function openCategoryDetail(catId){
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
     '<p class="small muted" style="margin-top:0">'+esc(periodLabel(ui.chartMonth))+" · "+
     (kind==="expense"?"支出":"收入")+"共 "+list.length+" 筆，合計 <b class=\"num\">"+
-    esc(fmtMoney(round2(total),base))+"</b>。點任一筆可以編輯。</p>"+
-    (body||'<div class="empty"><span class="big">🔍</span>這個類別在這段期間沒有紀錄</div>')+
-    '<div class="actions"><button class="btn ghost" data-action="close-modal">關閉</button></div>');
+    esc(fmtMoney(round2(total),base))+"</b>。點任一筆可以編輯，左滑可複製或刪除。</p>"+
+    '<div class="cat-detail-list">'+
+    (body||'<div class="empty"><span class="big">🔍</span>這個類別在這段期間沒有紀錄</div>')+"</div>"+
+    '<div class="actions"><button class="btn ghost" data-action="close-modal">關閉</button></div>',"catsheet");
 }
 
 /* ---------------- accounts view ---------------- */
@@ -9157,13 +9212,13 @@ function accountTxRow(t,acc,balAfter){
   var tags=(t.tags||[]).map(function(x){return '<span class="tag">#'+esc(x)+"</span>"}).join("");
   var orig=t.currency!==acc.currency?"<span>"+esc(fmtMoney(t.amount,t.currency))+"</span>":"";
   var balNote=balAfter!=null?'<span class="bal num">餘額 '+esc(fmtMoney(balAfter,acc.currency))+"</span>":"";
-  return '<button class="tx" data-action="edit-tx" data-id="'+esc(t.id)+'" aria-label="編輯 '+esc(txTitle(t))+
-    (balAfter!=null?"，此筆後餘額 "+esc(fmtMoney(balAfter,acc.currency)):"")+'">'+
+  return txSwipeWrap(t,'<button class="tx" data-action="edit-tx" data-id="'+esc(t.id)+'" aria-label="編輯 '+esc(txTitle(t))+
+    (balAfter!=null?"，此筆後餘額 "+esc(fmtMoney(balAfter,acc.currency)):"")+'，左滑可複製或刪除">'+
     '<span class="ic" style="background:'+esc(bg)+'">'+esc(icon)+"</span>"+
     '<span class="grow"><span class="tt">'+esc(txTitle(t))+"</span>"+
     '<span class="ts" style="display:block">'+esc(sub.join(" · "))+(tags?" "+tags:"")+"</span></span>"+
     '<span class="ta"><b class="num '+(d>0?"pos":d<0?"neg":"")+'">'+(d>0?"+":d<0?"-":"")+
-    esc(fmtMoney(Math.abs(d),acc.currency))+"</b>"+balNote+orig+"</span></button>";
+    esc(fmtMoney(Math.abs(d),acc.currency))+"</b>"+balNote+orig+"</span></button>");
 }
 /* 非編輯模式點帳戶：先看每月收支與月底結餘，點月份再看明細 */
 function viewAccountDetail(acc){
@@ -10260,6 +10315,7 @@ var confirmCallback=null;
 var modalReturnScrollY=null; /* 開啟編輯彈窗前的捲動位置，儲存後回到原處，不要跳到最上面 */
 function openModal(html,cls){
   if(!$("#modalRoot").innerHTML)modalReturnScrollY=window.scrollY;
+  document.documentElement.classList.add("modal-open"); /* 鎖定背景捲動 */
   $("#modalRoot").innerHTML='<div class="overlay" data-action="overlay"><div class="sheet '+(cls||"")+'" role="dialog" aria-modal="true">'+html+"</div></div>";
   $$("#modalRoot .field label[for]").forEach(function(lab){
     var target=document.getElementById(lab.getAttribute("for"));
@@ -10268,7 +10324,10 @@ function openModal(html,cls){
   var first=$(".sheet input,.sheet select,.sheet textarea,.sheet button");
   if(first&&window.innerWidth>=700)first.focus();
 }
-function closeModal(){$("#modalRoot").innerHTML="";draft=null}
+function closeModal(){
+  $("#modalRoot").innerHTML="";draft=null;
+  document.documentElement.classList.remove("modal-open");
+}
 function confirmModal(title,body,okLabel,cb,danger){
   confirmCallback=cb;
   openModal("<h2>"+esc(title)+'</h2><p style="line-height:1.7">'+esc(body)+"</p>"+
@@ -10305,9 +10364,14 @@ function ledgerOptions(selected){
 
 /* ---------------- transaction editor ---------------- */
 var draft=null;
+var keypadJustEvaluated=false; /* 剛按 = 算出結果：接著打數字是新金額，按運算子則接著算 */
 function openTxEditor(txId,preset){
   preset=preset||{};
-  var t=txId?state.transactions.filter(function(x){return x.id===txId})[0]:null;
+  keypadJustEvaluated=false;
+  /* preset.copyFrom：左滑複製，帶入原紀錄內容開新的一筆（id 不帶，存檔就是新紀錄） */
+  var t=txId?state.transactions.filter(function(x){return x.id===txId})[0]
+    :preset.copyFrom?state.transactions.filter(function(x){return x.id===preset.copyFrom})[0]:null;
+  var isCopy=!!(t&&preset.copyFrom);
   if(t&&t.investmentTradeId){
     var trade=(state.investments||[]).filter(function(x){
       return x.id===t.investmentTradeId})[0];
@@ -10327,7 +10391,7 @@ function openTxEditor(txId,preset){
   var type=t?t.type:(preset.type||"expense");
   var cats=pickableCategories(type==="income"?"income":"expense");
   draft={
-    id:t?t.id:null,type:type,
+    id:t&&!isCopy?t.id:null,isCopy:isCopy,type:type,
     ledgerId:ledger.id,
     date:t?t.date:(preset.date||ui.selectedDate||todayStr()),
     amount:t?String(t.amount):"",
@@ -10396,6 +10460,26 @@ function draftRate(){
   if(draft.rate&&draft.rate>0)return draft.rate;
   return rateToTWD(draft.currency)/rateToTWD(ledger.baseCurrency);
 }
+/* 金額框下方小字：算式進行中先預覽 = 結果，按 = 則把算式換成結果本身 */
+function convertNoteText(){
+  var ledger=ledgerById(draft.ledgerId),base=ledger.baseCurrency;
+  var amt=evalAmountExpr(draft.amount);
+  var fromAcc=accountById(draft.accountId),toAcc=accountById(draft.toAccountId);
+  var parts=[];
+  if(/[÷×+]/.test(draft.amount)||/\d-/.test(draft.amount)){
+    if(isFinite(amt))parts.push("= "+fmtNum(round2(amt),draft.currency)+" "+draft.currency);
+  }
+  if(!isNaN(amt)&&amt>0){
+    if(draft.type==="transfer"&&toAcc)
+      parts.push("約 "+fmtMoney(convert(amt,draft.currency,toAcc.currency),toAcc.currency)+" 入帳（可在更多選項改金額）");
+    else if(draft.currency!==base)
+      parts.push("≈ "+fmtMoney(amt*draftRate(),base)+"（帳本基準幣別）");
+    if(draft.type!=="transfer"&&fromAcc&&fromAcc.currency!==draft.currency)
+      parts.push("帳戶"+(draft.type==="expense"?"扣款":"入帳")+"約 "+
+        fmtMoney(convert(amt,draft.currency,fromAcc.currency),fromAcc.currency));
+  }
+  return parts.join(" · ");
+}
 function renderTxEditor(){
   var ledger=ledgerById(draft.ledgerId),base=ledger.baseCurrency;
   var isTr=draft.type==="transfer";
@@ -10407,7 +10491,7 @@ function renderTxEditor(){
   var segBtn=function(type,label,cls){
     return '<button class="'+(draft.type===type?cls:"")+'" data-action="tx-type" data-type="'+type+'" aria-pressed="'+(draft.type===type)+'">'+label+"</button>";
   };
-  var head="<h2>"+yuyuanSVG("mini-cat")+(draft.id?"編輯紀錄":"記一筆")+
+  var head="<h2>"+yuyuanSVG("mini-cat")+(draft.id?"編輯紀錄":draft.isCopy?"複製紀錄":"記一筆")+
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
     '<div class="seg" id="txSeg" role="tablist" aria-label="支出、收入、轉帳（可左右滑動切換）">'+
     segBtn("expense","支出","on-exp")+segBtn("income","收入","on-inc")+segBtn("transfer","轉帳","on-tr")+"</div>"+
@@ -10440,15 +10524,9 @@ function renderTxEditor(){
     return;
   }
 
-  var amt=evalAmountExpr(draft.amount);
-  var convertNote="";
-  if(!isNaN(amt)&&amt>0){
-    if(isTr&&toAcc)convertNote="約 "+fmtMoney(convert(amt,draft.currency,toAcc.currency),toAcc.currency)+" 入帳（可在更多選項改金額）";
-    else if(draft.currency!==base)convertNote="≈ "+fmtMoney(amt*draftRate(),base)+"（帳本基準幣別）";
-    if(!isTr&&fromAcc&&fromAcc.currency!==draft.currency)
-      convertNote+=" · 帳戶"+(draft.type==="expense"?"扣款":"入帳")+"約 "+fmtMoney(convert(amt,draft.currency,fromAcc.currency),fromAcc.currency);
-  }
-  var keys=["7","8","9","÷","4","5","6","×","1","2","3","-","0",".","⌫","+"];
+  var convertNote=convertNoteText();
+  /* 0 與 . 互換（. 在左、0 在右），最下方整排 = 快速算出結果 */
+  var keys=["7","8","9","÷","4","5","6","×","1","2","3","-",".","0","⌫","+","="];
   var dateField='<div class="compact-field"><label for="txDate">日期</label>'+
     '<input id="txDate" type="date" aria-label="日期" value="'+esc(draft.date)+'"></div>';
   openModal(head+
@@ -10492,7 +10570,9 @@ function renderTxEditor(){
     (draft.showKeypad
       ?'<div class="keypad" aria-label="計算鍵盤">'+keys.map(function(k){
           var op="÷×-+⌫".indexOf(k)>=0;
-          return '<button class="'+(op?"op":"")+'" data-action="key" data-key="'+k+'" aria-label="鍵盤 '+k+'">'+k+"</button>";
+          var lab=k==="="?"等於，計算結果":k==="⌫"?"刪除一字":k==="."?"小數點":"鍵盤 "+k;
+          return '<button class="'+(k==="="?"eq":op?"op":"")+'" data-action="key" data-key="'+k+
+            '" aria-label="'+lab+'">'+k+"</button>";
         }).join("")+"</div>"
       :'<div style="flex:1"></div>')+
     '<div class="actions">'+
@@ -10538,7 +10618,8 @@ function bindTxEditorEvents(){
     if(draft&&!draft.showKeypad){collectDraft();draft.showKeypad=true;renderTxEditor();
       var a2=$("#txAmount");if(a2)a2.focus();}
   });
-  if(amt)amt.addEventListener("input",function(){draft.amount=amt.value;updateConvertNote()});
+  if(amt)amt.addEventListener("input",function(){
+    keypadJustEvaluated=false;draft.amount=amt.value;updateConvertNote()});
   var cur=$("#txCurrency");
   if(cur)cur.addEventListener("change",function(){collectDraft();draft.currency=cur.value;draft.rate=null;renderTxEditor()});
   var rate=$("#txRate");
@@ -10582,17 +10663,7 @@ function bindTxEditorEvents(){
 }
 function updateConvertNote(){
   var el=$("#convertNote");if(!el||!draft)return;
-  var ledger=ledgerById(draft.ledgerId),base=ledger.baseCurrency;
-  var amt=evalAmountExpr(draft.amount);
-  var fromAcc=accountById(draft.accountId),toAcc=accountById(draft.toAccountId);
-  var note="";
-  if(!isNaN(amt)&&amt>0){
-    if(draft.type==="transfer"&&toAcc)note="約 "+fmtMoney(convert(amt,draft.currency,toAcc.currency),toAcc.currency)+" 入帳";
-    else if(draft.currency!==base)note="≈ "+fmtMoney(amt*draftRate(),base)+"（帳本基準幣別）";
-    if(draft.type!=="transfer"&&fromAcc&&fromAcc.currency!==draft.currency)
-      note+=" · 帳戶"+(draft.type==="expense"?"扣款":"入帳")+"約 "+fmtMoney(convert(amt,draft.currency,fromAcc.currency),fromAcc.currency);
-  }
-  el.textContent=note;
+  el.textContent=convertNoteText();
 }
 function saveTx(){
   collectDraft();
@@ -10631,8 +10702,9 @@ function saveTx(){
   }else state.transactions.push(tx);
   ui.selectedDate=draft.date;ui.month=periodKeyOfDate(draft.date);
   var rewardMsg=draft.id?null:gameRewardForTx(tx);
+  var wasCopy=!!draft.isCopy;
   closeModal();commit({scrollY:modalReturnScrollY||0});
-  toast(rewardMsg||("已儲存"+(accessToken?"，雲端同步中":"")));
+  toast(rewardMsg||((wasCopy?"已複製並儲存":"已儲存")+(accessToken?"，雲端同步中":"")));
 }
 
 /* ---------------- other editors ---------------- */
@@ -11920,8 +11992,93 @@ function downloadFromDrive(){
   });
 }
 
+/* ---------------- 明細左滑（複製／刪除） ---------------- */
+var TX_ACT_W=136; /* 與 CSS .tx-actions 寬度一致 */
+function setTxWrapOpen(wrap,open){
+  if(!wrap)return;
+  wrap.classList.toggle("open",!!open);
+  var acts=wrap.querySelector(".tx-actions");
+  if(acts){
+    acts.setAttribute("aria-hidden",open?"false":"true");
+    acts.querySelectorAll(".tx-act").forEach(function(b){
+      b.tabIndex=open?0:-1;
+    });
+  }
+}
+function closeAllTxWraps(except){
+  document.querySelectorAll(".txwrap.open").forEach(function(w){
+    if(w!==except)setTxWrapOpen(w,false);
+  });
+}
+var txSwipe=null,txSwipeSuppressUntil=0;
+document.addEventListener("pointerdown",function(ev){
+  if(ev.button>0)return;
+  var row=ev.target.closest?ev.target.closest(".txwrap>.tx"):null;
+  if(!row){closeAllTxWraps();return}
+  var wrap=row.parentElement;
+  closeAllTxWraps(wrap);
+  txSwipe={wrap:wrap,row:row,pointerId:ev.pointerId,
+    startX:ev.clientX,startY:ev.clientY,startT:Date.now(),
+    baseX:wrap.classList.contains("open")?-TX_ACT_W:0,
+    curX:wrap.classList.contains("open")?-TX_ACT_W:0,
+    decided:false};
+});
+document.addEventListener("pointermove",function(ev){
+  var s=txSwipe;
+  if(!s||ev.pointerId!==s.pointerId)return;
+  var dx=ev.clientX-s.startX,dy=ev.clientY-s.startY;
+  if(!s.decided){
+    if(Math.abs(dx)<8&&Math.abs(dy)<8)return;
+    if(Math.abs(dy)>Math.abs(dx)){txSwipe=null;return} /* 垂直捲動，讓頁面捲 */
+    s.decided=true;
+    s.wrap.classList.add("swiping");
+    try{s.row.setPointerCapture(ev.pointerId)}catch(e){}
+  }
+  ev.preventDefault();
+  var x=s.baseX+dx;
+  if(x<-TX_ACT_W)x=-TX_ACT_W+(x+TX_ACT_W)*0.25; /* 滑過頭橡皮筋感 */
+  if(x>0)x=x*0.25;
+  s.curX=x;
+  s.row.style.transform="translateX("+x+"px)";
+},{passive:false});
+function endTxSwipe(ev,cancelled){
+  var s=txSwipe;
+  if(!s||(ev.pointerId!=null&&ev.pointerId!==s.pointerId))return;
+  txSwipe=null;
+  if(!s.decided)return;
+  s.wrap.classList.remove("swiping");
+  s.row.style.transform="";
+  /* 滑完放開的那一下 click 不要觸發編輯 */
+  txSwipeSuppressUntil=Date.now()+350;
+  if(cancelled){setTxWrapOpen(s.wrap,s.baseX<0);return}
+  var dx=ev.clientX-s.startX,dt=Date.now()-s.startT;
+  var open;
+  if(dx<-28&&dt<280)open=true;        /* 快速左 flick */
+  else if(dx>28&&dt<280)open=false;   /* 快速右 flick 收合 */
+  else open=s.curX<-TX_ACT_W/2;       /* 滑過一半就吸附打開 */
+  setTxWrapOpen(s.wrap,open);
+}
+document.addEventListener("pointerup",function(ev){endTxSwipe(ev,false)});
+document.addEventListener("pointercancel",function(ev){endTxSwipe(ev,true)});
+/* 捲動明細時把滑開的那筆收起來（capture 才收得到 day-list 內層捲動） */
+document.addEventListener("scroll",function(){
+  if(!txSwipe)closeAllTxWraps();
+},true);
+/* 鍵盤：明細列聚焦時 ← 滑開、→／Esc 收合 */
+document.addEventListener("keydown",function(ev){
+  var row=ev.target.closest?ev.target.closest(".txwrap>.tx"):null;
+  if(!row)return;
+  if(ev.key==="ArrowLeft"){ev.preventDefault();closeAllTxWraps(row.parentElement);
+    setTxWrapOpen(row.parentElement,true)}
+  else if(ev.key==="ArrowRight")setTxWrapOpen(row.parentElement,false);
+  else if(ev.key==="Escape"&&row.parentElement.classList.contains("open")){
+    setTxWrapOpen(row.parentElement,false);ev.stopImmediatePropagation()}
+});
+
 /* ---------------- events ---------------- */
 document.addEventListener("click",function(ev){
+  /* 左滑放開觸發的 click 不算點按，不要跳進編輯 */
+  if(Date.now()<txSwipeSuppressUntil&&ev.target.closest&&ev.target.closest(".txwrap>.tx"))return;
   var el=ev.target.closest("[data-action]");
   if(!el)return;
   var action=el.getAttribute("data-action");
@@ -11934,7 +12091,36 @@ document.addEventListener("click",function(ev){
     case "add-tx":
       openTxEditor(null,{date:el.getAttribute("data-date")||ui.selectedDate,type:el.getAttribute("data-type")||"expense"});
       break;
-    case "edit-tx":openTxEditor(el.getAttribute("data-id"));break;
+    case "edit-tx":{
+      var txWrapEl=el.closest(".txwrap");
+      /* 已滑開時點該列先收合，不進編輯（鍵盤 Enter 仍可編輯） */
+      if(txWrapEl&&txWrapEl.classList.contains("open")&&ev.detail>0){
+        setTxWrapOpen(txWrapEl,false);break}
+      openTxEditor(el.getAttribute("data-id"));break}
+    case "tx-copy":{
+      var copyTx=state.transactions.filter(function(x){
+        return x.id===el.getAttribute("data-id")})[0];
+      closeAllTxWraps();
+      if(!copyTx)break;
+      if(copyTx.investmentTradeId){
+        toast("股票交割紀錄不能直接複製，請到「記帳 → 投資」新增交易");break}
+      openTxEditor(null,{copyFrom:copyTx.id});break}
+    case "tx-delete-row":{
+      var delTx=state.transactions.filter(function(x){
+        return x.id===el.getAttribute("data-id")})[0];
+      closeAllTxWraps();
+      if(!delTx)break;
+      if(delTx.investmentTradeId){
+        toast("股票交割紀錄請到「記帳 → 投資」刪除那筆股票交易");break}
+      var delId=delTx.id;
+      var delSign=delTx.type==="expense"?"-":delTx.type==="income"?"+":"";
+      confirmModal("刪除這筆紀錄？",
+        "「"+txTitle(delTx)+" "+delSign+fmtMoney(delTx.amount,delTx.currency)+
+        "」（"+delTx.date+"）刪除後會同步到雲端，無法復原。",
+        "刪除",function(){
+          state.transactions=state.transactions.filter(function(t){return t.id!==delId});
+          commit({keepScroll:true});toast("已刪除");
+        },true);break}
     case "pick-day":{
       var d=el.getAttribute("data-date");
       ui.selectedDate=d;ui.month=periodKeyOfDate(d);render({keepScroll:true});break}
@@ -11970,14 +12156,34 @@ document.addEventListener("click",function(ev){
     case "key":{
       var k=el.getAttribute("data-key"),amtEl=$("#txAmount");
       var v=amtEl?amtEl.value:"";
-      if(k==="⌫")v=v.slice(0,-1);
-      else if("÷×-+".indexOf(k)>=0){
+      if(k==="="){
+        /* 快速計算：把算式換成結果（結尾多打的運算子先拿掉） */
+        var expr=v.replace(/[÷×\-+]$/,"");
+        var res=evalAmountExpr(expr);
+        if(!expr||(isNaN(res)&&!/÷0(?![\d.])/.test(expr))){
+          toast("算式還沒完成，先輸入完整的金額再按 =");break}
+        if(!isFinite(res)){toast("不能除以 0 喔");break}
+        v=String(Math.round(res*10000)/10000);
+        keypadJustEvaluated=true;
+      }else if(k==="⌫"){
+        v=v.slice(0,-1);keypadJustEvaluated=false;
+      }else if("÷×-+".indexOf(k)>=0){
         if(!v&&k!=="-")break;
         if(/[÷×\-+]$/.test(v))v=v.slice(0,-1)+k;else v+=k;
+        keypadJustEvaluated=false; /* 結果後接運算子：拿結果接著算 */
       }else if(k==="."){
-        var seg=v.split(/[÷×\-+]/).pop();
-        if(seg.indexOf(".")<0)v+=k;
-      }else v+=k;
+        if(keypadJustEvaluated)v="0.";
+        else{
+          var seg=v.split(/[÷×\-+]/).pop();
+          if(seg.indexOf(".")>=0)break;
+          v+=seg===""?"0.":".";
+        }
+        keypadJustEvaluated=false;
+      }else{
+        /* 結果後直接打數字：視為新金額，不接在結果後面 */
+        v=keypadJustEvaluated?k:v+k;
+        keypadJustEvaluated=false;
+      }
       if(amtEl)amtEl.value=v;
       draft.amount=v;updateConvertNote();break}
     case "tx-save":saveTx();break;
