@@ -158,7 +158,7 @@ function renderChrome(){
   document.body.className="view-"+ui.view+(subs.length?" has-sub":"")+
     (ui.view==="game"&&ui.gameTab==="room"?" game-room":"");
   var fab=document.querySelector(".fab");
-  if(fab)fab.style.display=(ui.view==="game"||ui.view==="investment")?"none":"";
+  if(fab)fab.style.display=(["game","investment","more","theme","sealAccount","investmentFee","budgets","recurring","manage","sync"].indexOf(ui.view)>=0)?"none":"";
   updateSyncPill();
   updateStorageBanner();
 }

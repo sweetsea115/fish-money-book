@@ -36,7 +36,7 @@ function generateRecurring(){
             baseAmount:round2(convert(r.amount,r.currency,ledger.baseCurrency)),
             accountAmount:round2(convert(r.amount,r.currency,acc.currency)),
             note:r.note||"",tags:[],recurringId:r.id,createdAt:Date.now(),updatedAt:Date.now()};
-          state.transactions.push(tx);made++;
+          tx.imported=true;state.transactions.push(tx);made++;
         }
       }
       r.nextDate=advanceDate(r.nextDate,r.frequency,r.interval||1);
@@ -609,7 +609,7 @@ function confirmCsvImport(){
          轉入金額同理換算到轉入帳戶幣別，同幣別時就是 CSV 的數字。 */
       var accountAmount=round2(convert(r.amount,r.currency,acc.currency));
       var amount=acc.currency===r.currency?r.amount:accountAmount;
-      state.transactions.push({
+      state.transactions.push({imported:true,
         id:uid("tx"),ledgerId:ledger.id,type:"transfer",date:r.date,
         amount:amount,currency:acc.currency,
         baseAmount:round2(convert(amount,acc.currency,ledger.baseCurrency)),
@@ -630,7 +630,7 @@ function confirmCsvImport(){
     var tags=r.tags.slice();
     if(parentTag&&r.parent&&tags.indexOf(r.parent)<0)tags.push(r.parent);
     if(r.member&&r.member!=="自己"&&tags.indexOf("成員:"+r.member)<0)tags.push("成員:"+r.member);
-    state.transactions.push({
+    state.transactions.push({imported:true,
       id:uid("tx"),ledgerId:ledger.id,type:r.type,date:r.date,
       amount:r.amount,currency:r.currency,
       baseAmount:round2(convert(r.amount,r.currency,ledger.baseCurrency)),

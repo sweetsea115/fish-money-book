@@ -426,7 +426,7 @@ document.addEventListener("click",function(ev){
       var gr=el.getAttribute("data-room");
       closeModal();
       if(roomUnlocked(gr)){ui.view="game";ui.gameRoom=gr;ui.gameSel=null;ui.gameEdit=false;ui.moveSnapshot=null;ui.gameTab="room";render()}
-      else{ui.view="game";ui.gameTab="shop";render();toast("增建在商店購買，或存錢達標免費解鎖 🏡")}
+      else{ui.view="game";ui.gameTab="shop";render();toast("增建在商店用金幣購買 🏡")}
       break}
     case "game-location":openLocationModal();break;
     case "game-cam":rotateCam3D(+el.getAttribute("data-dir")||1);break;
@@ -529,8 +529,8 @@ document.addEventListener("click",function(ev){
       if(pay==="coins"){
         if(g4.coins<rdef.coinCost){toast("金幣不夠擴建");break}
         g4.coins-=rdef.coinCost;
-      }else if(assetsInBase()<goalInBase(rdef.assetsGoal)){
-        toast("總資產還沒達標，繼續存錢喵");break;
+      }else{
+        toast("增建要用金幣購買喔");break;
       }
       if(!roomUnlocked(roomId))g4.roomsUnlocked.push(roomId);
       ui.view="game";ui.gameRoom=roomId;ui.gameTab="room";ui.gameSel=null;ui.gameEdit=false;

@@ -27,14 +27,14 @@ function yuyuanSVG(cls){
 /* ============================================================
    我的微縮世界 — 等角小房間收集遊戲（原創設計）
    10 大主題 × 100 件 = 1,000 件家具，造型與配色由程式生成，
-   記帳賺金幣與裝潢券，存錢達標擴建閣樓與庭院。
+   記帳賺金幣與裝潢券，用金幣增建閣樓與庭院。
    另有「夢幻小屋」隱藏系列（theme=10）：商店買不到，
    只能從裝潢券扭蛋機抽到，連續沒抽中會累積保底。
    ============================================================ */
 var GAME_ROOMS=[
   {id:"main",name:"主房間",icon:"🛋️",cap:26,assetsGoal:0,coinCost:0},
-  {id:"attic",name:"二樓閣樓",icon:"🪟",cap:30,assetsGoal:30000,coinCost:3000},
-  {id:"garden",name:"戶外庭院",icon:"🌳",cap:34,assetsGoal:100000,coinCost:8000}
+  {id:"attic",name:"二樓閣樓",icon:"🪟",cap:30,assetsGoal:0,coinCost:6000},
+  {id:"garden",name:"戶外庭院",icon:"🌳",cap:34,assetsGoal:0,coinCost:15000}
 ];
 var GAME_THEMES=[
   {name:"北歐暖木",short:"北歐",desc:"奶油白與原木色，打造雜誌感陽光客廳。",wish:"我想要暖暖的陽光感，木頭色的那種喵～",
@@ -909,7 +909,7 @@ function dailyTasks(){
   var g=game();gameDayReset(g);
   var today=todayStr(),ym=currentPeriodKey();
   var ledger=activeLedger(),base=ledger.baseCurrency;
-  var todayTx=state.transactions.filter(function(t){return t.date===today});
+  var todayTx=state.transactions.filter(function(t){return t.date===today&&!t.imported});
   var todayExp=todayTx.filter(function(t){return t.type==="expense"});
   var drank=todayExp.some(function(t){
     var c=categoryById(t.categoryId);
@@ -919,7 +919,7 @@ function dailyTasks(){
   var budget=state.budgets.filter(function(b){return b.ledgerId===ledger.id&&!b.categoryId})[0];
   var dayTarget=budget&&budget.amount>0?budget.amount/periodLength(ym):goalInBase(500);
   var todaySpend=dayTotals(ledger.id,today).expense;
-  var monthNet=monthTotals(ledger.id,ym).balance;
+  var monthNet=state.transactions.filter(function(t){return t.ledgerId===ledger.id&&!t.imported&&periodKeyOfDate(t.date)===ym}).reduce(function(s,t){var a=convert(t.amount,t.currency,base);return s+(t.type==="income"?a:t.type==="expense"?-a:0)},0);
   var defs=[
     {id:"record-exp",icon:"🧾",name:"誠實記一筆支出",desc:"今天記下至少 1 筆支出",
      coins:20,tickets:0,done:todayExp.length>=1,
@@ -962,7 +962,6 @@ function claimableCount(){
   var g=game();gameDayReset(g);
   var n=dailyTasks().filter(function(t){return t.done&&!t.claimed}).length;
   if(wishInfo().done)n++;
-  if(savingsTier()>g.savingsTierClaimed)n++;
   return n;
 }
 
@@ -1864,7 +1863,7 @@ function openLocationModal(){
       '<span class="grow"><b>'+esc(r.name)+"</b>"+
       '<span class="small muted" style="display:block">'+
       (un?"可擺 "+r.cap+" 件家具"+(on?"・目前在這裡":"")
-         :"尚未增建・到商店購買，或存錢達標解鎖")+"</span></span>"+
+         :"尚未增建・到商店用金幣購買")+"</span></span>"+
       "<span>"+(on?"✓":un?"›":"🔒")+"</span></button>";
   }).join("");
   openModal("<h2>📍 切換地點"+
@@ -1872,30 +1871,26 @@ function openLocationModal(){
     '<p class="small muted">增建新地點請到「商店」購買。</p>');
 }
 function shopExpansionSection(){
-  var g=game(),base=activeLedger().baseCurrency,assets=Math.max(0,assetsInBase());
+  var g=game();
   var locked=GAME_ROOMS.filter(function(r){return !roomUnlocked(r.id)});
   if(!locked.length){
     return '<section class="card expand-card" aria-label="增建地點"><h2>🏡 增建地點</h2>'+
       '<p class="small muted" style="margin:4px 0 0">主房間、二樓閣樓、戶外庭院全部增建完成，芋圓住得超開心 🐾</p></section>';
   }
   var cards=locked.map(function(next){
-    var goal=goalInBase(next.assetsGoal);
-    var pct=goal>0?Math.min(100,assets/goal*100):100;
+    var pct=Math.min(100,g.coins/next.coinCost*100);
     return '<div style="padding:10px 0;border-top:1px dashed var(--line)">'+
       '<div class="row"><b class="grow" style="font-size:1.02rem">🔨 '+next.icon+" "+esc(next.name)+"</b>"+
       '<span class="small muted">可擺 '+next.cap+" 件家具</span></div>"+
       '<div class="pawbar" role="progressbar" aria-valuenow="'+Math.round(pct)+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div>'+
-      '<p class="small" style="margin:8px 2px;font-weight:700">總資產 '+esc(fmtMoney(Math.round(assets),base))+
-      " / "+esc(fmtMoney(Math.round(goal),base))+
-      (assets>=goal?"，已經達標，可以免費增建！":"，再存 "+esc(fmtMoney(Math.round(goal-assets),base))+" 就能免費增建")+"</p>"+
-      '<div class="row">'+
-      '<button class="btn" data-action="game-unlock" data-room="'+next.id+'" data-pay="assets"'+
-      (assets>=goal?"":" disabled")+">存錢達標增建</button>"+
+      '<p class="small" style="margin:8px 2px;font-weight:700">金幣 '+g.coins.toLocaleString("zh-TW")+
+      " / "+next.coinCost.toLocaleString("zh-TW")+
+      (g.coins>=next.coinCost?"，金幣夠了，可以增建！":"，再賺 "+(next.coinCost-g.coins).toLocaleString("zh-TW")+"🪙 就能增建")+"</p>"+
       '<button class="btn coral" data-action="game-unlock" data-room="'+next.id+'" data-pay="coins"'+
-      (g.coins>=next.coinCost?"":" disabled")+">🪙 "+next.coinCost.toLocaleString("zh-TW")+" 購買增建</button></div></div>";
+      (g.coins>=next.coinCost?"":" disabled")+">🪙 "+next.coinCost.toLocaleString("zh-TW")+" 購買增建</button></div>";
   }).join("");
   return '<section class="card expand-card" aria-label="增建地點"><h2>🏡 增建地點</h2>'+
-    '<p class="small muted" style="margin:4px 0 0">房間快被你塞滿囉！在這裡購買增建，或存滿目標免費解鎖。</p>'+cards+"</section>";
+    '<p class="small muted" style="margin:4px 0 0">房間快被你塞滿囉！用記帳、任務賺來的金幣增建新空間。</p>'+cards+"</section>";
 }
 function itemCardHtml(it){
   var owned=ownedCount(it.id);
@@ -2025,7 +2020,6 @@ function gameTasksTab(){
     :wish.done
     ?'<button class="btn coral" data-action="game-claim-wish">領取願望獎勵 🎁</button>'
     :'<button class="btn ghost" data-action="game-shop-theme" data-theme="'+wish.theme+'">去買'+esc(wth.name)+"家具</button>";
-  var tier=savingsTier(),unclaimed=Math.max(0,tier-g.savingsTierClaimed);
   return '<section class="card" aria-label="每日任務"><div class="row"><h2 class="grow">🎯 每日任務</h2>'+
     '<span class="small muted">每天午夜重置</span></div>'+taskRows+"</section>"+
     '<section class="card" aria-label="芋圓每月願望"><div style="display:flex;gap:9px;align-items:flex-start;margin-bottom:4px">'+
@@ -2036,15 +2030,6 @@ function gameTasksTab(){
     '<div class="pawbar" role="progressbar" aria-valuenow="'+Math.round(wishPct)+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+wishPct+'%"></i></div>'+
     '<div class="row" style="margin-top:10px"><span class="small" style="font-weight:700">已擺 '+wish.placed+" / "+wish.target+" 件</span>"+
     '<span style="margin-left:auto">'+wishBtn+"</span></div></section>"+
-    '<section class="card" aria-label="存錢里程碑"><h2>💰 有感存錢里程碑</h2>'+
-    '<p class="small muted" style="margin:4px 0 0">總資產每累積 '+esc(fmtMoney(Math.round(goalInBase(1000)),base))+
-    " 就能領 🪙+30；總資產達 "+esc(fmtMoney(Math.round(goalInBase(30000)),base))+" 解鎖二樓閣樓、"+
-    esc(fmtMoney(Math.round(goalInBase(100000)),base))+" 解鎖戶外庭院。</p>"+
-    '<div class="row" style="margin-top:10px"><span class="small" style="font-weight:700">目前總資產 '+
-    esc(fmtMoney(Math.round(Math.max(0,assetsInBase())),base))+"，可領 "+unclaimed+" 份里程碑（🪙+"+(unclaimed*30)+"）</span>"+
-    '<span style="margin-left:auto">'+
-    (unclaimed?'<button class="btn coral sm" data-action="game-claim-savings">領取 🪙+'+(unclaimed*30)+"</button>"
-              :'<span class="chip muted">繼續存錢喵</span>')+"</span></div></section>"+
     '<section class="card" aria-label="獎勵規則"><h2>🪙 怎麼賺金幣與裝潢券</h2>'+
     '<p class="small" style="line-height:1.9;margin:6px 0 0">'+
     "・記一筆支出：+12🪙 +1🎟️（誠實面對荷包的你最棒了！）<br>"+

@@ -543,7 +543,7 @@ function parseStoredState(raw){
     s[k]=Array.isArray(s[k])?s[k].filter(function(x){return x&&typeof x==="object"}):[];
   });
   if(!s.stockPrices||typeof s.stockPrices!=="object"||Array.isArray(s.stockPrices))s.stockPrices={};
-  s.settings.investmentFees=normalizeFeeConfig(s.settings.s);
+  s.settings.investmentFees=normalizeFeeConfig(s.settings.investmentFees);
   if(!Array.isArray(s.settings.settlementHolidays))s.settings.settlementHolidays=[];
   normalizeAppThemeSettings(s.settings);
   if(!s.settings.clientId&&DEFAULT_GOOGLE_CLIENT_ID)s.settings.clientId=DEFAULT_GOOGLE_CLIENT_ID;
