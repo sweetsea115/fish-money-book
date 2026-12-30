@@ -446,7 +446,7 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:7px;p
 .dockbtn.sep::before{content:"";position:absolute;left:-4px;top:12px;bottom:12px;width:2px;
   border-radius:2px;background:#ecd9ac}
 /* 編輯家具時下方只留空白 + 完成，操作都在家具旁的圓形選單 */
-.editbar{display:flex;align-items:center;justify-content:flex-end;background:#fff8e7;
+.editbar{display:flex;align-items:center;justify-content:flex-end;gap:8px;background:#fff8e7;
   border:2px solid #ecd9ac;border-radius:20px;padding:9px 11px;min-height:74px;
   box-shadow:0 8px 22px rgba(122,84,40,.14)}
 .editbar .btn{min-width:96px}
@@ -475,6 +475,7 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:7px;p
 .r-left{left:12.5%;top:50%}.r-right{left:87.5%;top:50%}
 .r-done{left:23.5%;top:23.5%;background:rgba(220,243,232,.7);border-color:rgba(168,220,188,.85);color:#2c7a4b;font-size:15px}
 .r-rotate{left:76.5%;top:23.5%;background:rgba(236,227,251,.7);border-color:rgba(205,188,242,.85);color:#5d3fa3;font-size:15px}
+.r-cancel{left:23.5%;top:76.5%;background:rgba(240,234,222,.75);border-color:rgba(205,190,160,.9);color:#7a6547;font-size:15px}
 .r-unplace{left:76.5%;top:76.5%;background:rgba(255,230,238,.7);border-color:rgba(246,201,216,.85);color:#a63d5c;font-size:14px}
 .longpress-ring{position:absolute;z-index:8;width:54px;height:54px;border-radius:50%;
   border:4px solid rgba(239,106,138,.9);pointer-events:none;opacity:.55;

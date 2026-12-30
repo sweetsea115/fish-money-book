@@ -419,11 +419,11 @@ document.addEventListener("click",function(ev){
       if(remote)applyRemote(remote,state.settings.lastDriveModifiedTime);
       break}
     case "conflict-backup":exportJSON();break;
-    case "game-tab":closeModal();ui.view="game";ui.gameTab=el.getAttribute("data-tab");ui.gameSpeech=null;ui.gameSel=null;ui.gameEdit=false;render();break;
+    case "game-tab":closeModal();ui.view="game";ui.gameTab=el.getAttribute("data-tab");ui.gameSpeech=null;ui.gameSel=null;ui.gameEdit=false;ui.moveSnapshot=null;render();break;
     case "game-room":{
       var gr=el.getAttribute("data-room");
       closeModal();
-      if(roomUnlocked(gr)){ui.view="game";ui.gameRoom=gr;ui.gameSel=null;ui.gameEdit=false;ui.gameTab="room";render()}
+      if(roomUnlocked(gr)){ui.view="game";ui.gameRoom=gr;ui.gameSel=null;ui.gameEdit=false;ui.moveSnapshot=null;ui.gameTab="room";render()}
       else{ui.view="game";ui.gameTab="shop";render();toast("增建在商店購買，或存錢達標免費解鎖 🏡")}
       break}
     case "game-location":openLocationModal();break;
@@ -432,6 +432,7 @@ document.addEventListener("click",function(ev){
     case "game-tray":openTrayModal();break;
     case "game-care":careCat(el.getAttribute("data-kind"));break;
     case "game-deselect":exitFurnitureEdit();break;
+    case "game-cancel-move":cancelFurnitureEdit();break;
     case "game-pet":petCat();break;
     case "game-place":{
       var pit=gameItem(el.getAttribute("data-id"));
@@ -578,7 +579,7 @@ document.addEventListener("click",function(ev){
       if(f2){
         var arr=game().placed[f2.room];
         game().placed[f2.room]=arr.filter(function(p){return p.uid!==ui.gameSel});
-        ui.gameSel=null;ui.gameEdit=false;commit();toast("已收回背包");
+        ui.gameSel=null;ui.gameEdit=false;ui.moveSnapshot=null;commit();toast("已收回背包");
       }
       break}
     case "game-nudge":{

@@ -1593,6 +1593,7 @@ function placeItem(roomId,item){
   g.placed[roomId].push(entry);
   g.lastPlaceDate=todayStr();
   ui.gameSel=entry.uid;ui.gameEdit=true;
+  snapshotMove(entry.uid,true); /* 剛擺的家具按取消＝收回背包 */
   return true;
 }
 function findPlaced(uidWanted){
@@ -1644,7 +1645,7 @@ function viewGame(){
   if(ui.gameTab==="room")return '<div class="room-page">'+head+body+"</div>";
   return head+body;
 }
-/* ---- 家具圓形選單（長按家具出現）：上下左右移動、90 度旋轉、收回、完成 ---- */
+/* ---- 家具圓形選單（長按家具出現）：上下左右移動、90 度旋轉、取消、收回、完成 ---- */
 function radialMenuHtml(it){
   var pos=ui.radialPos||{x:50,y:46};
   var wall=it.cat==="wall";
@@ -1657,11 +1658,14 @@ function radialMenuHtml(it){
     '<button class="rbtn r-left" data-action="game-nudge" data-dx="-1" data-dy="0" aria-label="往左移">←</button>'+
     '<button class="rbtn r-right" data-action="game-nudge" data-dx="1" data-dy="0" aria-label="往右移">→</button>'+
     '<button class="rbtn r-down" data-action="game-nudge" data-dx="0" data-dy="1" aria-label="'+(wall?"移到左牆":"往前移")+'">↓</button>'+
+    '<button class="rbtn r-cancel" data-action="game-cancel-move" aria-label="取消移動，回到原來的位置">↩<small>取消</small></button>'+
     '<button class="rbtn r-unplace" data-action="game-unplace" aria-label="收回背包">收<small>收回</small></button>'+
     "</div>";
 }
 function editBarHtml(){
-  return '<div class="editbar"><button class="btn sm" data-action="game-deselect">完成</button></div>';
+  return '<div class="editbar">'+
+    '<button class="btn sm ghost" data-action="game-cancel-move">↩ 取消</button>'+
+    '<button class="btn sm" data-action="game-deselect">✓ 完成</button></div>';
 }
 var lastLongPressHintAt=0;
 function longPressHint(){
@@ -1682,10 +1686,22 @@ function showLongPressRing(clientX,clientY){
 function hideLongPressRing(){
   var el=$("#longPressRing");if(el)el.remove();
 }
+/* 進入編輯前先拍照：把家具目前的位置／角度／牆面整包深複製存起來，
+   按「取消」時寫回去。一定要用 JSON 深複製，直接 =found.entry 只是
+   指向同一件家具，移動時快照會跟著變，取消就沒有效果。
+   isNew＝剛從背包擺出來的家具，取消＝收回背包（沒有「原位置」）。 */
+function snapshotMove(uidWanted,isNew){
+  var found=findPlaced(uidWanted);
+  ui.moveSnapshot=found?{uid:uidWanted,room:found.room,isNew:!!isNew,
+    entry:isNew?null:JSON.parse(JSON.stringify(found.entry))}:null;
+}
 /* 長按成立：不整頁重繪（手指還按著，要能直接拖曳），只換上圓形選單與下方完成列 */
 function enterFurnitureEdit(uidWanted){
   var found=findPlaced(uidWanted);if(!found)return false;
   var prevUid=ui.gameEdit?ui.gameSel:null;
+  /* 已經在編輯同一件時不要重拍，否則快照會被移動後的位置覆蓋，取消只退回這裡 */
+  if(!(prevUid===uidWanted&&ui.moveSnapshot&&ui.moveSnapshot.uid===uidWanted))
+    snapshotMove(uidWanted,false);
   ui.gameSel=uidWanted;ui.gameEdit=true;
   var it=gameItem(found.entry.id),stage=$("#roomWrap");
   if(stage&&it){
@@ -1705,7 +1721,30 @@ function enterFurnitureEdit(uidWanted){
   return true;
 }
 function exitFurnitureEdit(){
-  ui.gameSel=null;ui.gameEdit=false;hideLongPressRing();render();
+  ui.gameSel=null;ui.gameEdit=false;ui.moveSnapshot=null;hideLongPressRing();render();
+}
+/* 取消移動：把進入編輯時的快照整包換回去（位置／角度／牆面一起還原），
+   存檔並讓 3D 物件回到原位。剛擺的家具沒有原位置，取消＝收回背包。 */
+function cancelFurnitureEdit(){
+  var snap=ui.moveSnapshot,found=ui.gameSel?findPlaced(ui.gameSel):null;
+  ui.moveSnapshot=null;
+  if(!found||!snap||snap.uid!==ui.gameSel){exitFurnitureEdit();return}
+  if(snap.isNew){
+    game().placed[found.room]=game().placed[found.room].filter(function(p){
+      return p.uid!==found.entry.uid;
+    });
+    ui.gameSel=null;ui.gameEdit=false;hideLongPressRing();commit();
+    toast("已取消擺放，家具收回背包");
+    return;
+  }
+  var arr=game().placed[found.room],idx=arr.indexOf(found.entry);
+  var restored=JSON.parse(JSON.stringify(snap.entry));
+  if(idx>=0)arr[idx]=restored;else arr.push(restored);
+  ui.gameSel=null;ui.gameEdit=false;hideLongPressRing();
+  /* 先把 3D 物件搬回原位（此時已離開編輯，浮起效果一併放下），再存檔重畫 */
+  if(typeof refreshPlacedVisual==="function")refreshPlacedVisual(restored);
+  commit();
+  toast("已回到移動前的位置 ↩");
 }
 /* 圓形選單跟著家具在畫面上的位置走（3D 投影 / 2D 換算），並夾在舞台內 */
 function positionRadialMenu(){
