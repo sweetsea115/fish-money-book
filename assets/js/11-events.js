@@ -319,6 +319,8 @@ document.addEventListener("click",function(ev){
         toast("「"+unAcc.name+"」已移出封存，回到帳戶列表囉");
       }
       break}
+    case "setting-goto":goto(el.getAttribute("data-view"));break;
+    case "setting-back":ui.view="more";ui.settingSel=null;render();break;
     case "inv-account":
       ui.investAccountId=el.getAttribute("data-id");ui.investSymbol=null;render();break;
     case "inv-back":ui.investAccountId=null;ui.investSymbol=null;render();break;

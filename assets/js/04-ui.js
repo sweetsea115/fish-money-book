@@ -105,7 +105,7 @@ var NAV=[
   {view:"recurring",label:"週期收支",icon:"repeat"},
   {view:"manage",label:"帳本與分類",icon:"book"},
   {view:"sync",label:"雲端同步",icon:"cloud"},
-  {view:"more",label:"更多設定",icon:"grid"}
+  {view:"more",label:"設定",icon:"grid"}
 ];
 /* 下方主要快捷列：1 小屋 2 任務 3 記帳（行事曆／明細／帳戶／投資，次列切換）4 圖表 5 更多 */
 var BOTTOM_NAV=[
@@ -113,7 +113,7 @@ var BOTTOM_NAV=[
   {view:"tasks",label:"任務",icon:"target"},
   {view:"calendar",label:"記帳",icon:"calendar"},
   {view:"charts",label:"圖表",icon:"chart"},
-  {view:"more",label:"更多",icon:"grid"}
+  {view:"more",label:"設定",icon:"grid"}
 ];
 function subNavItems(){
   if(ui.view==="game")return [
@@ -143,7 +143,7 @@ function renderChrome(){
   $("#bottomNav").innerHTML=BOTTOM_NAV.map(function(n){
     var on=ui.view===n.view
       ||(n.view==="calendar"&&["list","accounts","investment"].indexOf(ui.view)>=0)
-      ||(n.view==="more"&&["more","budgets","recurring","manage","sync"].indexOf(ui.view)>=0);
+      ||(n.view==="more"&&["more","budgets","theme","","investmentFee","recurring","manage","sync"].indexOf(ui.view)>=0);
     return '<button class="bnav'+(on?" on":"")+'" data-action="goto" data-view="'+n.view+'">'+ICONS[n.icon]+"<span>"+esc(n.label)+"</span>"+
       (n.view==="tasks"&&claimable?'<span class="dotbadge" aria-label="有獎勵可領"></span>':"")+"</button>";
   }).join("");
@@ -169,13 +169,13 @@ function render(opts){
   renderChrome();
   var app=$("#app");
   var views={calendar:viewCalendar,list:viewList,charts:viewCharts,accounts:viewAccounts,investment:viewInvestment,
-    budgets:viewBudgets,recurring:viewRecurring,manage:viewManage,sync:viewSync,more:viewMore,
+    budgets:viewBudgets,theme:viewTheme,sealAccount:viewSealAccount,investmentFee:viewInvestmentFee,recurring:viewRecurring,manage:viewManage,sync:viewSync,more:viewMore,
     game:viewGame,tasks:viewTasks};
   app.innerHTML=(views[ui.view]||viewGame)();
   window.scrollTo(0,keepY);
   startRoom();
 }
-function goto(view){ui.view=view;ui.gameSel=null;ui.gameEdit=false;ui.accountEdit=false;ui.accountDetail=null;ui.accountMonth=null;ui.loanPerson=null;ui.loanPlanId=null;
+function goto(view){ui.view=view;ui.settingItem=null;ui.gameSel=null;ui.gameEdit=false;ui.accountEdit=false;ui.accountDetail=null;ui.accountMonth=null;ui.loanPerson=null;ui.loanPlanId=null;
   if(view==="investment"){ui.investAccountId=null;ui.investSymbol=null}
   if(view==="game")ui.gameTab="room";render();
   if(view==="investment"&&(autoPriceState.status==="idle"||

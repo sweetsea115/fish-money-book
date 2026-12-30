@@ -697,7 +697,7 @@ function applyImportedState(obj,sourceLabel){
   var base=seedState();
   obj.settings=Object.assign({},base.settings,obj.settings||{});
   obj.rates=Object.assign({},base.rates,obj.rates||{});
-  ["accounts","categories","transactions","budgets","recurring","investments","loans","loanPlans"].forEach(function(k){
+  ["accounts","categories","transactions","sealAccount","budgets","recurring","investments","loans","loanPlans"].forEach(function(k){
     if(!Array.isArray(obj[k]))obj[k]=[];
   });
   if(!obj.stockPrices||typeof obj.stockPrices!=="object"||Array.isArray(obj.stockPrices))

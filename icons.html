@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tabler Icon 預覽、複製與 JSON 存取</title>
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css"
+  />
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 640px;
+      margin: 48px auto;
+      padding: 0 16px;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      margin-bottom: 16px;
+    }
+
+    .input-row,
+    .file-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      min-width: 220px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #fff;
+    }
+
+    button {
+      padding: 10px 14px;
+      font-size: 0.92rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #fff;
+      color: #0f172a;
+      cursor: pointer;
+    }
+
+    button:hover {
+      border-color: #2563eb;
+      background: #eff6ff;
+    }
+
+    button.primary {
+      border: none;
+      background: #2563eb;
+      color: #fff;
+    }
+
+    button.primary:hover {
+      background: #1d4ed8;
+    }
+
+    button.danger:hover {
+      border-color: #dc2626;
+      background: #fef2f2;
+      color: #dc2626;
+    }
+
+    .preview-area {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    button.icon-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      font-size: 0.95rem;
+      border-radius: 10px;
+    }
+
+    button.icon-btn i {
+      font-size: 24px;
+      color: #2563eb;
+    }
+
+    .status {
+      margin-top: 14px;
+      font-size: 0.9rem;
+      color: #16a34a;
+      min-height: 1.2em;
+    }
+  </style>
+</head>
+<body>
+  <h1>Tabler Icon 暫存清單（自動記憶 + JSON 匯出／匯入）</h1>
+
+  <div class="input-row">
+    <input
+      id="iconInput"
+      type="text"
+      value='<i class="ti ti-home"></i>'
+      placeholder='例如：<i class="ti ti-home"></i>'
+    />
+    <button class="primary" id="addBtn" type="button">加入並顯示</button>
+  </div>
+
+  <div class="file-row">
+    <button id="exportJsonBtn" type="button">下載 JSON 檔</button>
+    <button id="importJsonBtn" type="button">載入 JSON 檔</button>
+    <button class="danger" id="clearBtn" type="button">清空暫存</button>
+    <input id="jsonFileInput" type="file" accept=".json,application/json" hidden />
+  </div>
+
+  <div class="preview-area" id="previewArea"></div>
+  <div class="status" id="statusText"></div>
+
+  <script>
+    const STORAGE_KEY = "tabler_saved_icons_v1";
+
+    const iconInput = document.getElementById("iconInput");
+    const addBtn = document.getElementById("addBtn");
+    const exportJsonBtn = document.getElementById("exportJsonBtn");
+    const importJsonBtn = document.getElementById("importJsonBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const jsonFileInput = document.getElementById("jsonFileInput");
+    const previewArea = document.getElementById("previewArea");
+    const statusText = document.getElementById("statusText");
+
+    let iconsList = [];
+
+    function setStatus(msg, isError = false) {
+      statusText.style.color = isError ? "#dc2626" : "#16a34a";
+      statusText.textContent = msg;
+    }
+
+    function normalizeIconInput(raw) {
+      const trimmed = raw.trim();
+      if (!trimmed) return null;
+
+      const classMatch = trimmed.match(/class=["']([^"']+)["']/i);
+      if (classMatch) {
+        const classes = classMatch[1].trim();
+        return {
+          copyText: trimmed,
+          iconClass: classes.includes("ti ") ? classes : `ti ${classes}`,
+          label: classes
+        };
+      }
+
+      const iconName = trimmed.startsWith("ti-") ? trimmed : `ti-${trimmed}`;
+      const fullClass = `ti ${iconName}`;
+      return {
+        copyText: `<i class="${fullClass}"></i>`,
+        iconClass: fullClass,
+        label: fullClass
+      };
+    }
+
+    function saveToStorage() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(iconsList));
+    }
+
+    function loadFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    async function copyToClipboard(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        setStatus(`已複製：${text}`);
+      } catch {
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+        setStatus(`已複製：${text}`);
+      }
+    }
+
+    function renderButtons() {
+      previewArea.innerHTML = "";
+
+      iconsList.forEach((item) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "icon-btn";
+        btn.title = `點擊複製：${item.copyText}`;
+
+        const iconEl = document.createElement("i");
+        iconEl.className = item.iconClass;
+
+        const textEl = document.createElement("span");
+        textEl.textContent = item.label;
+
+        btn.appendChild(iconEl);
+        btn.appendChild(textEl);
+        btn.addEventListener("click", () => copyToClipboard(item.copyText));
+
+        previewArea.appendChild(btn);
+      });
+    }
+
+    function addIcon() {
+      const parsed = normalizeIconInput(iconInput.value);
+      if (!parsed) {
+        setStatus('請先輸入圖示程式碼或名稱，例如 <i class="ti ti-home"></i>', true);
+        return;
+      }
+
+      // 避免重複加入完全相同的圖示
+      const exists = iconsList.some((x) => x.copyText === parsed.copyText);
+      if (!exists) {
+        iconsList.push(parsed);
+        saveToStorage();
+      }
+
+      renderButtons();
+      setStatus(`已加入清單：${parsed.copyText}`);
+    }
+
+    function exportJson() {
+      const dataStr = JSON.stringify(iconsList, null, 2);
+      const blob = new Blob([dataStr], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "tabler-icons.json";
+      a.click();
+
+      URL.revokeObjectURL(url);
+      setStatus("已下載 tabler-icons.json");
+    }
+
+    function handleImportFile(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          if (!Array.isArray(parsed)) {
+            setStatus("JSON 格式不正確（需為陣列）", true);
+            return;
+          }
+
+          iconsList = parsed
+            .filter((x) => x && typeof x.iconClass === "string" && typeof x.copyText === "string")
+            .map((x) => ({
+              copyText: x.copyText,
+              iconClass: x.iconClass,
+              label: x.label || x.iconClass
+            }));
+
+          saveToStorage();
+          renderButtons();
+          setStatus(`已載入 ${iconsList.length} 個圖示`);
+        } catch {
+          setStatus("無法解析 JSON 檔案", true);
+        } finally {
+          jsonFileInput.value = "";
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function clearIcons() {
+      iconsList = [];
+      saveToStorage();
+      renderButtons();
+      setStatus("已清空暫存清單");
+    }
+
+    addBtn.addEventListener("click", addIcon);
+    iconInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") addIcon();
+    });
+    exportJsonBtn.addEventListener("click", exportJson);
+    importJsonBtn.addEventListener("click", () => jsonFileInput.click());
+    jsonFileInput.addEventListener("change", handleImportFile);
+    clearBtn.addEventListener("click", clearIcons);
+
+    // 頁面開啟時自動載入暫存
+    iconsList = loadFromStorage();
+    if (iconsList.length === 0) {
+      const initial = normalizeIconInput(iconInput.value);
+      if (initial) {
+        iconsList = [initial];
+        saveToStorage();
+      }
+    }
+    renderButtons();
+  </script>
+</body>
+</html>

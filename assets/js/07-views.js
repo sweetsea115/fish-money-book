@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   assets/js/07-views.js（7/11）— 各頁面畫面：行事曆、明細、圖表、帳戶、借貸頁、投資頁、預算、週期、管理、更多、同步頁。
+   assets/js/07-views.js（7/11）— 各頁面畫面：行事曆、明細、圖表、帳戶、借貸頁、投資頁、預算、週期、管理、設定、同步頁。
    載入順序就是檔名編號順序，不要調換；全部檔案共用全域變數。
    ============================================================ */
 /* ---------------- calendar view ---------------- */
@@ -131,8 +131,7 @@ function viewList(){
     '<div class="searchbar"><input id="searchInput" type="search" placeholder="搜尋備註、分類、標籤、帳戶…" value="'+esc(ui.search)+'" aria-label="搜尋明細">'+
     '<select id="listMonth" class="list-month-select" aria-label="月份篩選">'+monthOpts+"</select></div>"+
     '<div class="row wrap" style="margin-bottom:12px">'+typeChips+
-    '<span class="swipe-tip">← 左滑每一筆可複製／刪除</span>'+
-    '<span class="small muted" id="listCount" style="margin-left:auto">共 '+list.length+" 筆</span></div>"+
+    '<span class="swipe-tip small muted" id="listCount" style="margin-left:auto">共 '+list.length+" 筆</span></div>"+
     '<div id="listResults">'+listResultsHtml(ledger,base,list)+"</div></div>";
 }
 
@@ -599,14 +598,14 @@ function viewAccountDetail(acc){
     '<div class="acc-sub">'+
       '<div class="sumcard"><div class="lab">收入（含轉入）</div><div class="val num pos">+'+esc(fmtNum(selMonth.inc,acc.currency))+"</div></div>"+
       '<div class="sumcard"><div class="lab">支出（含轉出）</div><div class="val num neg">-'+esc(fmtNum(selMonth.exp,acc.currency))+"</div></div></div>"+
-    '<p class="small muted" style="margin:0 2px 10px">共 '+mTx.length+" 筆紀錄（含轉帳），點任一筆可以編輯。</p>"+
+    '<p class="small muted" style="margin:0 2px 10px">共 '+mTx.length+" 筆紀錄（含轉帳）。</p>"+
     '<section class="card">'+(body||'<div class="empty"><span class="big">🐠</span>這個月還沒有紀錄</div>')+
       (selMonth.ym===earliest?openingRow:"")+"</section>";
   }
   var monthRows=months.map(function(m){
     return '<button class="monthrow" data-action="account-month" data-v="'+esc(m.ym)+
       '" aria-label="查看 '+esc(periodLabel(m.ym))+' 明細">'+
-      '<span class="grow"><span class="mt">'+esc(periodLabel(m.ym))+(m.ym===curPk?"（本期）":"")+"</span>"+
+      '<span class="grow"><span class="mt'+(m.ym>curPk?" mf":"")+'">'+esc(periodLabel(m.ym))+(m.ym===curPk?"（本期）":"")+"</span>"+
       '<span class="ms"><span class="pos">收入 +'+esc(fmtNum(m.inc,acc.currency))+'</span> · '+
       '<span class="neg">支出 -'+esc(fmtNum(m.exp,acc.currency))+"</span> · "+m.count+" 筆</span></span>"+
       '<span class="mend"><span class="lab">月底結餘</span><b class="num '+(m.endBal<0?"neg":"")+'">'+
@@ -902,7 +901,7 @@ function viewAccounts(){
     });
     subtotal=round2(subtotal);
     return '<section class="card" aria-label="'+esc(ACCOUNT_TYPES[g.type])+'帳戶">'+
-      '<div class="acc-group-head"><span aria-hidden="true">'+ACCOUNT_TYPE_ICONS[g.type]+'</span>'+
+      '<div class="acc-group-head">'+
       '<span class="gname">'+esc(ACCOUNT_TYPES[g.type])+'</span>'+
       '<span class="gcount">'+g.items.length+' 個帳戶</span>'+
       '<span class="gsum num '+(subtotal<0?"neg":"")+'">'+(approx?"≈ ":"")+esc(fmtMoney(subtotal,base))+"</span></div>"+
@@ -918,16 +917,7 @@ function viewAccounts(){
     '<div class="sumcard"><div class="lab">資產</div><div class="val num pos">'+esc(fmtMoney(pos,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">負債／應繳</div><div class="val num neg">'+esc(fmtMoney(negSum,base))+"</div></div></div>"+
   (edit?'<p class="small muted" style="margin:0 2px 10px">編輯模式：點帳戶進入設定畫面，右邊 ↑ ↓ 調整同群組內的排序；按「完成」回到看每月結餘。已封存帳戶在「更多」裡管理。</p>'
-    :(archivedCount?'<p class="small muted" style="margin:0 2px 10px">已封存的 '+archivedCount+' 個帳戶不在這裡顯示，可到「更多」移出封存。</p>':""))+
-  (!edit&&!visible.some(function(a){return a.type==="loan"})
-    ?'<section class="card"><button class="loan-cta" data-action="loan-new-account" '+
-      'aria-label="新增借貸帳戶，裡面分人記欠款與借出">'+
-      '<span class="ic" aria-hidden="true">🧾</span>'+
-      '<span class="grow"><b>借貸帳戶（欠誰／借誰，分人看）</b>'+
-      '<span class="small muted" style="display:block">一個帳戶裡分人：欠款先登記不扣錢、還了才扣；'+
-      "借出不算支出、拿回不算收入；房貸／信貸可設分期計畫。點這裡新增。</span></span>"+
-      '<span aria-hidden="true" style="flex:none;color:var(--muted)">›</span></button></section>'
-    :"")+
+    :(archivedCount?'<p class="small muted" style="margin:0 2px 10px">已封存的 '+archivedCount+' 個帳戶不在這裡顯示，可到「設定」移出封存。</p>':""))+
   (groupCards||'<section class="card"><div class="empty"><span class="big">👛</span>這個帳本還沒有帳戶，點右上角「＋ 新增帳戶」建立（每個帳本的帳戶各自獨立）</div></section>');
 }
 
@@ -1184,7 +1174,7 @@ function openStockTradeEditor(kind,accountId,symbol,tradeId){
       '<div class="field"><label for="invSettleDate">交割日（成交日 +2 營業日）</label>'+
       '<input id="invSettleDate" type="date" value="'+
         esc(t?t.settleDate:settlementDateOf(tradeDate))+'"></div></div>'+
-    '<p class="small muted" style="margin:-4px 0 10px">交割日自動跳過週六日與「更多 → 投資設定」的假日清單；'+
+    '<p class="small muted" style="margin:-4px 0 10px">交割日自動跳過週六日與「設定 → 投資設定」的假日清單；'+
       "遇到國定假日也可以直接改交割日。</p>"+
     '<div class="grid2"><div class="field"><label for="invShares">股數</label>'+
       '<input id="invShares" type="number" step="any" min="0" inputmode="decimal" value="'+
@@ -1435,16 +1425,16 @@ function deleteStockTrade(tradeId){
       commit({keepScroll:true});toast("已刪除");
     },true);
 }
-/* 手續費欄位組（更多投資設定與帳戶自訂共用） */
+/* 手續費欄位組（設定/投資設定與帳戶自訂共用） */
 function feeFieldsHtml(prefix,cfg){
   function sideHtml(sideKey,title,side,withTax){
     var p=prefix+sideKey;
-    return '<h3 class="muted" style="margin:14px 0 8px">'+title+"</h3>"+
+    return '<h3 class="muted muted-title" style="margin:14px 0 8px">'+title+"</h3>"+
     '<div class="grid2">'+
     '<div class="field"><label for="'+p+'Rate">手續費率（%）</label>'+
       '<input id="'+p+'Rate" type="number" step="any" min="0" inputmode="decimal" aria-label="'+title+'手續費率百分比" value="'+
         esc(side.ratePct)+'"></div>'+
-    '<div class="field"><label for="'+p+'Discount">折扣倍率（1＝無折扣，0.6＝六折）</label>'+
+    '<div class="field"><label for="'+p+'Discount">折扣倍率（e.g.0.6＝六折）</label>'+
       '<input id="'+p+'Discount" type="number" step="any" min="0" inputmode="decimal" aria-label="'+title+'折扣倍率" value="'+
         esc(side.discount)+'"></div>'+
     '<div class="field"><label for="'+p+'MinFee">最低手續費</label>'+
@@ -1514,7 +1504,7 @@ function viewBudgets(){
       (pct>100?"已超支 "+esc(fmtMoney(spent-b.amount,base)):"還剩 "+esc(fmtMoney(b.amount-spent,base)))+
       " · 已用 "+Math.round(pct)+"%</p></div>";
   }).join("");
-  return '<h1 class="viewtitle">預算<button class="btn sm" data-action="edit-budget">＋ 新增預算</button></h1>'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>預算<button class="btn sm" data-action="edit-budget">＋ 新增預算</button></h1>'+
   '<div class="summary sum3">'+
     '<div class="sumcard"><div class="lab">本月已支出</div><div class="val num neg">'+esc(fmtMoney(tot.expense,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">每日平均</div><div class="val num">'+esc(fmtMoney(dailyAvg,base))+"</div></div>"+
@@ -1542,7 +1532,7 @@ function viewRecurring(){
       '<label class="switch" aria-label="啟用週期收支"><input type="checkbox" data-change="rec-toggle" data-id="'+esc(r.id)+'"'+(r.active?" checked":"")+'><i></i></label>'+
       '<button class="iconbtn" data-action="edit-recurring" data-id="'+esc(r.id)+'" aria-label="編輯">✏️</button></div>';
   }).join("");
-  return '<h1 class="viewtitle">週期收支<button class="btn sm" data-action="edit-recurring">＋ 新增</button></h1>'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>週期收支<button class="btn sm" data-action="edit-recurring">＋ 新增</button></h1>'+
   '<section class="card"><p class="small muted" style="margin-top:0">薪水、房租、訂閱費這類固定收支設好後，到期打開程式就會自動記帳（離線幾天也會補齊）。</p>'+
   (rows||'<div class="empty"><span class="big">🔁</span>還沒有週期收支</div>')+"</section>"+
   '<button class="btn ghost" data-action="rec-check">立即檢查到期項目</button>';
@@ -1582,12 +1572,12 @@ function viewManage(){
       '</span><input type="number" step="any" min="0" data-rate="'+esc(c.code)+'" value="'+esc(state.rates[c.code])+
       '" aria-label="1 '+esc(c.code)+' 兌新台幣匯率"></div>';
   }).join("");
-  return '<h1 class="viewtitle">帳本與分類</h1>'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>帳本與分類</h1>'+
   '<section class="card"><div class="row"><h2 class="grow">📚 帳本</h2><button class="btn sm" data-action="edit-ledger">＋ 新增帳本</button></div>'+
     '<p class="small muted">日常一本、出國旅行一本，各自有基準幣別（例如日本行用 JPY），帳戶也是各自獨立的：切換帳本只會看到該帳本的帳戶與淨資產。新增帳本會先建立現金／銀行／信用卡／電子錢包／借貸，之後可自行增刪；舊帳戶已依使用紀錄歸到最常使用的帳本，想調整到編輯帳戶改「所屬帳本」。</p>'+ledgerRows+"</section>"+
   '<section class="card"><div class="row"><h2 class="grow">🏷️ 分類</h2>'+
     '<button class="btn sm" data-action="edit-category">＋ 新增大類別</button></div>'+
-    '<p class="small muted">像天天記帳一樣分兩層：大類別（例如「必要」「飲食」）底下放小類別（例如「電話網路」「午餐」）。記帳選小類別，圖表可以依大類別看花費；點小類別可以編輯或搬到別的大類別。沒有大類別的分類會放在「未分類」底下，不會自己變成大類別。</p>'+
+    '<p class="small muted">分兩層：大類別（例如「必要」「飲食」）底下放小類別（例如「電話網路」「午餐」）。記帳選小類別，圖表可以依大類別看花費；點小類別可以編輯或搬到別的大類別。沒有大類別的分類會放在「未分類」底下，不會自己變成大類別。</p>'+
     '<h3 class="muted">支出大類別</h3>'+catGroups("expense")+
     '<h3 class="muted" style="margin-top:18px">收入大類別</h3>'+catGroups("income")+"</section>"+
   '<section class="card"><div class="row"><h2 class="grow">💱 匯率（1 單位 = ? 新台幣）</h2>'+
@@ -1698,55 +1688,16 @@ function installApp(){
     "資料一樣存在這台裝置並同步 Google Drive，不受影響。</p>"+
     '<div class="actions"><button class="btn" data-action="close-modal">知道了</button></div>');
 }
-/* 主題顏色設定卡：預設主題用迷你畫面預覽（色票跟目前淺/深模式），
-   自訂主色用系統選色器，挑的時候即時預覽（見 11-events 的 input 處理）。 */
-function themeSettingsHtml(){
-  var info=currentAppTheme();
-  var opts=APP_THEMES.map(function(t){
-    var pal=(t.forceDark||info.dark)?t.dark:t.light;
-    var on=info.id===t.id;
-    return '<button class="theme-opt'+(on?" on":"")+'" data-action="app-theme" data-theme="'+t.id+
-      '" aria-pressed="'+on+'" aria-label="主題 '+esc(t.name)+'">'+
-      '<span class="theme-preview" aria-hidden="true" style="--tp-bg:'+pal.bg+';--tp-bg2:'+pal.bg2+
-        ';--tp-surface:'+pal.surface+';--tp-line:'+pal.line+';--tp-ink:'+pal.ink+
-        ';--tp-primary:'+pal.teal+';--tp-accent:'+pal.accent+'">'+
-        '<i class="tp-card"></i><i class="tp-line"></i><i class="tp-line2"></i>'+
-        '<i class="tp-btn"></i><i class="tp-dot"></i></span>'+
-      '<span class="theme-check" aria-hidden="true">✓</span>'+
-      "<b>"+esc(t.name)+"</b><span>"+esc(t.desc)+"</span></button>";
-  }).join("");
-  var modes=[["system","跟隨系統"],["light","淺色"],["dark","深色"]].map(function(m){
-    var on=info.mode===m[0];
-    return '<button class="'+(on?"on-theme":"")+'" data-action="app-theme-mode" data-mode="'+m[0]+
-      '" aria-pressed="'+on+'">'+m[1]+"</button>";
-  }).join("");
-  return '<section class="card theme-card" aria-label="主題顏色" style="margin-top:14px">'+
-    "<h2>🎨 主題顏色</h2>"+
-    '<p class="small muted" style="margin:4px 0 0">整個記帳畫面的顏色一起換，點了立刻套用，'+
-    "設定會跟著雲端同步到其他裝置。小屋裡的房間和芋圓維持原本的樣子。</p>"+
-    '<div class="theme-grid" role="group" aria-label="預設主題">'+opts+"</div>"+
-    '<div class="theme-custom'+(info.id==="custom"?" on":"")+'" id="themeCustomRow">'+
-      '<input type="color" id="appThemeColor" value="'+esc(info.color)+
-        '" aria-label="自訂主色，點按開啟選色器">'+
-      '<span class="grow"><b>自訂主色</b>'+
-      '<span class="small">挑一個喜歡的顏色，整體自動配成一套；太亮會自動壓暗，確保文字看得清楚。</span></span>'+
-      '<span class="hex" id="appThemeColorHex">'+esc(info.color)+"</span></div>"+
-    '<p class="theme-mode-label">深淺模式</p>'+
-    '<div class="seg" role="group" aria-label="深淺模式">'+modes+"</div>"+
-    (info.id==="night"
-      ?'<p class="small muted" style="margin:8px 2px 0">「夜晚深色」本身就是深色主題，'+
-       "切換深淺模式不會變亮；想用淺色請先選其他主題。</p>":"")+
-    "</section>";
-}
+
 function viewMore(){
   var items=[
-    ["tasks","🎯","任務","每日任務、芋圓每月願望、存錢里程碑"],
     ["budgets","🎯","預算","每月總預算與分類上限"],
     ["recurring","🔁","週期收支","薪水、房租、訂閱自動記"],
     ["manage","📚","帳本與分類","多帳本、大類別／小類別、匯率"],
     ["sync","☁️","雲端同步","Google Drive 自動儲存"],
-    ["charts","📊","圖表","分類佔比與收支趨勢"],
-    ["investment","📈","投資","股票市值、總成本與持股"]
+    ["theme","🎨","主題顏色","更換帳本的主題"],
+    ["investmentFee","📈","投資手續費設定","設定投資時買賣手續費設定"],
+    ["sealAccount","🗄️","已封存帳戶","管理已封存帳戶清單"],
   ];
   var ds=dateSettings();
   var monthStartOpts="";
@@ -1760,25 +1711,14 @@ function viewMore(){
     return '<option value="'+o[0]+'"'+(ds.monthStartAdjust===o[0]?" selected":"")+">"+o[1]+"</option>";
   }).join("");
   var curPk=currentPeriodKey();
-  var archived=sortedAccounts(ledgerAccounts(activeLedger().id).filter(function(a){return a.archived}));
-  var archivedRows=archived.map(function(a){
-    var bal=accountBalance(a);
-    return '<div class="listrow">'+
-      '<span class="ic" style="background:'+esc(a.color||"#0e7c86")+'26">'+esc(accountIcon(a))+"</span>"+
-      '<span class="grow"><b>'+esc(a.name)+'</b><span class="small muted" style="display:block">'+
-        esc(ACCOUNT_TYPES[accountTypeKey(a)])+" · "+esc(a.currency)+"</span></span>"+
-      '<b class="num '+(bal<0?"neg":"")+'">'+esc(fmtMoney(bal,a.currency))+"</b>"+
-      '<button class="btn ghost sm" data-action="unarchive-account" data-id="'+esc(a.id)+
-        '" aria-label="把 '+esc(a.name)+' 移出封存">移出封存</button></div>';
-  }).join("");
-  return '<h1 class="viewtitle">更多</h1><div class="menu-grid">'+
+  
+  return '<h1 class="viewtitle">設定</h1><div class="menu-grid">'+
     items.map(function(i){
-      return '<button class="menu-item" data-action="goto" data-view="'+i[0]+'"><span class="mi">'+i[1]+"</span>"+i[2]+"<span>"+i[3]+"</span></button>";
+      return '<button class="menu-item" data-action="setting-goto" data-view="'+i[0]+'"><span class="mi">'+i[1]+"</span>"+i[2]+"<span>"+i[3]+"</span></button>";
     }).join("")+
     '<button class="menu-item" style="grid-column:1/-1;min-height:0" data-action="import-csv"><span class="mi">📥</span>匯入天天記帳<span>收支、轉帳兩種匯出 CSV 都可以，先預覽再匯入，重複的會自動略過</span></button>'+
     "</div>"+
-    themeSettingsHtml()+
-    '<section class="card" aria-label="日期設定"><h2>📅 日期設定</h2>'+
+    '<section class="card theme-card" style="margin-top:14px;" aria-label="日期設定"><h2>📅 日期設定</h2>'+
     '<div class="date-setting-row"><span class="dsl"><b>月開始日</b>'+
       '<span>每月的期別從這天開始，影響行事曆、明細、圖表、預算與帳戶每月結餘。選 1–28 日，每個月都有這一天。</span></span>'+
       '<select data-change="date-setting" data-key="monthStartDay" aria-label="月開始日">'+monthStartOpts+"</select></div>"+
@@ -1790,18 +1730,7 @@ function viewMore(){
       '<select data-change="date-setting" data-key="monthStartAdjust" aria-label="月開始日遇週末調整">'+adjustOpts+"</select></div>"+
     '<p class="small muted" style="margin:10px 2px 0">目前這一期是 <b>'+esc(periodLabel(curPk))+"</b>"+
       (isCalendarMonthPeriod()?"（"+periodRangeLabel(curPk)+"）":"")+"。</p></section>"+
-    '<section class="card" aria-label="投資設定"><h2>📈 投資設定</h2>'+
-    '<p class="small muted" style="margin:4px 0 6px">買入／賣出手續費的預設計算方式：'+
-      '手續費＝成交金額 × 費率 × 折扣倍率，依小數處理取整，不低於最低手續費；'+
-      '賣出另外加證交稅（成交金額 × 證交稅率）。台股一般手續費率 0.1425%、證交稅 0.3%（ETF 0.1%）。'+
-      '每個投資帳戶也可以在編輯帳戶時改成自訂運算方式。</p>'+
-    feeFieldsHtml("invSet",normalizeFeeConfig(state.settings.investmentFees))+
-    '<div class="field" style="margin-top:14px"><label for="invHolidays">交割假日清單（選填）</label>'+
-      '<textarea id="invHolidays" placeholder="一行一個日期，例如：&#10;2027-01-01&#10;2027-02-16" '+
-      'aria-label="交割假日清單，一行一個日期">'+
-      esc((state.settings.settlementHolidays||[]).join("\n"))+"</textarea></div>"+
-    '<p class="small muted" style="margin:0 0 10px">交割日＝成交日＋2 個營業日，會自動跳過週六日與這份清單裡的國定假日往後順延。</p>'+
-    '<button class="btn" data-action="inv-settings-save">儲存投資設定</button></section>'+
+
     '<section class="card" aria-label="股價自動更新"><h2>🤖 股價自動更新（GitHub 排程）</h2>'+
     '<div class="date-setting-row"><span class="dsl"><b>開啟時自動套用收盤價</b>'+
       '<span>每個交易日台北時間 15:10、17:10，倉庫排程抓證交所＋櫃買中心全市場收盤價'+
@@ -1821,10 +1750,6 @@ function viewMore(){
     '<button class="btn ghost sm" data-action="inv-download-workflow">⬇ 下載排程檔</button>'+
     '<button class="btn ghost sm" data-action="inv-download-symbols">⬇ 下載 stock-symbols.json</button>'+
     '</div></section>'+
-    '<section class="card" aria-label="已封存帳戶"><h2>🗄️ 已封存帳戶</h2>'+
-    '<p class="small muted" style="margin:4px 0 6px">這裡是目前帳本「'+esc(activeLedger().name)+'」的封存帳戶（切換帳本可管理其他帳本的）。封存的帳戶不會出現在記帳／帳戶頁面，舊紀錄保留；要恢復使用就移出封存。</p>'+
-    (archivedRows||'<p class="small muted" style="margin:0 2px">這個帳本目前沒有已封存帳戶。</p>')+
-    "</section>"+
     '<section class="card" aria-label="顯示與主畫面"><h2>📱 顯示與主畫面</h2>'+
     '<p class="small muted" style="margin:4px 0 10px">'+
     (isStandaloneApp()
@@ -1838,6 +1763,85 @@ function viewMore(){
     (document.fullscreenElement?"離開全螢幕":"⛶ 全螢幕")+"</span></button>"+
     '<button class="btn coral" data-action="install-app">📲 加入主畫面</button>'+
     "</div></section>";
+}
+/* ---------------- theme view --------------- */
+/** 主題顏色設定卡：預設主題用迷你畫面預覽（色票跟目前淺/深模式），
+  * 自訂主色用系統選色器，挑的時候即時預覽（見 11-events 的 input 處理）。
+  * */
+function viewTheme(){
+  var info=currentAppTheme();
+  var opts=APP_THEMES.map(function(t){
+    var pal=(t.forceDark||info.dark)?t.dark:t.light;
+    var on=info.id===t.id;
+    return '<button class="theme-opt'+(on?" on":"")+'" data-action="app-theme" data-theme="'+t.id+
+      '" aria-pressed="'+on+'" aria-label="主題 '+esc(t.name)+'">'+
+      '<span class="theme-preview" aria-hidden="true" style="--tp-bg:'+pal.bg+';--tp-bg2:'+pal.bg2+
+        ';--tp-surface:'+pal.surface+';--tp-line:'+pal.line+';--tp-ink:'+pal.ink+
+        ';--tp-primary:'+pal.teal+';--tp-accent:'+pal.accent+'">'+
+        '<i class="tp-card"></i><i class="tp-line"></i><i class="tp-line2"></i>'+
+        '<i class="tp-btn"></i><i class="tp-dot"></i></span>'+
+      '<span class="theme-check" aria-hidden="true">✓</span>'+
+      "<b>"+esc(t.name)+"</b><span>"+esc(t.desc)+"</span></button>";
+  }).join("");
+  var modes=[["system","跟隨系統"],["light","淺色"],["dark","深色"]].map(function(m){
+    var on=info.mode===m[0];
+    return '<button class="'+(on?"on-theme":"")+'" data-action="app-theme-mode" data-mode="'+m[0]+
+      '" aria-pressed="'+on+'">'+m[1]+"</button>";
+  }).join("");
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>🎨 主題顏色</h1>'+
+  '<div class="card theme-card" aria-label="主題顏色" style="margin-top:14px">'+
+    '<p class="small muted" style="margin:4px 0 0">設定並套用記帳畫面的顏色，'+
+    "設定會跟著雲端同步到其他裝置。</p>"+
+    '<div class="theme-grid" role="group" aria-label="預設主題">'+opts+"</div>"+
+    '<div class="theme-custom'+(info.id==="custom"?" on":"")+'" id="themeCustomRow">'+
+      '<input type="color" id="appThemeColor" value="'+esc(info.color)+
+        '" aria-label="自訂主色，點按開啟選色器">'+
+      '<span class="grow"><b>自訂主色</b>'+
+      '<span class="small">挑一個喜歡的顏色，整體自動配成一套；太亮會自動壓暗，確保文字看得清楚。</span></span>'+
+      '<span class="hex" id="appThemeColorHex">'+esc(info.color)+"</span></div>"+
+    '<p class="theme-mode-label">深淺模式</p>'+
+    '<div class="seg" role="group" aria-label="深淺模式">'+modes+"</div>"+
+    (info.id==="night"
+      ?'<p class="small muted" style="margin:8px 2px 0">「夜晚深色」本身就是深色主題，'+
+       "切換深淺模式不會變亮；想用淺色請先選其他主題。</p>":"")+
+    "</div>";
+}
+
+/* --------- investment fee view ------------- */
+function viewInvestmentFee(){
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>📈 投資手續費設定</h1>'+
+    '<div class="card theme-card" aria-label="投資手續費設定" style="margin-top:14px">'+
+    '<p class="small muted" style="margin:4px 0 6px">買入／賣出手續費的基本計算方式：'+
+      '手續費＝成交金額 × 費率 × 折扣倍率，再依小數處理取整數，不低於最低手續費；<br/>'+
+      '賣出需再加上證交稅（成交金額 × 證交稅率）。<br/>台股一般手續費率 0.1425%、證交稅 0.3%（ETF 0.1%）。'+
+      '每個投資帳戶也可以在編輯帳戶時可以改成自訂運算方式。</p>'+
+    feeFieldsHtml("invSet",normalizeFeeConfig(state.settings.investmentFees))+
+    '<div class="field" style="margin-top:14px"><label for="invHolidays">交割假日清單（選填）</label>'+
+      '<textarea id="invHolidays" placeholder="一行一個日期，例如：&#10;2027-01-01&#10;2027-02-16" '+
+      'aria-label="交割假日清單，一行一個日期">'+
+      esc((state.settings.settlementHolidays||[]).join("\n"))+"</textarea></div>"+
+    '<p class="small muted" style="margin:0 0 10px">交割日＝成交日＋2 個營業日，會自動跳過週六日與這份清單裡的國定假日往後順延。</p>'+
+    '<button class="btn" data-action="inv-settings-save">儲存投資設定</button></div>';
+}
+
+/* --------- sealAccount view ---------------- */
+function viewSealAccount(){
+  var archived=sortedAccounts(ledgerAccounts(activeLedger().id).filter(function(a){return a.archived}));
+  var archivedRows=archived.map(function(a){
+    var bal=accountBalance(a);
+    return '<div class="listrow">'+
+      '<span class="ic" style="background:'+esc(a.color||"#0e7c86")+'26">'+esc(accountIcon(a))+"</span>"+
+      '<span class="grow"><b>'+esc(a.name)+'</b><span class="small muted" style="display:block">'+
+        esc(ACCOUNT_TYPES[accountTypeKey(a)])+" · "+esc(a.currency)+"</span></span>"+
+      '<b class="num '+(bal<0?"neg":"")+'">'+esc(fmtMoney(bal,a.currency))+"</b>"+
+      '<button class="btn ghost sm" data-action="unarchive-account" data-id="'+esc(a.id)+
+        '" aria-label="把 '+esc(a.name)+' 移出封存">移出封存</button></div>';
+  }).join("");
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>🗄️ 已封存帳戶</h1>'+
+    '<div class="card" aria-label="已封存帳戶清單" style="margin-top:14px">'+
+    '<p class="small muted" style="margin:4px 0 6px">這裡是目前帳本「'+esc(activeLedger().name)+'」的封存帳戶（切換帳本可管理其他帳本的）。封存的帳戶不會出現在記帳／帳戶頁面，舊紀錄保留；要恢復使用就移出封存。</p>'+
+    (archivedRows||'<p class="small muted" style="margin:0 2px">這個帳本目前沒有已封存帳戶。</p>')+
+    '</div>';
 }
 
 /* ---------------- sync view ---------------- */
@@ -1868,7 +1872,7 @@ function viewSync(){
     return '<label class="radio-card"><input type="radio" name="syncMode" value="'+val+'" aria-label="'+title+'"'+(s.syncMode===val?" checked":"")+'>'+
       "<span><b>"+title+"</b><span>"+desc+"</span>"+(extra||"")+"</span></label>";
   };
-  return '<h1 class="viewtitle">☁️ Google 雲端同步</h1>'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>☁️ Google 雲端同步</h1>'+
   '<section class="card"><h2>同步狀態</h2>'+
     '<p style="margin:6px 0 4px"><b>'+esc(status)+"</b></p>"+
     (syncError?'<p class="neg small">⚠️ '+esc(syncError)+"</p>":"")+
