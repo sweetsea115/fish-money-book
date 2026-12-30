@@ -763,9 +763,49 @@ document.addEventListener("compositionend",function(ev){
 document.addEventListener("keydown",function(ev){
   if(ev.key==="Escape")closeModal();
 });
+var wasOffline=!navigator.onLine;
+window.addEventListener("offline",function(){
+  wasOffline=true;
+  toast("目前離線 📴 記帳照常，先存本機，連上網路自動同步");
+});
 window.addEventListener("online",function(){
+  if(wasOffline){wasOffline=false;toast("已恢復連線 📶")}
   if(accessToken&&state.settings.dirty)uploadToDrive({});
 });
+
+/* ---- 離線可用：註冊 service worker ----
+   sw.js 必須在網站根目錄（與 index.html 同層），控制範圍才涵蓋整個記帳本；
+   策略是網路優先、離線用快取（見 sw.js 開頭說明），有網路永遠是新版。
+   只在正式部署網域（GitHub Pages）與本機測試（localhost）註冊：
+   其他預覽環境沒有 sw.js 可載，硬註冊只會跳錯誤。換自訂網域時把新網域加進來。 */
+function registerOfflineCache(){
+  if(!("serviceWorker" in navigator)||
+     (location.protocol!=="http:"&&location.protocol!=="https:")){
+    setOfflineCacheState("unsupported");
+    return;
+  }
+  var host=location.hostname;
+  if(host!=="localhost"&&host!=="127.0.0.1"&&!/\.github\.io$/.test(host)){
+    setOfflineCacheState("preview");
+    return;
+  }
+  var hadController=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange",function(){
+    if(hadController)toast("記帳本程式已更新，重新整理一次套用新版 🔄");
+    hadController=true;
+  });
+  /* updateViaCache:"none" 讓瀏覽器檢查 sw.js 新版時不吃 HTTP 快取，
+     推上 GitHub 後比較快生效；舊瀏覽器不支援這個選項會自動忽略 */
+  navigator.serviceWorker.register("sw.js",{updateViaCache:"none"})
+    .then(function(reg){
+      if(reg.update)reg.update().catch(function(){});
+      return navigator.serviceWorker.ready;
+    })
+    .then(function(){setOfflineCacheState("ready")})
+    .catch(function(){setOfflineCacheState("failed")});
+}
+if(document.readyState==="complete")registerOfflineCache();
+else window.addEventListener("load",registerOfflineCache);
 window.addEventListener("beforeunload",function(){saveLocal();flushIDB()});
 document.addEventListener("visibilitychange",function(){
   if(document.hidden){
@@ -786,5 +826,9 @@ document.addEventListener("visibilitychange",function(){
   if(navigator.storage&&navigator.storage.persist){
     try{navigator.storage.persist().catch(function(){})}catch(e){}
   }
-  if(made>0)toast("已自動記帳 "+made+" 筆週期收支 🔁");
+  if(made>0&&!navigator.onLine)
+    toast("已自動記帳 "+made+" 筆週期收支 🔁 目前離線，資料先存本機");
+  else if(made>0)toast("已自動記帳 "+made+" 筆週期收支 🔁");
+  else if(!navigator.onLine)
+    toast("目前離線 📴 記帳照常，先存本機，連上網路自動同步");
 })();

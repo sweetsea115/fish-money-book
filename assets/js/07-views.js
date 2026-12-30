@@ -1611,6 +1611,24 @@ function isStandaloneApp(){
   return (window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)
     ||window.navigator.standalone===true;
 }
+/* ---- 離線可用狀態（service worker 在 11-events 註冊，sw.js 在網站根目錄） ---- */
+var offlineCacheState="checking";
+function offlineCacheStatusText(){
+  if(offlineCacheState==="ready")
+    return "✅ 離線可用已啟用：沒網路也能從主畫面圖示打開記帳，資料先存本機，連上網路自動同步。";
+  if(offlineCacheState==="unsupported")
+    return "這個瀏覽器不支援離線快取；用 Chrome／Safari 開 GitHub Pages 網址並加入主畫面，就能離線使用。";
+  if(offlineCacheState==="failed")
+    return "⚠️ 離線快取啟用失敗，請確認網路正常後重新整理一次。";
+  if(offlineCacheState==="preview")
+    return "離線快取會在 GitHub Pages 正式網址開啟時自動啟用，之後沒網路也能打開記帳。";
+  return "⏳ 離線快取準備中…第一次開啟會把程式存進裝置，之後沒網路也能打開記帳。";
+}
+function setOfflineCacheState(s){
+  offlineCacheState=s;
+  var el=document.getElementById("offlineCacheStatus");
+  if(el)el.textContent=offlineCacheStatusText();
+}
 function syncFullscreenButtons(){
   var on=!!document.fullscreenElement;
   document.querySelectorAll("[data-fs-label]").forEach(function(el){
@@ -1676,7 +1694,8 @@ function installApp(){
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
     '<p class="small" style="line-height:2;margin:0">'+steps+"</p>"+
     '<p class="small muted">加入後從圖示開啟會是 App 模式：沒有瀏覽器工具列，'+
-    "小屋和記帳畫面都更大。資料一樣存在這台裝置並同步 Google Drive，不受影響。</p>"+
+    "小屋和記帳畫面都更大。第一次開啟會把程式快取到裝置，之後沒網路也能打開記帳；"+
+    "資料一樣存在這台裝置並同步 Google Drive，不受影響。</p>"+
     '<div class="actions"><button class="btn" data-action="close-modal">知道了</button></div>');
 }
 /* 主題顏色設定卡：預設主題用迷你畫面預覽（色票跟目前淺/深模式），
@@ -1812,6 +1831,8 @@ function viewMore(){
       ?"目前是從主畫面開啟的 App 模式，已經沒有瀏覽器工具列囉。"
       :"加入主畫面後，可以像 App 一樣從桌面圖示開啟，沒有瀏覽器工具列，小屋畫面更大。")+
     "</p>"+
+    '<p class="small muted" id="offlineCacheStatus" style="margin:0 2px 10px">'+
+    esc(offlineCacheStatusText())+"</p>"+
     '<div class="row wrap">'+
     '<button class="btn" data-action="toggle-fullscreen"><span data-fs-label>'+
     (document.fullscreenElement?"離開全螢幕":"⛶ 全螢幕")+"</span></button>"+
@@ -1895,6 +1916,6 @@ function viewSync(){
     '<button class="btn ghost" data-action="import-csv">⬆ 匯入天天記帳 CSV</button>'+
     '<button class="btn danger" data-action="reset-all">清除全部資料</button></div>'+
     '<p class="small muted">天天記帳有兩種匯出檔，都可以直接匯入：收支檔（日期、類別、大類別、金額、貨幣、帳戶、成員、標籤、備註、收支區分…）和轉帳檔（日期、轉出帳戶、轉出金額、轉出幣別、轉入帳戶、轉入金額、轉入幣別、標籤、備註…），程式會自動辨識。先預覽筆數與帳戶對應，確認才寫入；同一個 UUID 重複匯入會自動略過，不會變成兩筆。轉帳的房貸這類紀錄匯入後會正確扣轉出帳戶、加轉入帳戶，不會被算成支出。</p>'+
-    '<p class="small muted">部署到 GitHub Pages：把 index.html 和整個 assets 資料夾放到倉庫根目錄，倉庫 Settings → Pages 選 main 分支根目錄，網址會是 <code>https://sweetsea115.github.io/fish-money-book/</code>。</p></section>';
+    '<p class="small muted">部署到 GitHub Pages：把 index.html、sw.js（離線快取，必須在根目錄）和整個 assets 資料夾放到倉庫根目錄，倉庫 Settings → Pages 選 main 分支根目錄，網址會是 <code>https://sweetsea115.github.io/fish-money-book/</code>。</p></section>';
 }
 
