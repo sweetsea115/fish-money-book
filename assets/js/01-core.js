@@ -678,16 +678,18 @@ function isEmbedded(){
 function updateStorageBanner(){
   var el=document.getElementById("storageBanner");
   if(!el)return;
-  var msg="";
-  if(localSaveError)msg="⚠️ "+localSaveError;
+  var msg="",msgIcon="alert";
+  if(localSaveError)msg=localSaveError;
   else if(storageWritable===false)
-    msg="⚠️ 這個環境不允許保存資料，重新整理後就會消失。請改用 GitHub Pages 網址開啟，或先匯出 JSON 備份。";
+    msg="這個環境不允許保存資料，重新整理後就會消失。請改用 GitHub Pages 網址開啟，或先匯出 JSON 備份。";
   else if(storageProtect)
-    msg="⚠️ 本機舊資料讀取失敗，已保留原始資料不覆寫。若畫面是空白的，請連接 Google Drive 或匯入 JSON 備份還原。";
-  else if(isEmbedded()&&!accessToken)
-    msg="ℹ️ 你正在預覽／內嵌環境使用，這裡的本機資料重新整理後可能消失。正式記帳請用 GitHub Pages 網址開啟，並連接 Google Drive 自動備份。";
+    msg="本機舊資料讀取失敗，已保留原始資料不覆寫。若畫面是空白的，請連接 Google Drive 或匯入 JSON 備份還原。";
+  else if(isEmbedded()&&!accessToken){
+    msgIcon="info";
+    msg="你正在預覽／內嵌環境使用，這裡的本機資料重新整理後可能消失。正式記帳請用 GitHub Pages 網址開啟，並連接 Google Drive 自動備份。";
+  }
   el.hidden=!msg;
-  el.innerHTML=msg?esc(msg)+
+  el.innerHTML=msg?icon(msgIcon,msgIcon==="alert"?"ic-alert":"ic-info")+" "+esc(msg)+
     ' <button data-action="goto" data-view="sync">前往雲端同步</button>':"";
 }
 function saveLocal(){

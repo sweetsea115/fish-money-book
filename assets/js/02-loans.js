@@ -16,10 +16,10 @@
    但轉帳不進收支圖表與預算；信用帳戶本身的餘額只看分人淨額，不看轉帳，
    避免重複計算。信用帳戶不出現在一般記帳的帳戶選單裡，只能從信用頁操作。 */
 var LOAN_KINDS={
-  borrow:{label:"欠款登記",icon:"🔴"},
-  lend:{label:"借出",icon:"🟢"},
-  repay:{label:"還款",icon:"↩️"},
-  collect:{label:"收回",icon:"↪️"}
+  borrow:{label:"欠款登記",icon:"statusRed"},
+  lend:{label:"借出",icon:"statusGreen"},
+  repay:{label:"還款",icon:"undo"},
+  collect:{label:"收回",icon:"redo"}
 };
 function loanEntries(accountId){
   return (state.loans||[]).filter(function(e){return e.accountId===accountId});

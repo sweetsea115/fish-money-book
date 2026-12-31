@@ -23,8 +23,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<link rel="stylesheet" href="assets/css/app.css" />
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css"/>
+<link rel="stylesheet" href="assets/css/app.css?v=20270101-svg" />
 </head>
 <body>
 <div class="shell">
@@ -32,7 +31,7 @@
     <div class="brand"><span class="fish" aria-hidden="true">🐟</span><div><b>Fish Money Book</b><span>芋圓的微縮世界 🐾</span></div></div>
     <nav id="sideNav"></nav>
     <div class="spacer"></div>
-    <button class="addbtn-side" data-action="add-tx">＋ 記一筆</button>
+    <button class="addbtn-side" data-action="add-tx"><svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>記一筆</button>
   </aside>
   <main class="main">
     <div class="topbar">
@@ -49,7 +48,7 @@
   </main>
 </div>
 
-<button class="fab" data-action="add-tx" aria-label="記一筆">＋</button>
+<button class="fab" data-action="add-tx" aria-label="記一筆"><svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></button>
 <nav class="subbar" id="subNav" aria-label="次選單"></nav>
 <nav class="bottombar" id="bottomNav" aria-label="主選單"></nav>
 <input id="csvImportFile" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" hidden aria-label="選擇天天記帳匯出的 CSV 檔">
@@ -62,16 +61,16 @@
 <!-- Fish Money Book 多檔案結構：樣式在 assets/css/app.css，程式依編號順序在 assets/js/01~11，
      Three.js 在 assets/three.min.js。改哪個功能就開哪個檔，說明見 DEV-GUIDE.md。
      ⚠️ js 載入順序不能調換（01-core 先載入存檔，11-events 最後啟動）。 -->
-<script src="assets/js/01-core.js"></script>
-<script src="assets/js/02-loans.js"></script>
-<script src="assets/js/03-investment.js"></script>
-<script src="assets/js/04-ui.js"></script>
-<script src="assets/js/05-house.js"></script>
-<script src="assets/js/06-house3d.js"></script>
-<script src="assets/js/07-views.js"></script>
-<script src="assets/js/08-editors.js"></script>
-<script src="assets/js/09-import-export.js"></script>
-<script src="assets/js/10-drive.js"></script>
-<script src="assets/js/11-events.js"></script>
+<script src="assets/js/01-core.js?v=20270101-svg"></script>
+<script src="assets/js/02-loans.js?v=20270101-svg"></script>
+<script src="assets/js/03-investment.js?v=20270101-svg"></script>
+<script src="assets/js/04-ui.js?v=20270101-svg"></script>
+<script src="assets/js/05-house.js?v=20270101-svg"></script>
+<script src="assets/js/06-house3d.js?v=20270101-svg"></script>
+<script src="assets/js/07-views.js?v=20270101-svg"></script>
+<script src="assets/js/08-editors.js?v=20270101-svg"></script>
+<script src="assets/js/09-import-export.js?v=20270101-svg"></script>
+<script src="assets/js/10-drive.js?v=20270101-svg"></script>
+<script src="assets/js/11-events.js?v=20270101-svg"></script>
 </body>
 </html>

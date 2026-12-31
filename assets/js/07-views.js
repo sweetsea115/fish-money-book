@@ -43,7 +43,7 @@ function viewCalendar(){
   var budgetHtml="";
   if(budget&&budget.amount>0){
     var pct=Math.min(100,tot.expense/budget.amount*100);
-    budgetHtml='<div class="budget-strip"><div class="row"><span class="small" style="font-weight:900">🎯 本月預算</span>'+
+    budgetHtml='<div class="budget-strip"><div class="row"><span class="small" style="font-weight:900">'+icon("target")+' 本月預算</span>'+
       '<span class="small num" style="margin-left:auto"><b>'+esc(fmtMoney(tot.expense,base))+"</b> / "+esc(fmtMoney(budget.amount,base))+
       "（"+(tot.expense>budget.amount?"超支 "+esc(fmtMoney(tot.expense-budget.amount,base))
         :"還剩 "+esc(fmtMoney(budget.amount-tot.expense,base)))+"）</span></div>"+
@@ -51,16 +51,16 @@ function viewCalendar(){
   }
   return '<div class="cal-page">'+
   '<div class="summary cal-summary">'+
-    '<div class="sumcard hero"><div class="lab">🐟 '+mon+' 月結餘'+(isCalendarMonthPeriod()?"":" "+periodRangeLabel(ym))+'（'+esc(base)+'）</div><div class="val num">'+esc(fmtMoney(tot.balance,base))+"</div></div>"+
+    '<div class="sumcard hero"><div class="lab">'+icon("fish")+' '+mon+' 月結餘'+(isCalendarMonthPeriod()?"":" "+periodRangeLabel(ym))+'（'+esc(base)+'）</div><div class="val num">'+esc(fmtMoney(tot.balance,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">收入</div><div class="val num pos">+'+esc(fmtNum(tot.income,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">支出</div><div class="val num neg">-'+esc(fmtNum(tot.expense,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">總資產</div><div class="val num">'+esc(fmtMoney(assets,base))+"</div></div>"+
   "</div>"+
   '<section class="card cal-card" aria-label="行事曆">'+
-    '<div class="monthbar"><button class="iconbtn" data-action="month-move" data-n="-1" aria-label="上個月">‹</button>'+
+    '<div class="monthbar"><button class="iconbtn" data-action="month-move" data-n="-1" aria-label="上個月">'+icon("chevronLeft")+'</button>'+
     '<div class="mtitle num">'+esc(periodLabel(ym))+"</div>"+
     '<button class="chip" data-action="month-today">今天</button>'+
-    '<button class="iconbtn" data-action="month-move" data-n="1" aria-label="下個月">›</button></div>'+
+    '<button class="iconbtn" data-action="month-move" data-n="1" aria-label="下個月">'+icon("chevronRight")+'</button></div>'+
     '<div class="cal">'+cells+"</div>"+
     '<div class="cal-legend" aria-hidden="true"><span><i style="background:#2ea87c"></i>收入</span>'+
     '<span><i style="background:#ef6a8a"></i>支出</span><span><i style="background:#9aa3ad"></i>轉帳</span></div>'+
@@ -69,10 +69,10 @@ function viewCalendar(){
   '<section class="card day-card" aria-label="當日明細">'+
     '<div class="row"><h2 class="grow">'+esc(ui.selectedDate)+"（週"+weekdayName(ui.selectedDate)+"）</h2>"+
     '<span class="small num"><span class="pos">+'+esc(fmtNum(selTot.income,base))+'</span> · <span class="neg">-'+esc(fmtNum(selTot.expense,base))+"</span></span>"+
-    '<button class="btn coral sm" data-action="add-tx" data-date="'+ui.selectedDate+'" aria-label="在這天記一筆">＋ 記一筆</button></div>'+
+    '<button class="btn coral sm" data-action="add-tx" data-date="'+ui.selectedDate+'" aria-label="在這天記一筆">'+icon("plus")+' 記一筆</button></div>'+
     '<div class="day-list">'+
     (selTx.length?selTx.map(txRow).join("")
-      :'<div class="empty"><span class="big">🐠</span>這天還沒有紀錄，點上方「＋ 記一筆」新增</div>')+
+      :'<div class="empty"><span class="big">'+icon("fish")+'</span>這天還沒有紀錄，點上方「記一筆」新增</div>')+
     "</div></section></div>";
 }
 
@@ -103,7 +103,7 @@ function listResultsHtml(ledger,base,list){
       '<span class="sums num"><span class="pos">+'+esc(fmtNum(dt.income,base))+'</span> <span class="neg">-'+esc(fmtNum(dt.expense,base))+"</span></span></div>"+
       groups[date].map(txRow).join("")+"</div>";
   }).join("");
-  return '<section class="card">'+(body||'<div class="empty"><span class="big">🔍</span>找不到符合的紀錄</div>')+"</section>";
+  return '<section class="card">'+(body||'<div class="empty"><span class="big">'+icon("search")+'</span>找不到符合的紀錄</div>')+"</section>";
 }
 /* 搜尋打字時只換結果區與筆數，搜尋框本身不重建，輸入法組字與游標都不受影響 */
 function refreshListResults(){
@@ -126,8 +126,8 @@ function viewList(){
     return '<button class="chip'+(ui.listType===c[0]?" on":"")+'" data-action="list-type" data-type="'+c[0]+'">'+c[1]+"</button>";
   }).join("");
   return '<div class="list-page"><h1 class="viewtitle">明細<span style="margin-left:auto;display:flex;gap:8px">'+
-    '<button class="btn ghost sm" data-action="import-csv" aria-label="匯入天天記帳 CSV">⬆ 匯入</button>'+
-    '<button class="btn ghost sm" data-action="export-csv" aria-label="匯出 CSV">⬇ CSV</button></span></h1>'+
+    '<button class="btn ghost sm" data-action="import-csv" aria-label="匯入天天記帳 CSV">'+icon("upload")+' 匯入</button>'+
+    '<button class="btn ghost sm" data-action="export-csv" aria-label="匯出 CSV">'+icon("download")+' CSV</button></span></h1>'+
     '<div class="searchbar"><input id="searchInput" type="search" placeholder="搜尋備註、分類、標籤、帳戶…" value="'+esc(ui.search)+'" aria-label="搜尋明細">'+
     '<select id="listMonth" class="list-month-select" aria-label="月份篩選">'+monthOpts+"</select></div>"+
     '<div class="row wrap" style="margin-bottom:12px">'+typeChips+
@@ -175,7 +175,7 @@ function groupedBarsSVG(items,base){
     parts.push('<circle cx="'+cx+'" cy="'+(zeroY-x.net*scale)+'" r="4.5" fill="var(--surface)" stroke="var(--teal)" stroke-width="3"><title>'+esc(x.label)+' 淨額 '+esc(fmtMoney(x.net,base))+'</title></circle>');
   });
   return '<svg class="yearsvg" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="收入支出淨額圖">'+parts.join("")+'</svg>'+
-    '<p class="small muted" style="margin:2px 0 0"><span style="color:#2ea87c">■</span> 收入　<span style="color:#ef6a8a">■</span> 支出　<span style="color:var(--teal)">●—</span> 淨額（'+esc(base)+'）</p>';
+    '<p class="small muted" style="margin:2px 0 0"><span class="legend-swatch" style="background:#2ea87c"></span> 收入　<span class="legend-swatch" style="background:#ef6a8a"></span> 支出　<span class="legend-line"></span> 淨額（'+esc(base)+'）</p>';
 }
 function yearTableRows(rows,base,clickable){
   var head='<div class="yt-row head"><span class="ym"></span><span>收入</span><span>支出</span><span>淨額</span></div>';
@@ -194,9 +194,9 @@ function viewChartsYear(ledger,base){
   var year=ui.chartYear,rows=yearMonths(ledger.id,year),tot=sumMonths(rows);
   var items=rows.map(function(r){return {label:r.month+"月",income:r.income,expense:r.expense,net:r.net}});
   var table=rows.map(function(r){return {label:r.month+" 月",ym:r.ym,income:r.income,expense:r.expense,net:r.net}});
-  return '<div class="monthbar card" style="padding:10px 14px"><button class="iconbtn" data-action="chart-year" data-n="-1" aria-label="上一年">‹</button>'+
+  return '<div class="monthbar card" style="padding:10px 14px"><button class="iconbtn" data-action="chart-year" data-n="-1" aria-label="上一年">'+icon("chevronLeft")+'</button>'+
     '<div class="mtitle num">'+year+' 年</div>'+
-    '<button class="iconbtn" data-action="chart-year" data-n="1" aria-label="下一年">›</button></div>'+
+    '<button class="iconbtn" data-action="chart-year" data-n="1" aria-label="下一年">'+icon("chevronRight")+'</button></div>'+
   '<div class="summary sum3">'+
     '<div class="sumcard"><div class="lab">全年收入</div><div class="val num pos">+'+esc(fmtNum(tot.income,base))+'</div></div>'+
     '<div class="sumcard"><div class="lab">全年支出</div><div class="val num neg">-'+esc(fmtNum(tot.expense,base))+'</div></div>'+
@@ -370,7 +370,7 @@ function viewCharts(){
       '<b class="num">'+esc(fmtMoney(sl.amount,base))+"</b>";
     if(level!=="parent")return '<button class="li" data-action="chart-cat-detail" data-id="'+
       esc(sl.id)+'" aria-label="'+esc(sl.name)+'，點按看這個小類別的明細">'+inner+
-      '<span class="chev" aria-hidden="true">›</span></button>';
+      '<span class="chev" aria-hidden="true">'+icon("chevronRight")+'</span></button>';
     var open=!!ui.chartDrills[sl.id];
     var subs=open?(agg.children[sl.id]||[]).map(function(c){
       return '<button class="li" data-action="chart-cat-detail" data-id="'+esc(c.id)+
@@ -379,11 +379,11 @@ function viewCharts(){
         '<span class="grow">'+esc(c.icon)+" "+esc(c.name)+'</span>'+
         '<span class="muted small num">'+(sl.amount>0?Math.round(c.amount/sl.amount*100):0)+'%</span>'+
         '<b class="num">'+esc(fmtMoney(c.amount,base))+"</b>"+
-        '<span class="chev" aria-hidden="true">›</span></button>';
+        '<span class="chev" aria-hidden="true">'+icon("chevronRight")+'</span></button>';
     }).join(""):"";
     return '<button class="li" data-action="chart-drill" data-id="'+esc(sl.id)+'" aria-expanded="'+open+
       '" aria-label="'+esc(sl.name)+'，點按'+(open?"收起":"展開")+'小類別明細">'+inner+
-      '<span class="chev" aria-hidden="true">'+(open?"▾":"›")+"</span></button>"+
+      '<span class="chev" aria-hidden="true">'+(open?icon("chevronDown"):icon("chevronRight"))+"</span></button>"+
       (open?'<div class="subrows">'+subs+"</div>":"");
   }).join("")||'<p class="muted">這個月還沒有'+(kind==="expense"?"支出":"收入")+"紀錄。</p>";
   /* daily bars（依期別日期） */
@@ -421,9 +421,9 @@ function viewCharts(){
       esc(fmtMoney(x.inc-x.exp,base))+"</b></div>";
   }).join("");
   return '<h1 class="viewtitle">圖表</h1>'+modeSeg+
-  '<div class="monthbar card" style="padding:10px 14px"><button class="iconbtn" data-action="chart-month" data-n="-1" aria-label="上個月">‹</button>'+
+  '<div class="monthbar card" style="padding:10px 14px"><button class="iconbtn" data-action="chart-month" data-n="-1" aria-label="上個月">'+icon("chevronLeft")+'</button>'+
     '<div class="mtitle num">'+esc(periodLabel(ym))+"</div>"+
-    '<button class="iconbtn" data-action="chart-month" data-n="1" aria-label="下個月">›</button></div>'+
+    '<button class="iconbtn" data-action="chart-month" data-n="1" aria-label="下個月">'+icon("chevronRight")+'</button></div>'+
   '<section class="card"><div class="row" style="margin-bottom:10px"><h2 class="grow">分類佔比</h2>'+
     '<button class="chip'+(kind==="expense"?" on":"")+'" data-action="chart-kind" data-kind="expense">支出</button>'+
     '<button class="chip'+(kind==="income"?" on":"")+'" data-action="chart-kind" data-kind="income">收入</button></div>'+
@@ -439,7 +439,7 @@ function viewCharts(){
     '<div class="legend">'+legend+"</div></div></section>"+
   '<section class="card"><h2>每日支出</h2><p class="small muted" style="margin:0">最高單日 '+esc(fmtMoney(maxD,base))+"</p>"+
     '<div class="bars">'+bars+'</div><div class="barlabels">'+barLabels+"</div></section>"+
-  '<section class="card"><h2>近六個月收支</h2><p class="small muted" style="margin:0"><span class="pos">■</span> 收入　<span class="neg">■</span> 支出（'+esc(base)+"）</p>"+
+  '<section class="card"><h2>近六個月收支</h2><p class="small muted" style="margin:0"><span class="legend-swatch" style="background:#2ea87c"></span> 收入　<span class="legend-swatch" style="background:#ef6a8a"></span> 支出（'+esc(base)+"）</p>"+
     '<div class="bars">'+bars6+'</div><div class="barlabels">'+labels6+"</div>"+
     '<div style="margin-top:12px">'+rows6+"</div></section>";
 }
@@ -469,12 +469,12 @@ function openCategoryDetail(catId){
       groups[date].map(txRow).join("")+"</div>";
   }).join("");
   openModal("<h2>"+esc(cat?cat.icon:"🧺")+" "+esc(title)+
-    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
+    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>'+
     '<p class="small muted" style="margin-top:0">'+esc(periodLabel(ui.chartMonth))+" · "+
     (kind==="expense"?"支出":"收入")+"共 "+list.length+" 筆，合計 <b class=\"num\">"+
     esc(fmtMoney(round2(total),base))+"</b>。點任一筆可以編輯，左滑可複製或刪除。</p>"+
     '<div class="cat-detail-list">'+
-    (body||'<div class="empty"><span class="big">🔍</span>這個類別在這段期間沒有紀錄</div>')+"</div>"+
+    (body||'<div class="empty"><span class="big">'+icon("search")+'</span>這個類別在這段期間沒有紀錄</div>')+"</div>"+
     '<div class="actions"><button class="btn ghost" data-action="close-modal">關閉</button></div>',"catsheet");
 }
 
@@ -508,7 +508,7 @@ function accountTxDelta(t,acc){
 }
 function accountTxRow(t,acc,balAfter){
   var cat=categoryById(t.categoryId);
-  var icon=t.loanEntryId?"🧾":(t.type==="transfer"?"🔁":(cat?cat.icon:"🧺"));
+  var iconHtml=t.loanEntryId?icon("receipt"):(t.type==="transfer"?icon("repeat"):esc(cat?cat.icon:"🧺"));
   var bg=t.loanEntryId?"var(--amber-soft)":(t.type==="transfer"?"var(--teal-soft)":(cat?cat.color+"26":"var(--surface2)"));
   var d=accountTxDelta(t,acc);
   var sub=[];
@@ -523,7 +523,7 @@ function accountTxRow(t,acc,balAfter){
   var balNote=balAfter!=null?'<span class="bal num">餘額 '+esc(fmtMoney(balAfter,acc.currency))+"</span>":"";
   return txSwipeWrap(t,'<button class="tx" data-action="edit-tx" data-id="'+esc(t.id)+'" aria-label="編輯 '+esc(txTitle(t))+
     (balAfter!=null?"，此筆後餘額 "+esc(fmtMoney(balAfter,acc.currency)):"")+'，左滑可複製或刪除">'+
-    '<span class="ic" style="background:'+esc(bg)+'">'+esc(icon)+"</span>"+
+    '<span class="ic" style="background:'+esc(bg)+'">'+iconHtml+"</span>"+
     '<span class="grow"><span class="tt">'+esc(txTitle(t))+"</span>"+
     '<span class="ts" style="display:block">'+esc(sub.join(" · "))+(tags?" "+tags:"")+"</span></span>"+
     '<span class="ta"><b class="num '+(d>0?"pos":d<0?"neg":"")+'">'+(d>0?"+":d<0?"-":"")+
@@ -542,7 +542,7 @@ function viewAccountDetail(acc){
     running=round2(running-accountTxDelta(t,acc));
   });
   var opening=+acc.opening||0;
-  var openingRow=opening?'<div class="tx"><span class="ic" style="background:var(--surface2)">🏁</span>'+
+  var openingRow=opening?'<div class="tx"><span class="ic" style="background:var(--surface2)">'+icon("flag")+'</span>'+
     '<span class="grow"><span class="tt">期初餘額</span>'+
     '<span class="ts" style="display:block">開始記帳前帳戶裡已有的錢</span></span>'+
     '<span class="ta"><b class="num '+(opening>0?"pos":"neg")+'">'+(opening>0?"+":"-")+
@@ -568,8 +568,8 @@ function viewAccountDetail(acc){
   var selMonth=ui.accountMonth?months.filter(function(m){return m.ym===ui.accountMonth})[0]:null;
   var title='<h1 class="viewtitle">'+
     (selMonth
-      ?'<button class="btn ghost sm" data-action="account-month-back" style="margin-left:0" aria-label="回到每月結餘">‹ 每月</button>'
-      :'<button class="btn ghost sm" data-action="account-back" style="margin-left:0" aria-label="回到帳戶列表">‹ 帳戶</button>')+
+      ?'<button class="btn ghost sm" data-action="account-month-back" style="margin-left:0" aria-label="回到每月結餘">"+icon("chevronLeft")+" 每月</button>'
+      :'<button class="btn ghost sm" data-action="account-back" style="margin-left:0" aria-label="回到帳戶列表">"+icon("chevronLeft")+" 帳戶</button>')+
     '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
     esc(accountIcon(acc))+" "+esc(acc.name)+"</span></h1>";
   if(selMonth){
@@ -599,7 +599,7 @@ function viewAccountDetail(acc){
       '<div class="sumcard"><div class="lab">收入（含轉入）</div><div class="val num pos">+'+esc(fmtNum(selMonth.inc,acc.currency))+"</div></div>"+
       '<div class="sumcard"><div class="lab">支出（含轉出）</div><div class="val num neg">-'+esc(fmtNum(selMonth.exp,acc.currency))+"</div></div></div>"+
     '<p class="small muted" style="margin:0 2px 10px">共 '+mTx.length+" 筆紀錄（含轉帳）。</p>"+
-    '<section class="card">'+(body||'<div class="empty"><span class="big">🐠</span>這個月還沒有紀錄</div>')+
+    '<section class="card">'+(body||'<div class="empty"><span class="big">'+icon("fish")+'</span>這個月還沒有紀錄</div>')+
       (selMonth.ym===earliest?openingRow:"")+"</section>";
   }
   var monthRows=months.map(function(m){
@@ -610,7 +610,7 @@ function viewAccountDetail(acc){
       '<span class="neg">支出 -'+esc(fmtNum(m.exp,acc.currency))+"</span> · "+m.count+" 筆</span></span>"+
       '<span class="mend"><span class="lab">月底結餘</span><b class="num '+(m.endBal<0?"neg":"")+'">'+
       esc(fmtMoney(m.endBal,acc.currency))+"</b></span>"+
-      '<span aria-hidden="true" style="flex:none;color:var(--muted)">›</span></button>';
+      '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+icon("chevronRight")+'</span></button>';
   }).join("");
   return title+
   '<div class="sumcard hero acc-net"><div class="lab">目前餘額'+
@@ -621,43 +621,43 @@ function viewAccountDetail(acc){
   '<p class="small muted" style="margin:0 2px 10px">每月收支與月底結餘'+
     (isCalendarMonthPeriod()?"":"（依月開始日分期）")+
     "，收入／支出含轉帳進出，點月份看明細。共 "+list.length+" 筆紀錄。</p>"+
-  '<section class="card">'+(monthRows||'<div class="empty"><span class="big">🐠</span>這個帳戶還沒有紀錄</div>')+
+  '<section class="card">'+(monthRows||'<div class="empty"><span class="big">'+icon("fish")+'</span>這個帳戶還沒有紀錄</div>')+
     openingRow+"</section>";
 }
 /* ---------------- 信用帳戶頁面（分人） ---------------- */
 function loanPersonRow(acc,p){
   var cls=p.balance>0?"owed":p.balance<0?"owe":"";
   var amtCls=p.balance>0?"pos":p.balance<0?"neg":"muted";
-  var sub=p.count+" 筆紀錄 · 最近 "+p.lastDate+(p.overdue?" · ⚠️ 有到期未結清":"");
+  var sub=p.count+" 筆紀錄 · 最近 "+p.lastDate+(p.overdue?' · '+icon("alert","ic-alert")+" 有到期未結清":"");
   return '<button class="listrow" data-action="loan-person" data-v="'+esc(p.person)+
     '" aria-label="查看與 '+esc(p.person)+' 的信用紀錄，'+esc(loanBalanceLabel(p.balance,acc.currency))+'">'+
     '<span class="person-ic '+cls+'" aria-hidden="true">'+esc(p.person.slice(0,1))+"</span>"+
     '<span class="grow"><b>'+esc(p.person)+'</b>'+
-    '<span class="small muted" style="display:block">'+esc(sub)+"</span></span>"+
+    '<span class="small muted" style="display:block">'+sub+"</span></span>"+
     '<span style="text-align:right"><b class="num '+amtCls+'">'+
       (p.balance?esc(fmtMoney(Math.abs(p.balance),acc.currency)):"已結清")+"</b>"+
       (p.balance?'<span class="small '+amtCls+'" style="display:block">'+
         (p.balance>0?"他欠我":"我欠他")+"</span>":"")+"</span>"+
-    '<span aria-hidden="true" style="flex:none;color:var(--muted)">›</span></button>';
+    '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+icon("chevronRight")+'</span></button>';
 }
 function loanPlanRow(acc,plan){
   var st=loanPlanStatus(plan);
   var owe=plan.direction!=="owed";
-  var nextText=st.done?"🎉 已全部繳完"
+  var nextText=st.done?icon("checkCircle","ic-ok")+" 已全部繳完"
     :"下一期 "+st.next.date+" · "+fmtMoney(st.next.payment,acc.currency)+
-     (st.next.date<todayStr()?" · ⚠️ 已到期":"");
+     (st.next.date<todayStr()?' · '+icon("alert","ic-alert")+" 已到期":"");
   return '<button class="listrow" data-action="loan-plan" data-id="'+esc(plan.id)+
     '" aria-label="查看還款計畫 '+esc(plan.name||"分期")+'">'+
-    '<span class="ic" style="background:var(--amber-soft)">'+(owe?"🏠":"🧾")+"</span>"+
+    '<span class="ic" style="background:var(--amber-soft)">'+icon(owe?"home":"receipt")+"</span>"+
     '<span class="grow"><b>'+esc(plan.name||"分期計畫")+" · "+esc(plan.person)+"</b>"+
     '<span class="small muted" style="display:block">'+
       esc(LOAN_METHODS[plan.method]||"")+" · 年利率 "+esc(plan.annualRatePct||0)+"% · "+
       st.paidCount+"/"+plan.periods+" 期</span>"+
-    '<span class="small muted" style="display:block">'+esc(nextText)+"</span></span>"+
+    '<span class="small muted" style="display:block">'+nextText+"</span></span>"+
     '<span style="text-align:right"><b class="num '+(owe?"neg":"pos")+'">'+
       esc(fmtMoney(st.remaining,acc.currency))+"</b>"+
       '<span class="small muted" style="display:block">剩餘本金</span></span>'+
-    '<span aria-hidden="true" style="flex:none;color:var(--muted)">›</span></button>';
+    '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+icon("chevronRight")+'</span></button>';
 }
 function viewLoanDetail(acc){
   if(ui.loanPlanId){
@@ -670,7 +670,7 @@ function viewLoanDetail(acc){
   var plans=loanPlansOf(acc.id);
   var title='<h1 class="viewtitle">'+
     '<button class="btn ghost sm" data-action="account-back" style="margin-left:0" '+
-      'aria-label="回到帳戶列表">‹ 帳戶</button>'+
+      'aria-label="回到帳戶列表">"+icon("chevronLeft")+" 帳戶</button>'+
     '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
       esc(accountIcon(acc))+" "+esc(acc.name)+"</span>"+
     '<span class="title-actions"><button class="btn ghost sm" data-action="edit-account" '+
@@ -681,15 +681,15 @@ function viewLoanDetail(acc){
     (acc.includeInAssets===false?" · 不計入資產":"")+"</div>"+
     '<div class="val num">'+esc(fmtMoney(sum.net,acc.currency))+"</div></div>"+
   '<div class="acc-sub">'+
-    '<div class="sumcard"><div class="lab">🟢 別人欠我（應收）</div>'+
+    '<div class="sumcard"><div class="lab">'+statusDot("green")+' 別人欠我（應收）</div>'+
       '<div class="val num pos">'+esc(fmtMoney(sum.receivable,acc.currency))+"</div></div>"+
-    '<div class="sumcard"><div class="lab">🔴 我欠別人（應付）</div>'+
+    '<div class="sumcard"><div class="lab">'+statusDot("red")+' 我欠別人（應付）</div>'+
       '<div class="val num neg">'+esc(fmtMoney(sum.payable,acc.currency))+"</div></div></div>"+
   '<div class="loan-actions">'+
-    '<button class="btn coral" data-action="loan-new" data-kind="borrow">🔴 我欠別人</button>'+
-    '<button class="btn" data-action="loan-new" data-kind="lend">🟢 借給別人</button>'+
-    '<button class="btn ghost" data-action="loan-plan-new">🏠 新增分期／貸款計畫</button>'+
-    '<button class="btn ghost" data-action="loan-new" data-kind="repay">↩️ 還款／收回</button>'+
+    '<button class="btn coral" data-action="loan-new" data-kind="borrow">'+statusDot("red")+' 我欠別人</button>'+
+    '<button class="btn" data-action="loan-new" data-kind="lend">'+statusDot("green")+' 借給別人</button>'+
+    '<button class="btn ghost" data-action="loan-plan-new">'+icon("home")+' 新增分期／貸款計畫</button>'+
+    '<button class="btn ghost" data-action="loan-new" data-kind="repay">'+icon("undo")+' 還款／收回</button>'+
   "</div>"+
   '<p class="small muted" style="margin:0 2px 10px">欠款先登記、不扣你的錢，確定還了記「還款」才扣款；'+
     "借出不算支出、拿回來不算收入。房貸／信貸／分期可用還款計畫，自動拆每期本金與利息。</p>"+
@@ -698,12 +698,12 @@ function viewLoanDetail(acc){
   '<section class="card"><h2>分人看（'+sum.people.length+" 人）</h2>"+
     (sum.people.length
       ?sum.people.map(function(p){return loanPersonRow(acc,p)}).join("")
-      :'<div class="empty"><span class="big">🧾</span>還沒有登記對象。點上面「我欠別人」或「借給別人」記第一筆，'+
+      :'<div class="empty"><span class="big">'+icon("receipt")+'</span>還沒有登記對象。點上面「我欠別人」或「借給別人」記第一筆，'+
        "打名字就好，之後同一個人不用重打。</div>")+
   "</section>";
 }
 function loanEntryRow(acc,e,balAfter){
-  var k=LOAN_KINDS[e.kind]||{label:e.kind,icon:"🧾"};
+  var k=LOAN_KINDS[e.kind]||{label:e.kind,icon:"receipt"};
   var cash=e.cashAccountId?accountById(e.cashAccountId):null;
   var plan=e.planId?loanPlanById(e.planId):null;
   var sub=[];
@@ -718,7 +718,7 @@ function loanEntryRow(acc,e,balAfter){
       esc(fmtNum(interest,acc.currency))+"</span>":"";
   return '<button class="tx" data-action="loan-entry-edit" data-id="'+esc(e.id)+
     '" aria-label="編輯 '+esc(k.label)+" "+esc(fmtMoney(total,acc.currency))+'">'+
-    '<span class="ic" style="background:var(--amber-soft)">'+k.icon+"</span>"+
+    '<span class="ic" style="background:var(--amber-soft)">'+loanKindIcon(k)+"</span>"+
     '<span class="grow"><span class="tt">'+esc(k.label)+
       (e.kind==="borrow"?"（先不扣）":"")+"</span>"+
     '<span class="ts" style="display:block">'+esc(sub.join(" · "))+"</span></span>"+
@@ -753,31 +753,31 @@ function viewLoanPerson(acc,person){
   var heroCls=bal<0?"neg":bal>0?"pos":"";
   return '<h1 class="viewtitle">'+
     '<button class="btn ghost sm" data-action="loan-person-back" style="margin-left:0" '+
-      'aria-label="回到信用分人名單">‹ 信用</button>'+
+      'aria-label="回到信用分人名單">"+icon("chevronLeft")+" 信用</button>'+
     '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
       esc(person)+"</span>"+
     '<span class="title-actions"><button class="btn ghost sm" data-action="loan-person-rename">改名</button></span></h1>'+
   '<div class="sumcard hero acc-net"><div class="lab">'+
-    (bal<0?"🔴 我欠"+esc(person):bal>0?"🟢 "+esc(person)+"欠我":"已結清")+
+    (bal<0?statusDot("red")+" 我欠"+esc(person):bal>0?statusDot("green")+" "+esc(person)+"欠我":"已結清")+
     " · "+esc(acc.currency)+"</div>"+
     '<div class="val num">'+esc(fmtMoney(Math.abs(bal),acc.currency))+"</div></div>"+
   '<div class="loan-actions">'+
     (bal<0
-      ?'<button class="btn" data-action="loan-new" data-kind="repay" data-v="'+esc(person)+'">↩️ 還款給他</button>'+
-       '<button class="btn ghost" data-action="loan-new" data-kind="borrow" data-v="'+esc(person)+'">🔴 再欠一筆</button>'
+      ?'<button class="btn" data-action="loan-new" data-kind="repay" data-v="'+esc(person)+'">'+icon("undo")+' 還款給他</button>'+
+       '<button class="btn ghost" data-action="loan-new" data-kind="borrow" data-v="'+esc(person)+'">'+statusDot("red")+' 再欠一筆</button>'
       :bal>0
-      ?'<button class="btn" data-action="loan-new" data-kind="collect" data-v="'+esc(person)+'">↪️ 收回借款</button>'+
-       '<button class="btn ghost" data-action="loan-new" data-kind="lend" data-v="'+esc(person)+'">🟢 再借一筆</button>'
-      :'<button class="btn coral" data-action="loan-new" data-kind="borrow" data-v="'+esc(person)+'">🔴 我欠他</button>'+
-       '<button class="btn" data-action="loan-new" data-kind="lend" data-v="'+esc(person)+'">🟢 借給他</button>')+
-    '<button class="btn ghost" data-action="loan-plan-new" data-v="'+esc(person)+'">🏠 新增分期／貸款計畫</button>'+
+      ?'<button class="btn" data-action="loan-new" data-kind="collect" data-v="'+esc(person)+'">'+icon("redo")+' 收回借款</button>'+
+       '<button class="btn ghost" data-action="loan-new" data-kind="lend" data-v="'+esc(person)+'">'+statusDot("green")+' 再借一筆</button>'
+      :'<button class="btn coral" data-action="loan-new" data-kind="borrow" data-v="'+esc(person)+'">'+statusDot("red")+' 我欠他</button>'+
+       '<button class="btn" data-action="loan-new" data-kind="lend" data-v="'+esc(person)+'">'+statusDot("green")+' 借給他</button>')+
+    '<button class="btn ghost" data-action="loan-plan-new" data-v="'+esc(person)+'">'+icon("home")+' 新增分期／貸款計畫</button>'+
     '<button class="btn ghost" data-action="loan-new" data-kind="'+(bal<0?"collect":"repay")+
-      '" data-v="'+esc(person)+'">'+(bal<0?"↪️ 收回":"↩️ 還款")+"</button>"+
+      '" data-v="'+esc(person)+'">'+(bal<0?icon("redo")+" 收回":icon("undo")+" 還款")+"</button>"+
   "</div>"+
   (plans.length?'<section class="card"><h2>還款計畫</h2>'+
     plans.map(function(p){return loanPlanRow(acc,p)}).join("")+"</section>":"")+
   '<section class="card"><h2>借還紀錄（'+list.length+" 筆）</h2>"+
-    (body||'<div class="empty"><span class="big">🧾</span>還沒有紀錄</div>')+
+    (body||'<div class="empty"><span class="big">'+icon("receipt")+'</span>還沒有紀錄</div>')+
     '<p class="small muted" style="margin:10px 2px 0">點任一筆可以編輯或刪除；'+
     "還款／收回可以部分金額，不用一次結清。</p></section>";
 }
@@ -791,9 +791,9 @@ function viewLoanPlanDetail(acc,plan){
     var overdue=!paid&&r.date<todayStr();
     return '<div class="listrow" style="'+(paid?"opacity:.62":"")+'">'+
       '<span class="ic" style="background:'+(paid?"var(--green-soft)":overdue?"var(--coral-soft)":"var(--surface2)")+'">'+
-        (paid?"✓":r.no)+"</span>"+
+        (paid?icon("check","ic-ok"):r.no)+"</span>"+
       '<span class="grow"><b>第 '+r.no+" 期 · "+esc(r.date)+
-        (overdue?' <span class="neg">⚠️ 已到期</span>':"")+"</b>"+
+        (overdue?' <span class="neg">'+icon("alert")+' 已到期</span>':"")+"</b>"+
       '<span class="small muted" style="display:block">本金 '+
         esc(fmtNum(r.principal,acc.currency))+" · 利息 "+
         esc(fmtNum(r.interest,acc.currency))+" · 繳後剩 "+
@@ -805,13 +805,13 @@ function viewLoanPlanDetail(acc,plan){
   }).join("");
   return '<h1 class="viewtitle">'+
     '<button class="btn ghost sm" data-action="loan-plan-back" style="margin-left:0" '+
-      'aria-label="回到信用">‹ 信用</button>'+
+      'aria-label="回到信用">"+icon("chevronLeft")+" 信用</button>'+
     '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
       esc(plan.name||"分期計畫")+" · "+esc(plan.person)+"</span>"+
     '<span class="title-actions"><button class="btn ghost sm" data-action="loan-plan-edit" '+
       'data-id="'+esc(plan.id)+'">編輯計畫</button></span></h1>'+
   '<div class="sumcard hero acc-net"><div class="lab">'+
-    (owe?"🔴 我欠":"🟢 他欠我")+" · 剩餘本金 · "+esc(acc.currency)+"</div>"+
+    (owe?statusDot("red")+" 我欠":statusDot("green")+" 他欠我")+" · 剩餘本金 · "+esc(acc.currency)+"</div>"+
     '<div class="val num">'+esc(fmtMoney(st.remaining,acc.currency))+"</div></div>"+
   '<div class="acc-sub">'+
     '<div class="sumcard"><div class="lab">已繳 '+st.paidCount+"/"+plan.periods+" 期</div>"+
@@ -830,10 +830,10 @@ function viewLoanPlanDetail(acc,plan){
       ?"提前 "+loanPlanAdvanceDays(plan)+" 天自動補齊":"到期當天自動補齊")+
     (plan.note?" · "+esc(plan.note):"")+"</p>"+
   (st.done
-    ?'<section class="card"><div class="empty"><span class="big">🎉</span>這個計畫已全部繳完，剩餘本金歸零。</div></section>'
+    ?'<section class="card"><div class="empty"><span class="big">'+icon("checkCircle")+'</span>這個計畫已全部繳完，剩餘本金歸零。</div></section>'
     :'<div class="loan-actions" style="grid-template-columns:1fr">'+
       '<button class="btn" data-action="loan-plan-pay" data-id="'+esc(plan.id)+'">'+
-        (owe?"↩️ 繳第 ":"↪️ 收第 ")+st.next.no+" 期 · "+
+        (owe?icon("undo")+" 繳第 ":icon("redo")+" 收第 ")+st.next.no+" 期 · "+
         esc(fmtMoney(st.next.payment,acc.currency))+
         "（本金 "+esc(fmtNum(st.next.principal,acc.currency))+"＋利息 "+
         esc(fmtNum(st.next.interest,acc.currency))+"）</button></div>")+
@@ -881,18 +881,18 @@ function viewAccounts(){
               ?esc(accountById(a.settlementAccountId).name):"未設定")
           :a.type==="loan"
           ?(function(){var ls=loanSummary(a);
-              return " · 🟢應收 "+esc(fmtNum(ls.receivable,a.currency))+
-                " · 🔴應付 "+esc(fmtNum(ls.payable,a.currency))})()
+              return " · "+statusDot("green")+" 應收 "+esc(fmtNum(ls.receivable,a.currency))+
+                " · "+statusDot("red")+" 應付 "+esc(fmtNum(ls.payable,a.currency))})()
           :"")+"</span></span>"+
       '<span style="text-align:right"><b class="num '+(bal<0?"neg":"")+'">'+esc(fmtMoney(bal,a.currency))+"</b>"+conv+"</span>"+
-      '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+(edit?"✏️":"›")+"</span></button>";
+      '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+(edit?icon("edit"):icon("chevronRight"))+"</span></button>";
     if(!edit)return main;
     return '<div class="accrow">'+main+
       '<span class="move-btns">'+
       '<button data-action="account-move" data-id="'+esc(a.id)+'" data-dir="-1" '+(idx===0?"disabled":"")+
-        ' aria-label="把 '+esc(a.name)+' 往上移">↑</button>'+
+        ' aria-label="把 '+esc(a.name)+' 往上移">'+icon("arrowUp")+'</button>'+
       '<button data-action="account-move" data-id="'+esc(a.id)+'" data-dir="1" '+(idx===groupLen-1?"disabled":"")+
-        ' aria-label="把 '+esc(a.name)+' 往下移">↓</button>'+
+        ' aria-label="把 '+esc(a.name)+' 往下移">'+icon("arrowDown")+'</button>'+
       "</span></div>";
   }
   var groupCards=groupedAccounts(visible).map(function(g){
@@ -911,16 +911,16 @@ function viewAccounts(){
       "</section>";
   }).join("");
   return '<h1 class="viewtitle">帳戶<span class="title-actions">'+
-    '<button class="btn sm" data-action="edit-account">＋ 新增帳戶</button>'+
+    '<button class="btn sm" data-action="edit-account">'+icon("plus")+' 新增帳戶</button>'+
     '<button class="btn '+(edit?"":"ghost ")+'sm" data-action="account-edit-toggle" aria-pressed="'+edit+'">'+
     (edit?"完成":"編輯帳戶")+"</button></span></h1>"+
   '<div class="sumcard hero acc-net"><div class="lab">淨資產（'+esc(base)+'）</div><div class="val num">'+esc(fmtMoney(assets,base))+"</div></div>"+
   '<div class="acc-sub">'+
     '<div class="sumcard"><div class="lab">資產</div><div class="val num pos">'+esc(fmtMoney(pos,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">負債／應繳</div><div class="val num neg">'+esc(fmtMoney(negSum,base))+"</div></div></div>"+
-  (edit?'<p class="small muted" style="margin:0 2px 10px">編輯模式：點帳戶進入設定畫面，右邊 ↑ ↓ 調整同群組內的排序；按「完成」回到看每月結餘。已封存帳戶在「更多」裡管理。</p>'
+  (edit?'<p class="small muted" style="margin:0 2px 10px">編輯模式：點帳戶進入設定畫面，右邊上下箭頭調整同群組內的排序；按「完成」回到看每月結餘。已封存帳戶在「更多」裡管理。</p>'
     :(archivedCount?'<p class="small muted" style="margin:0 2px 10px">已封存的 '+archivedCount+' 個帳戶不在這裡顯示，可到「設定」移出封存。</p>':""))+
-  (groupCards||'<section class="card"><div class="empty"><span class="big">👛</span>這個帳本還沒有帳戶，點右上角「＋ 新增帳戶」建立（每個帳本的帳戶各自獨立）</div></section>');
+  (groupCards||'<section class="card"><div class="empty"><span class="big">'+icon("wallet")+'</span>這個帳本還沒有帳戶，點右上角「新增帳戶」建立（每個帳本的帳戶各自獨立）</div></section>');
 }
 
 
@@ -950,7 +950,7 @@ function holdingRow(acc,h){
     '<span style="text-align:right"><b class="num">'+esc(fmtMoney(h.marketValue,acc.currency))+"</b>"+
     '<span class="small num '+cls+'" style="display:block">'+
       (h.unrealized>0?"+":"")+esc(fmtMoney(h.unrealized,acc.currency))+"（"+esc(fmtPct(h.unrealizedPct))+"）</span></span>"+
-    '<span aria-hidden="true" style="flex:none;color:var(--muted)">›</span></button>';
+    '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+icon("chevronRight")+'</span></button>';
 }
 function tradeHistoryRow(acc,t){
   var detail="";
@@ -977,9 +977,9 @@ function tradeHistoryRow(acc,t){
       (t.name?" "+esc(t.name):"")+'</b>'+
     '<span class="small muted" style="display:block">'+esc(t.tradeDate)+" · "+esc(detail)+"</span></span>"+
     '<button class="iconbtn" data-action="inv-trade-edit" data-id="'+esc(t.id)+
-      '" aria-label="編輯這筆'+esc(tradeKindLabel(t))+'紀錄">✏️</button>'+
+      '" aria-label="編輯這筆'+esc(tradeKindLabel(t))+'紀錄">'+icon("edit")+'</button>'+
     '<button class="iconbtn" data-action="inv-trade-delete" data-id="'+esc(t.id)+
-      '" aria-label="刪除這筆'+esc(tradeKindLabel(t))+'紀錄">🗑️</button></div>';
+      '" aria-label="刪除這筆'+esc(tradeKindLabel(t))+'紀錄">'+icon("trash")+'</button></div>';
 }
 function viewInvestment(){
   var base=activeLedger().baseCurrency;
@@ -996,7 +996,7 @@ function viewInvestment(){
           return tradeHistoryRow(acc3,t)}).join("");
         return '<h1 class="viewtitle">'+
           '<button class="btn ghost sm" data-action="inv-back-holdings" style="margin-left:0" '+
-            'aria-label="回到持股列表">‹ 持股</button>'+
+            'aria-label="回到持股列表">"+icon("chevronLeft")+" 持股</button>'+
           '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
             esc(h.symbol)+(h.name?" "+esc(h.name):"")+"</span></h1>"+
         '<p class="small muted" style="margin:0 2px 10px">'+esc(accountIcon(acc3))+" "+
@@ -1055,11 +1055,11 @@ function viewInvestment(){
           '<span class="small muted" style="display:block">已出清 · 已實現 '+
             (h.realized>0?"+":"")+esc(fmtMoney(h.realized,acc2.currency))+
             (h.dividends?" · 股息 "+esc(fmtMoney(h.dividends,acc2.currency)):"")+"</span></span>"+
-          '<span aria-hidden="true" style="flex:none;color:var(--muted)">›</span></button>';
+          '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+icon("chevronRight")+'</span></button>';
       }).join("");
       return '<h1 class="viewtitle">'+
         '<button class="btn ghost sm" data-action="inv-back" style="margin-left:0" '+
-          'aria-label="回到投資帳戶列表">‹ 投資</button>'+
+          'aria-label="回到投資帳戶列表">"+icon("chevronLeft")+" 投資</button>'+
         '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
           esc(accountIcon(acc2))+" "+esc(acc2.name)+"</span>"+
         '<span class="title-actions"><button class="btn ghost sm" data-action="edit-account" '+
@@ -1071,11 +1071,11 @@ function viewInvestment(){
         " · 已實現 "+(sum2.realized>0?"+":"")+esc(fmtMoney(sum2.realized,acc2.currency))+
         " · 累計股息 "+esc(fmtMoney(sum2.dividends,acc2.currency))+"</p>"+
       '<section class="card"><h2>目前持股（'+sum2.open.length+" 檔）</h2>"+
-        (openRows||'<div class="empty"><span class="big">📈</span>還沒有持股，點右下角 ＋ 買第一檔股票</div>')+
+        (openRows||'<div class="empty"><span class="big">'+icon("trend")+'</span>還沒有持股，點右下角的加號買第一檔股票</div>')+
         "</section>"+
       (closedRows?'<section class="card"><h2>已出清</h2>'+closedRows+"</section>":"")+
       '<button class="inv-fab" data-action="inv-trade-new" data-kind="buy" '+
-        'aria-label="買股票">＋</button>';
+        'aria-label="買股票">'+icon("plus")+'</button>';
     }
     ui.investAccountId=null;
   }
@@ -1099,7 +1099,7 @@ function viewInvestment(){
       '<span class="small num '+cls+'" style="display:block">'+
         (s.unrealized>0?"+":"")+esc(fmtMoney(s.unrealized,a.currency))+
         "（"+esc(fmtPct(s.unrealizedPct))+"）</span></span>"+
-      '<span aria-hidden="true" style="flex:none;color:var(--muted)">›</span></button>';
+      '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+icon("chevronRight")+'</span></button>';
   }).join("");
   totalMv=round2(totalMv);totalCost=round2(totalCost);
   var totalUnreal=round2(totalMv-totalCost);
@@ -1108,10 +1108,10 @@ function viewInvestment(){
       totalCost>0?totalUnreal/totalCost*100:null,base)+
     '<p class="small muted" style="margin:0 2px 6px">'+esc(autoPriceStatusText())+
       " 總額以帳本基準幣別 "+esc(base)+" 顯示，點投資帳戶看持股。</p>"+
-    '<p style="margin:0 2px 10px"><button class="btn ghost sm" data-action="inv-prices-refresh">🔄 立即讀取最新股價</button></p>'+
+    '<p style="margin:0 2px 10px"><button class="btn ghost sm" data-action="inv-prices-refresh">'+icon("refresh")+' 立即讀取最新股價</button></p>'+
     '<section class="card"><div class="row"><h2 class="grow">投資帳戶</h2>'+
-      '<button class="btn sm" data-action="inv-new-account">＋ 新增投資帳戶</button></div>'+
-      (rows||'<div class="empty"><span class="big">📈</span>還沒有投資帳戶，先新增一個，'+
+      '<button class="btn sm" data-action="inv-new-account">'+icon("plus")+' 新增投資帳戶</button></div>'+
+      (rows||'<div class="empty"><span class="big">'+icon("trend")+'</span>還沒有投資帳戶，先新增一個，'+
         "並設定交割帳戶與手續費運算方式</div>")+
       "</section>";
 }
@@ -1140,7 +1140,7 @@ function settlementWarningHtml(acc,selectedId){
   var cur=selectedId?accountById(selectedId):null;
   if(!cur)return "";
   if(accountTypeKey(cur)==="bank"&&cur.ledgerId===acc.ledgerId)return "";
-  return '<p class="small" style="margin:0 0 10px;color:var(--coral)">⚠️ 目前交割帳戶「'+
+  return '<p class="small" style="margin:0 0 10px;color:var(--coral)">'+icon("alert")+' 目前交割帳戶「'+
     esc(cur.name)+'」不是這個帳本的銀行帳戶，交割帳戶現在只選銀行；'+
     "儲存後會改成未設定，請改選一個銀行帳戶。</p>";
 }
@@ -1155,7 +1155,7 @@ function openStockTradeEditor(kind,accountId,symbol,tradeId){
   var title=(t?"編輯":"")+(kind==="buy"?"買進股票":kind==="sell"?"賣出股票":
     kind==="dividend"?"股息":"分割股票");
   var head="<h2>"+esc(title)+" · "+esc(acc.name)+
-    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>';
+    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>';
   var symField='<div class="grid2"><div class="field">'+fieldHead("invSymbol","股票代號",
       "例如台股 2330、美股 AAPL。台股代號會自動對到收盤價排程。")+
     '<input id="invSymbol" value="'+esc(t?t.symbol:(symbol||""))+
@@ -1509,12 +1509,12 @@ function viewBudgets(){
   function budgetRow(cat,budget){
     var catId=cat?cat.id:null;
     var spent=spentOf(catId);
-    var title=cat?(cat.icon+" "+categoryPathLabel(cat)):"🎯 每月總預算";
-    var head='<span class="budget-row-head"><b class="grow">'+esc(title)+"</b>"+
+    var titleHtml=cat?esc(cat.icon+" "+categoryPathLabel(cat)):icon("target")+" 每月總預算";
+    var head='<span class="budget-row-head"><b class="grow">'+titleHtml+"</b>"+
       (budget
         ?'<span class="num small"><b>'+esc(fmtMoney(spent,base))+"</b> / "+esc(fmtMoney(budget.amount,base))+"</span>"
         :'<span class="budget-unset">未設定</span>')+
-      '<span aria-hidden="true" style="color:var(--muted)">✏️</span></span>';
+      '<span aria-hidden="true" style="color:var(--muted)">'+icon("edit")+'</span></span>';
     var body;
     if(budget){
       var pct=budget.amount>0?spent/budget.amount*100:0;
@@ -1545,13 +1545,13 @@ function viewBudgets(){
     var cat=categoryById(b.categoryId);
     if(cat)rows+=budgetRow(cat,b);
   });
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>預算<button class="btn sm" data-action="edit-budget">＋ 新增預算</button></h1>'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">"+icon("chevronLeft")+" 設定</button>預算<button class="btn sm" data-action="edit-budget">'+icon("plus")+' 新增預算</button></h1>'+
   '<div class="summary sum3">'+
     '<div class="sumcard"><div class="lab">本月已支出</div><div class="val num neg">'+esc(fmtMoney(tot.expense,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">每日平均</div><div class="val num">'+esc(fmtMoney(dailyAvg,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">月底預估</div><div class="val num">'+esc(fmtMoney(projected,base))+"</div></div></div>"+
   '<section class="card"><h2>'+esc(ledger.name)+" · 每月預算"+
-  hintBtn("預算每月自動套用，本期是 "+periodLabel(ym)+"。全部大類別都列在下面，還沒設定的顯示「未設定」，點任一列就能設定或編輯；大類別預算涵蓋它全部的小類別，想幫單一小類別設上限用右上角「＋ 新增預算」。","每月預算")+"</h2>"+
+  hintBtn("預算每月自動套用，本期是 "+periodLabel(ym)+"。全部大類別都列在下面，還沒設定的顯示「未設定」，點任一列就能設定或編輯；大類別預算涵蓋它全部的小類別，想幫單一小類別設上限用右上角「新增預算」。","每月預算")+"</h2>"+
   rows+"</section>";
 }
 
@@ -1589,7 +1589,7 @@ function viewRecurring(){
     if(r.note)meta2.push(esc(r.note));
     return '<div class="rec-row'+(r.active?"":" off")+'">'+
       '<div class="rec-top">'+
-        '<span class="ic">'+(r.type==="transfer"?"🔁":esc(cat?cat.icon:"🧺"))+"</span>"+
+        '<span class="ic">'+(r.type==="transfer"?icon("repeat"):esc(cat?cat.icon:"🧺"))+"</span>"+
         '<b class="rec-title">'+esc(title)+"</b>"+
         '<b class="num rec-amt '+(r.type==="expense"?"neg":r.type==="income"?"pos":"")+'">'+
           (r.type==="expense"?"-":r.type==="income"?"+":"")+esc(fmtMoney(r.amount,r.currency))+"</b>"+
@@ -1598,14 +1598,14 @@ function viewRecurring(){
         '<span class="rec-meta"><span>'+meta.join(" · ")+"</span>"+
         (meta2.length?'<span>'+meta2.join(" · ")+"</span>":"")+"</span>"+
         '<label class="switch" aria-label="啟用週期收支「'+esc(title)+'」"><input type="checkbox" data-change="rec-toggle" data-id="'+esc(r.id)+'"'+(r.active?" checked":"")+'><i></i></label>'+
-        '<button class="iconbtn" data-action="edit-recurring" data-id="'+esc(r.id)+'" aria-label="編輯週期收支「'+esc(title)+'」">✏️</button>'+
+        '<button class="iconbtn" data-action="edit-recurring" data-id="'+esc(r.id)+'" aria-label="編輯週期收支「'+esc(title)+'」">'+icon("edit")+'</button>'+
       "</div></div>";
   }).join("");
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>週期收支'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">"+icon("chevronLeft")+" 設定</button>週期收支'+
   hintBtn("薪水、房租、訂閱費這類固定收支設好後，到期打開程式就會自動記帳（離線幾天也會補齊，紀錄日期是原本到期那天）；可以設定按期數結束、假日提前／順延、提前幾天自動記。列表右邊開關可以先暫停某個週期，不用刪除。","週期收支")+
-  '<button class="btn sm" data-action="edit-recurring">＋ 新增</button></h1>'+
+  '<button class="btn sm" data-action="edit-recurring">'+icon("plus")+' 新增</button></h1>'+
   '<section class="card">'+
-  (rows||'<div class="empty"><span class="big">🔁</span>還沒有週期收支</div>')+"</section>"+
+  (rows||'<div class="empty"><span class="big">'+icon("repeat")+'</span>還沒有週期收支</div>')+"</section>"+
   '<button class="btn ghost" data-action="rec-check">立即檢查到期項目</button>';
 }
 
@@ -1616,7 +1616,7 @@ function viewManage(){
     return '<button class="listrow" data-action="edit-ledger" data-id="'+esc(l.id)+'">'+
       '<span class="ic" style="background:'+esc(l.color||"#0e7c86")+'26">'+esc(l.icon||"🐟")+"</span>"+
       '<span class="grow"><b>'+esc(l.name)+'</b><span class="small muted" style="display:block">基準幣別 '+esc(l.baseCurrency)+" · "+n+" 筆紀錄 · "+ledgerAccounts(l.id).length+" 個帳戶"+
-      (l.id===activeLedger().id?" · 使用中":"")+"</span></span><span aria-hidden=\"true\">›</span></button>";
+      (l.id===activeLedger().id?" · 使用中":"")+"</span></span><span aria-hidden=\"true\">"+icon("chevronRight")+"</span></button>";
   }).join("");
   function catChip(c){
     return '<button class="chip" data-action="edit-category" data-id="'+esc(c.id)+'" '+(c.archived?'style="opacity:.45"':"")+">"+
@@ -1629,11 +1629,11 @@ function viewManage(){
         '<span aria-hidden="true">'+esc(p.icon)+'</span><span class="gname"'+(p.archived?' style="opacity:.45"':"")+">"+esc(p.name)+"</span>"+
         '<span class="gcount">'+kids.length+' 個小類別</span>'+
         '<button class="gadd" data-action="edit-category" data-parent="'+esc(p.id)+'" data-type="'+type+
-          '" aria-label="在「'+esc(p.name)+'」底下新增小類別">＋ 小類別</button>'+
+          '" aria-label="在「'+esc(p.name)+'」底下新增小類別">'+icon("plus")+' 小類別</button>'+
         '<button class="gedit" data-action="edit-category" data-id="'+esc(p.id)+
           '" aria-label="編輯大類別「'+esc(p.name)+'」">編輯</button></div>'+
         (kids.length?'<div class="row wrap">'+kids.map(catChip).join("")+"</div>"
-          :'<p class="small muted" style="margin:0 2px">還沒有小類別，記帳時會直接用這個大類別；點「＋ 小類別」可以細分。</p>')+
+          :'<p class="small muted" style="margin:0 2px">還沒有小類別，記帳時會直接用這個大類別；點「小類別」可以細分。</p>')+
         "</div>";
     }).join("");
     return groups||'<p class="small muted">還沒有大類別，點右上角新增。</p>';
@@ -1643,18 +1643,18 @@ function viewManage(){
       '</span><input type="number" step="any" min="0" data-rate="'+esc(c.code)+'" value="'+esc(state.rates[c.code])+
       '" aria-label="1 '+esc(c.code)+' 兌新台幣匯率"></div>';
   }).join("");
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>帳本與分類</h1>'+
-  '<section class="card"><div class="row"><h2 class="grow">📚 帳本'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">"+icon("chevronLeft")+" 設定</button>帳本與分類</h1>'+
+  '<section class="card"><div class="row"><h2 class="grow">'+icon("books")+' 帳本'+
     hintBtn("日常一本、出國旅行一本，各自有基準幣別（例如日本行用 JPY），帳戶也是各自獨立的：切換帳本只會看到該帳本的帳戶與淨資產。新增帳本會先建立現金／銀行／信用卡／電子錢包／信用，之後可自行增刪；舊帳戶已依使用紀錄歸到最常使用的帳本，想調整到編輯帳戶改「所屬帳本」。","帳本")+
-    '</h2><button class="btn sm" data-action="edit-ledger">＋ 新增帳本</button></div>'+ledgerRows+"</section>"+
-  '<section class="card"><div class="row"><h2 class="grow">🏷️ 分類'+
+    '</h2><button class="btn sm" data-action="edit-ledger">'+icon("plus")+' 新增帳本</button></div>'+ledgerRows+"</section>"+
+  '<section class="card"><div class="row"><h2 class="grow">'+icon("tag")+' 分類'+
     hintBtn("分兩層：大類別（例如「必要」「飲食」）底下放小類別（例如「電話網路」「午餐」）。記帳選小類別，圖表可以依大類別看花費；點小類別可以編輯或搬到別的大類別。沒有大類別的分類會放在「未分類」底下，不會自己變成大類別。","分類")+
-    '</h2><button class="btn sm" data-action="edit-category">＋ 新增大類別</button></div>'+
+    '</h2><button class="btn sm" data-action="edit-category">'+icon("plus")+' 新增大類別</button></div>'+
     '<h3 class="muted">支出大類別</h3>'+catGroups("expense")+
     '<h3 class="muted" style="margin-top:18px">收入大類別</h3>'+catGroups("income")+"</section>"+
-  '<section class="card"><div class="row"><h2 class="grow">💱 匯率（1 單位 = ? 新台幣）'+
+  '<section class="card"><div class="row"><h2 class="grow">'+icon("exchange")+' 匯率（1 單位 = ? 新台幣）'+
     hintBtn("記外幣時用這裡的匯率換算成帳本基準幣別；也可以在記帳畫面單筆改成實際換匯匯率。改完按下方「儲存匯率」。","匯率")+
-    '</h2><button class="btn ghost sm" data-action="rates-online">🌐 線上更新</button></div>'+
+    '</h2><button class="btn ghost sm" data-action="rates-online">'+icon("globe")+' 線上更新</button></div>'+
     rateRows+'<button class="btn" style="margin-top:14px" data-action="rates-save">儲存匯率</button></section>';
 }
 
@@ -1677,27 +1677,34 @@ function isStandaloneApp(){
 var offlineCacheState="checking";
 function offlineCacheStatusText(){
   if(offlineCacheState==="ready")
-    return "✅ 離線可用已啟用：沒網路也能從主畫面圖示打開記帳，資料先存本機，連上網路自動同步。";
+    return "離線可用已啟用：沒網路也能從主畫面圖示打開記帳，資料先存本機，連上網路自動同步。";
   if(offlineCacheState==="unsupported")
     return "這個瀏覽器不支援離線快取；用 Chrome／Safari 開 GitHub Pages 網址並加入主畫面，就能離線使用。";
   if(offlineCacheState==="failed")
-    return "⚠️ 離線快取啟用失敗，請確認網路正常後重新整理一次。";
+    return "離線快取啟用失敗，請確認網路正常後重新整理一次。";
   if(offlineCacheState==="preview")
     return "離線快取會在 GitHub Pages 正式網址開啟時自動啟用，之後沒網路也能打開記帳。";
-  return "⏳ 離線快取準備中…第一次開啟會把程式存進裝置，之後沒網路也能打開記帳。";
+  return "離線快取準備中…第一次開啟會把程式存進裝置，之後沒網路也能打開記帳。";
+}
+function offlineCacheStatusHtml(){
+  var name=offlineCacheState==="ready"?"checkCircle"
+    :offlineCacheState==="failed"?"alert"
+    :offlineCacheState==="unsupported"||offlineCacheState==="preview"?"info":"clock";
+  var cls=name==="checkCircle"?"ic-ok":name==="alert"?"ic-alert":"ic-info";
+  return icon(name,cls)+" "+esc(offlineCacheStatusText());
 }
 function setOfflineCacheState(s){
   offlineCacheState=s;
   var el=document.getElementById("offlineCacheStatus");
-  if(el)el.textContent=offlineCacheStatusText();
+  if(el)el.innerHTML=offlineCacheStatusHtml();
 }
 function syncFullscreenButtons(){
   var on=!!document.fullscreenElement;
   document.querySelectorAll("[data-fs-label]").forEach(function(el){
-    el.textContent=on?"離開全螢幕":"⛶ 全螢幕";
+    el.innerHTML=icon(on?"x":"expand")+(on?"離開全螢幕":"全螢幕");
   });
   document.querySelectorAll("[data-fs-btn]").forEach(function(el){
-    el.textContent=on?"✕":"⛶";
+    el.innerHTML=icon(on?"x":"expand");
     el.setAttribute("aria-label",on?"離開全螢幕":"全螢幕切換");
   });
 }
@@ -1745,15 +1752,15 @@ function installApp(){
     ||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
   var android=/Android/.test(ua);
   var steps=ios
-    ?"1. 用 Safari 開啟這個頁面<br>2. 點下方（或上方）的「分享」按鈕 ⬆️<br>"+
+    ?"1. 用 Safari 開啟這個頁面<br>2. 點下方（或上方）的「分享」按鈕 "+icon("share")+"<br>"+
      "3. 往下滑，點「加入主畫面」<br>4. 按右上角「加入」，桌面就會出現 Fish Money 圖示"
     :android
     ?"1. 用 Chrome 開啟這個頁面<br>2. 點右上角「⋮」選單<br>"+
      "3. 點「加入主畫面」或「安裝應用程式」<br>4. 按「加入／安裝」，桌面就會出現 Fish Money 圖示"
     :"1. 用 Chrome 或 Edge 開啟這個頁面<br>2. 點網址列右邊的「安裝」圖示，"+
      "或選單裡的「儲存並分享 → 建立捷徑」<br>3. 勾選「在視窗中開啟」後建立";
-  openModal("<h2>📲 加入主畫面"+
-    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
+  openModal("<h2>"+icon("phone")+" 加入主畫面"+
+    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>'+
     '<p class="small" style="line-height:2;margin:0">'+steps+"</p>"+
     '<p class="small muted">加入後從圖示開啟會是 App 模式：沒有瀏覽器工具列，'+
     "小屋和記帳畫面都更大。第一次開啟會把程式快取到裝置，之後沒網路也能打開記帳；"+
@@ -1763,13 +1770,13 @@ function installApp(){
 
 function viewMore(){
   var items=[
-    ["budgets","🎯","預算","每月總預算與分類上限"],
-    ["recurring","🔁","週期收支","薪水、房租、訂閱自動記"],
-    ["manage","📚","帳本與分類","多帳本、大類別／小類別、匯率"],
-    ["sync","☁️","雲端同步","Google Drive 自動儲存"],
-    ["theme","🎨","主題顏色","更換帳本的主題"],
-    ["investmentFee","📈","投資手續費設定","設定投資時買賣手續費設定"],
-    ["sealAccount","🗄️","已封存帳戶","管理已封存帳戶清單"],
+    ["budgets","pie","預算","每月總預算與分類上限"],
+    ["recurring","repeat","週期收支","薪水、房租、訂閱自動記"],
+    ["manage","books","帳本與分類","多帳本、大類別／小類別、匯率"],
+    ["sync","cloud","雲端同步","Google Drive 自動儲存"],
+    ["theme","palette","主題顏色","更換帳本的主題"],
+    ["investmentFee","trend","投資手續費設定","設定投資時買賣手續費設定"],
+    ["sealAccount","archive","已封存帳戶","管理已封存帳戶清單"],
   ];
   var ds=dateSettings();
   var monthStartOpts="";
@@ -1786,11 +1793,11 @@ function viewMore(){
   
   return '<h1 class="viewtitle">設定</h1><div class="menu-grid">'+
     items.map(function(i){
-      return '<button class="menu-item" data-action="setting-goto" data-view="'+i[0]+'"><span class="mi">'+i[1]+"</span>"+i[2]+"<span>"+i[3]+"</span></button>";
+      return '<button class="menu-item" data-action="setting-goto" data-view="'+i[0]+'"><span class="mi">'+icon(i[1])+"</span>"+i[2]+"<span>"+i[3]+"</span></button>";
     }).join("")+
-    '<button class="menu-item" style="grid-column:1/-1;min-height:0" data-action="import-csv"><span class="mi">📥</span>匯入天天記帳<span>收支、轉帳兩種匯出 CSV 都可以，先預覽再匯入，重複的會自動略過</span></button>'+
+    '<button class="menu-item" style="grid-column:1/-1;min-height:0" data-action="import-csv"><span class="mi">'+icon("inbox")+'</span>匯入天天記帳<span>收支、轉帳兩種匯出 CSV 都可以，先預覽再匯入，重複的會自動略過</span></button>'+
     "</div>"+
-    '<section class="card theme-card" style="margin-top:14px;" aria-label="日期設定"><h2>📅 日期設定</h2>'+
+    '<section class="card theme-card" style="margin-top:14px;" aria-label="日期設定"><h2>'+icon("calendar")+' 日期設定</h2>'+
     '<div class="date-setting-row"><span class="dsl"><b>月開始日</b>'+
       hintBtn("每月的期別從這天開始，影響行事曆、明細、圖表、預算與帳戶每月結餘。選 1–28 日，每個月都有這一天。例如發薪日是 5 號，可以設每月 5 日為一期。","月開始日")+"</span>"+
       '<select data-change="date-setting" data-key="monthStartDay" aria-label="月開始日">'+monthStartOpts+"</select></div>"+
@@ -1803,7 +1810,7 @@ function viewMore(){
     '<p class="small muted" style="margin:10px 2px 0">目前這一期是 <b>'+esc(periodLabel(curPk))+"</b>"+
       (isCalendarMonthPeriod()?"（"+periodRangeLabel(curPk)+"）":"")+"。</p></section>"+
 
-    '<section class="card" aria-label="股價自動更新"><h2>🤖 股價自動更新（GitHub 排程）'+
+    '<section class="card" aria-label="股價自動更新"><h2>'+icon("robot")+' 股價自動更新（GitHub 排程）'+
     hintBtn("排程檔要放在倉庫的 .github/workflows/update-stock-prices.yml；放好後到倉庫 Actions 頁可以手動 Run workflow 先跑一次確認。美股等非台股，把代號加進倉庫 assets/stock-symbols.json 的 symbols 清單，排程會另外抓。","股價自動更新")+"</h2>"+
     '<div class="date-setting-row"><span class="dsl"><b>開啟時自動套用收盤價</b>'+
       hintBtn("每個交易日台北時間 15:10、17:10，倉庫排程抓證交所＋櫃買中心全市場收盤價寫入 assets/prices.json，記帳本開啟時自動套用到持股。抓的是全市場，持股代號不會出現在倉庫裡，新買的台股也自動涵蓋。手動更新的現價比收盤價新時，不會被舊收盤價覆蓋。","開啟時自動套用收盤價")+"</span>"+
@@ -1812,20 +1819,20 @@ function viewMore(){
       (autoPricesEnabled()?' checked':'')+'><i></i></label></div>'+
     '<p class="small muted" style="margin:10px 2px">'+esc(autoPriceStatusText())+'</p>'+
     '<div class="row wrap">'+
-    '<button class="btn ghost sm" data-action="inv-prices-refresh">🔄 立即讀取最新股價</button>'+
-    '<button class="btn ghost sm" data-action="inv-download-workflow">⬇ 下載排程檔</button>'+
-    '<button class="btn ghost sm" data-action="inv-download-symbols">⬇ 下載 stock-symbols.json</button>'+
+    '<button class="btn ghost sm" data-action="inv-prices-refresh">'+icon("refresh")+' 立即讀取最新股價</button>'+
+    '<button class="btn ghost sm" data-action="inv-download-workflow">'+icon("download")+' 下載排程檔</button>'+
+    '<button class="btn ghost sm" data-action="inv-download-symbols">'+icon("download")+' 下載 stock-symbols.json</button>'+
     '</div></section>'+
-    '<section class="card" aria-label="顯示與主畫面"><h2>📱 顯示與主畫面'+
+    '<section class="card" aria-label="顯示與主畫面"><h2>'+icon("phone")+' 顯示與主畫面'+
     hintBtn(isStandaloneApp()
       ?"目前是從主畫面開啟的 App 模式，已經沒有瀏覽器工具列囉。"
       :"加入主畫面後，可以像 App 一樣從桌面圖示開啟，沒有瀏覽器工具列，小屋畫面更大。第一次開啟會把程式快取到裝置，之後沒網路也能打開記帳。","顯示與主畫面")+"</h2>"+
     '<p class="small muted" id="offlineCacheStatus" style="margin:0 2px 10px">'+
-    esc(offlineCacheStatusText())+"</p>"+
+    offlineCacheStatusHtml()+"</p>"+
     '<div class="row wrap">'+
     '<button class="btn" data-action="toggle-fullscreen"><span data-fs-label>'+
-    (document.fullscreenElement?"離開全螢幕":"⛶ 全螢幕")+"</span></button>"+
-    '<button class="btn coral" data-action="install-app">📲 加入主畫面</button>'+
+    (document.fullscreenElement?icon("x")+"離開全螢幕":icon("expand")+"全螢幕")+"</span></button>"+
+    '<button class="btn coral" data-action="install-app">'+icon("phone")+' 加入主畫面</button>'+
     "</div></section>";
 }
 /* ---------------- theme view --------------- */
@@ -1844,7 +1851,7 @@ function viewTheme(){
         ';--tp-primary:'+pal.teal+';--tp-accent:'+pal.accent+'">'+
         '<i class="tp-card"></i><i class="tp-line"></i><i class="tp-line2"></i>'+
         '<i class="tp-btn"></i><i class="tp-dot"></i></span>'+
-      '<span class="theme-check" aria-hidden="true">✓</span>'+
+      '<span class="theme-check" aria-hidden="true">'+icon("check")+'</span>'+
       "<b>"+esc(t.name)+"</b><span>"+esc(t.desc)+"</span></button>";
   }).join("");
   var modes=[["system","跟隨系統"],["light","淺色"],["dark","深色"]].map(function(m){
@@ -1852,7 +1859,7 @@ function viewTheme(){
     return '<button class="'+(on?"on-theme":"")+'" data-action="app-theme-mode" data-mode="'+m[0]+
       '" aria-pressed="'+on+'">'+m[1]+"</button>";
   }).join("");
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>🎨 主題顏色'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">"+icon("chevronLeft")+" 設定</button>'+icon("palette")+' 主題顏色'+
   hintBtn("設定並套用記帳畫面的顏色，設定會跟著雲端同步到其他裝置。小屋 3D 不受主題影響。","主題顏色")+"</h1>"+
   '<div class="card theme-card" aria-label="主題顏色" style="margin-top:14px">'+
     '<div class="theme-grid" role="group" aria-label="預設主題">'+opts+"</div>"+
@@ -1871,7 +1878,7 @@ function viewTheme(){
 
 /* --------- investment fee view ------------- */
 function viewInvestmentFee(){
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>📈 投資手續費設定'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">"+icon("chevronLeft")+" 設定</button>'+icon("trend")+' 投資手續費設定'+
     hintBtn("買入／賣出手續費的基本計算方式：手續費＝成交金額 × 費率 × 折扣倍率，再依小數處理取整數，不低於最低手續費；賣出需再加上證交稅（成交金額 × 證交稅率）。台股一般手續費率 0.1425%、證交稅 0.3%（ETF 0.1%）。每個投資帳戶也可以在編輯帳戶時改成自訂運算方式。","投資手續費設定")+"</h1>"+
     '<div class="card theme-card" aria-label="投資手續費設定" style="margin-top:14px">'+
     feeFieldsHtml("invSet",normalizeFeeConfig(state.settings.investmentFees))+
@@ -1896,7 +1903,7 @@ function viewSealAccount(){
       '<button class="btn ghost sm" data-action="unarchive-account" data-id="'+esc(a.id)+
         '" aria-label="把 '+esc(a.name)+' 移出封存">移出封存</button></div>';
   }).join("");
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>🗄️ 已封存帳戶'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">"+icon("chevronLeft")+" 設定</button>'+icon("archive")+' 已封存帳戶'+
     hintBtn("這裡是目前帳本「"+activeLedger().name+"」的封存帳戶（切換帳本可管理其他帳本的）。封存的帳戶不會出現在記帳／帳戶頁面，舊紀錄保留；要恢復使用就移出封存。","已封存帳戶")+"</h1>"+
     '<div class="card" aria-label="已封存帳戶清單" style="margin-top:14px">'+
     (archivedRows||'<p class="small muted" style="margin:0 2px">這個帳本目前沒有已封存帳戶。</p>')+
@@ -1920,7 +1927,7 @@ function updateSyncPill(){
   var pill=$("#syncPill");if(!pill)return;
   var info=syncStatusInfo();
   pill.className="syncpill "+info.cls;
-  $("#syncPillText").textContent="☁️ "+info.text;
+  $("#syncPillText").innerHTML=icon("cloud")+esc(info.text);
 }
 function viewSync(){
   var s=state.settings;
@@ -1931,11 +1938,11 @@ function viewSync(){
     return '<div class="radio-card"><label class="rc-main"><input type="radio" name="syncMode" value="'+val+'" aria-label="'+title+'"'+(s.syncMode===val?" checked":"")+'>'+
       "<b>"+title+"</b></label>"+(extra||"")+hintBtn(desc,title)+"</div>";
   };
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>☁️ Google 雲端同步</h1>'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">"+icon("chevronLeft")+" 設定</button>'+icon("cloud")+' Google 雲端同步</h1>'+
   '<section class="card"><h2>同步狀態'+
     hintBtn("帳本資料會存成你 Google Drive 裡的一個檔案（"+DRIVE_FILE_NAME+"），權限只限這個程式自己建立的檔案，看不到你雲端裡的其他內容。程式放在公開 GitHub 也沒關係，別人打開只會連到他自己的雲端。","同步狀態")+"</h2>"+
     '<p style="margin:6px 0 4px"><b>'+esc(status)+"</b></p>"+
-    (syncError?'<p class="neg small">⚠️ '+esc(syncError)+"</p>":"")+
+    (syncError?'<p class="neg small">'+icon("alert")+' '+esc(syncError)+"</p>":"")+
     '<p class="small '+(localSaveError||storageWritable===false?"neg":"muted")+'">本機儲存：'+
     esc(localSaveError?localSaveError
       :storageWritable===false?"這個環境不允許保存，重新整理後資料會消失，請用 GitHub Pages 網址開啟。"
@@ -1943,8 +1950,8 @@ function viewSync(){
       :"正常（本機快取＋備份資料庫雙份，重新整理不會消失）")+"</p>"+
         '<div class="row wrap" style="margin-top:10px">'+
     (accessToken
-      ?'<button class="btn" data-action="sync-now">⬆ 立即儲存到雲端</button>'+
-       '<button class="btn ghost" data-action="sync-download">⬇ 從雲端下載</button>'+
+      ?'<button class="btn" data-action="sync-now">'+icon("upload")+' 立即儲存到雲端</button>'+
+       '<button class="btn ghost" data-action="sync-download">'+icon("download")+' 從雲端下載</button>'+
        '<button class="btn danger" data-action="sync-disconnect">中斷連接</button>'
       :'<button class="btn coral" data-action="sync-connect">連接 Google Drive</button>')+
     "</div></section>"+
@@ -1972,11 +1979,11 @@ function viewSync(){
   '<section class="card"><h2>備份與搬移'+
     hintBtn("天天記帳有兩種匯出檔，都可以直接匯入：收支檔（日期、類別、大類別、金額、貨幣、帳戶、成員、標籤、備註、收支區分…）和轉帳檔（日期、轉出帳戶、轉出金額、轉出幣別、轉入帳戶、轉入金額、轉入幣別、標籤、備註…），程式會自動辨識。先預覽筆數與帳戶對應，確認才寫入；同一個 UUID 重複匯入會自動略過，不會變成兩筆。轉帳的房貸這類紀錄匯入後會正確扣轉出帳戶、加轉入帳戶，不會被算成支出。部署到 GitHub Pages：把 index.html、sw.js（離線快取，必須在根目錄）和整個 assets 資料夾放到倉庫根目錄，倉庫 Settings → Pages 選 main 分支根目錄，網址會是 https://sweetsea115.github.io/fish-money-book/。","備份與搬移")+"</h2>"+
     '<div class="row wrap">'+
-    '<button class="btn ghost" data-action="export-json">⬇ 匯出 JSON 備份</button>'+
-    '<button class="btn ghost" data-action="import-json">⬆ 匯入 JSON</button>'+
+    '<button class="btn ghost" data-action="export-json">'+icon("download")+' 匯出 JSON 備份</button>'+
+    '<button class="btn ghost" data-action="import-json">'+icon("upload")+' 匯入 JSON</button>'+
     '<input id="importFile" type="file" accept="application/json,.json" hidden aria-label="選擇 JSON 備份檔">'+
-    '<button class="btn ghost" data-action="export-csv">⬇ 匯出 CSV</button>'+
-    '<button class="btn ghost" data-action="import-csv">⬆ 匯入天天記帳 CSV</button>'+
+    '<button class="btn ghost" data-action="export-csv">'+icon("download")+' 匯出 CSV</button>'+
+    '<button class="btn ghost" data-action="import-csv">'+icon("upload")+' 匯入天天記帳 CSV</button>'+
     '<button class="btn danger" data-action="reset-all">清除全部資料</button></div>'+
     '</section>';
 }

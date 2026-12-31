@@ -472,7 +472,7 @@ function openCsvImportPreview(ctx){
   var issueCounts={};
   ctx.issues.forEach(function(x){issueCounts[x.reason]=(issueCounts[x.reason]||0)+1});
   var issueHtml=ctx.issues.length
-    ?'<div class="imp-warn">⚠️ 有 '+ctx.issues.length+" 列無法匯入，將略過："+
+    ?'<div class="imp-warn">'+icon("alert","ic-alert")+' 有 '+ctx.issues.length+" 列無法匯入，將略過："+
       Object.keys(issueCounts).map(function(k){return esc(k)+" × "+issueCounts[k]}).join("；")+
       '<br><span class="muted">第 '+ctx.issues.slice(0,5).map(function(x){return x.line}).join("、")+" 列</span></div>"
     :"";
@@ -512,7 +512,7 @@ function openCsvImportPreview(ctx){
         ?' <span class="muted">→ '+esc(fmtMoney(r.toAmount,r.toCurrency))+"</span>":"";
       return '<div class="row"><span class="muted num">'+esc(r.date)+'</span>'+
         '<span class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
-        "🔁 "+esc(r.account)+" → "+esc(r.toAccount)+diff+
+        icon("repeat")+" "+esc(r.account)+" → "+esc(r.toAccount)+diff+
         (r.note?' <span class="muted">'+esc(r.note)+"</span>":"")+"</span>"+
         '<b class="num">'+esc(fmtMoney(r.amount,r.currency))+"</b></div>";
     }
@@ -529,8 +529,8 @@ function openCsvImportPreview(ctx){
       hintBtn("轉帳紀錄不需要分類，會直接建立「轉出帳戶 → 轉入帳戶」的轉帳；跨幣別時轉出、轉入金額會照 CSV 的數字各自保留。房貸這類轉帳匯入後會正確扣轉出帳戶、加轉入帳戶，不會被算成支出。","轉帳分類")+"</h3>"
     :"<h3 style=\"margin-top:16px\">將自動建立的分類（大類別 "+(ctx.newParents?ctx.newParents.length:0)+" 個、小類別 "+ctx.newCats.length+" 個）"+
       hintBtn("CSV 的「大類別」會建成大類別、「類別」建成它底下的小類別，之後圖表就能依大類別看花費。沒有大類別的類別會放到「未分類」底下，不會自己變成大類別。","將自動建立的分類")+"</h3>"+catHtml;
-  openModal("<h2>📥 匯入天天記帳"+(ctx.kind==="transfer"?"轉帳":"")+
-    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
+  openModal("<h2>"+icon("inbox")+" 匯入天天記帳"+(ctx.kind==="transfer"?"轉帳":"")+
+    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>'+
     '<p class="small muted" style="margin:0">'+esc(ctx.fileName)+" · 共 "+ctx.totalRows+" 列，先確認再寫入，不會直接覆蓋任何資料。</p>"+
     '<div class="imp-stats">'+
       '<div class="imp-stat"><div class="lab">將匯入</div><div class="val num" id="csvImpCount">'+stats.count+" 筆</div></div>"+
@@ -557,7 +557,7 @@ function openCsvImportPreview(ctx){
     (ctx.otherMemberCount?'<p class="small muted">成員不是「自己」的有 '+ctx.otherMemberCount+" 筆，會加上「成員:名字」標籤保留。</p>":"")+
     (sample?'<h3 style="margin-top:16px">前幾筆預覽</h3><div class="imp-sample">'+sample+"</div>":"")+
     '<div class="actions"><button class="btn ghost" data-action="close-modal">取消</button>'+
-    '<button class="btn coral" id="csvImpBtn" data-action="csv-import-confirm"'+(stats.count?"":" disabled")+">匯入 "+stats.count+" 筆 🐾</button></div>");
+    '<button class="btn coral" id="csvImpBtn" data-action="csv-import-confirm"'+(stats.count?"":" disabled")+">匯入 "+stats.count+" 筆 "+icon("paw")+"</button></div>");
 }
 function refreshCsvImportPreview(){
   if(!csvImportCtx)return;
@@ -566,7 +566,7 @@ function refreshCsvImportPreview(){
   var countEl=$("#csvImpCount"),statsEl=$("#csvImpStats"),btn=$("#csvImpBtn");
   if(countEl)countEl.textContent=stats.count+" 筆";
   if(statsEl)statsEl.innerHTML=csvStatsHtml(stats);
-  if(btn){btn.textContent="匯入 "+stats.count+" 筆 🐾";btn.disabled=!stats.count}
+  if(btn){btn.innerHTML="匯入 "+stats.count+" 筆 "+icon("paw");btn.disabled=!stats.count}
 }
 function confirmCsvImport(){
   var ctx=csvImportCtx;
@@ -716,7 +716,7 @@ function handleCsvImportFile(file){
     try{
       var parsed=parseTiantianCSV(decodeCsvBuffer(reader.result));
       if(parsed.error){
-        openModal("<h2>📥 匯入天天記帳</h2>"+
+        openModal("<h2>"+icon("inbox")+" 匯入天天記帳</h2>"+
           '<p style="line-height:1.7">這個檔案看起來不是天天記帳匯出的 CSV（'+esc(parsed.error)+"）。</p>"+
           '<p class="small muted">天天記帳有兩種匯出檔，預期的第一列欄位是：</p>'+
           '<p class="small muted" style="margin-bottom:2px">收支檔</p>'+

@@ -831,3 +831,99 @@ button.yt-row:hover{background:var(--surface2)}
 .capsule-toggle button{border-radius:999px;padding:12px 10px;font-weight:900;font-size:.98rem;
   background:var(--surface2);border:1.5px solid var(--line);color:var(--muted);min-height:50px}
 .capsule-toggle button.on{background:var(--teal);border-color:var(--teal);color:#fff}
+
+/* ---------- inline SVG 圖示（04-ui.js ICONS，與主要 nav 同一套） ----------
+   預設跟著字級走、顏色跟著文字（currentColor）；各情境再微調尺寸。
+   分類／帳戶／帳本的 emoji 是使用者自選圖示，不受這裡影響。 */
+.ic-svg{width:1.15em;height:1.15em;flex:none;display:inline-block;vertical-align:-.22em}
+.ic-coin{color:#c98a12;fill:#fdf0d7}
+.ic-ticket{color:#d64570;fill:#ffe6ee}
+.ic-heart{color:#ef6a8a;fill:#ffd9e4}
+.ic-purple{color:#9b7ede;fill:#e3d5fa}
+.ic-alert{color:var(--amber)}
+.ic-info{color:var(--teal-dark)}
+.ic-ok{color:var(--green)}
+.ic-crown{color:#c98a12;fill:#fdf0d7}
+.status-dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;vertical-align:baseline}
+.status-dot.red{background:#ef4b4b}
+.status-dot.green{background:#2ea87c}
+h1 .ic-svg,h2 .ic-svg,h3 .ic-svg{color:var(--teal-dark);vertical-align:-.16em}
+.gacha h2 .ic-svg{color:#fff}
+.sumcard.hero .ic-svg{color:#fff}
+.btn .ic-svg{width:1.1em;height:1.1em}
+.chip .ic-svg{width:1.05em;height:1.05em}
+.tag .ic-svg{width:13px;height:13px;vertical-align:-2px}
+.iconbtn .ic-svg{width:20px;height:20px}
+.iconbtn.x .ic-svg{width:18px;height:18px}
+.cal-page .monthbar .iconbtn .ic-svg{width:17px;height:17px}
+.subbar button{display:flex;align-items:center;justify-content:center;gap:6px}
+.subbar button .ic-svg{width:18px;height:18px}
+.game-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.game-tabs button .ic-svg{width:18px;height:18px}
+.capsule-toggle button{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.capsule-toggle button .ic-svg{width:19px;height:19px}
+.seg button{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.seg button .ic-svg{width:17px;height:17px}
+.fab .ic-svg,.inv-fab .ic-svg{width:28px;height:28px}
+.addbtn-side .ic-svg{width:18px;height:18px}
+.syncpill .ic-svg{width:16px;height:16px}
+#syncPillText{display:inline-flex;align-items:center;gap:6px}
+[data-fs-label]{display:inline-flex;align-items:center;gap:7px}
+.storage-banner .ic-svg,.imp-warn .ic-svg{width:16px;height:16px}
+.empty .big{display:flex;justify-content:center}
+.empty .big .ic-svg{width:44px;height:44px;color:var(--teal)}
+.menu-item .mi{display:flex;color:var(--teal-dark)}
+.menu-item .mi .ic-svg{width:27px;height:27px}
+.tx .ic .ic-svg,.listrow .ic .ic-svg,.rec-top .ic .ic-svg,.loan-cta .ic .ic-svg{width:22px;height:22px;color:var(--teal-dark)}
+.tx-act .ic-svg{width:20px;height:20px}
+.chev .ic-svg{width:18px;height:18px;display:block}
+.pickrow .pic .ic-svg{width:20px;height:20px;color:var(--teal-dark)}
+.note-row .ic-svg{width:19px;height:19px;color:var(--muted)}
+.more-toggle{display:inline-flex;align-items:center;gap:4px}
+.more-toggle .ic-svg{width:15px;height:15px}
+.swipe-hint .ic-svg{width:13px;height:13px;vertical-align:-2px}
+.swipe-dot{display:inline-block;width:7px;height:7px;border-radius:50%;border:1.5px solid var(--muted);margin:0 3px;vertical-align:middle}
+.swipe-dot.on{background:var(--teal);border-color:var(--teal)}
+.legend-swatch{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px}
+.legend-line{display:inline-block;width:17px;height:0;border-top:3px solid var(--teal);border-radius:2px;vertical-align:middle;position:relative;margin-right:2px}
+.legend-line::after{content:"";position:absolute;left:50%;top:50%;width:7px;height:7px;border-radius:50%;background:var(--surface);border:2.5px solid var(--teal);transform:translate(-50%,-50%)}
+.theme-check .ic-svg{width:12px;height:12px;stroke-width:3}
+.move-btns button{display:inline-flex;align-items:center;justify-content:center}
+.move-btns .ic-svg{width:15px;height:15px}
+.budget-row-head .ic-svg{width:16px;height:16px}
+/* 小屋 */
+.curpill .ic-svg,.hud-pill .ic-svg{width:16px;height:16px}
+.locbtn .ic-svg{width:15px;height:15px}
+.cam-btns button .ic-svg{width:19px;height:19px}
+.room-loading{gap:7px}
+.room-loading .ic-svg{width:20px;height:20px;color:#b79ced}
+.dockbtn .ci .ic-svg{width:20px;height:20px}
+.dockbtn.c-feed .ci{color:#c97b2d}.dockbtn.c-water .ci{color:#2f7fb8}
+.dockbtn.c-pet .ci{color:#d64570}.dockbtn.c-play .ci{color:#7c5cbf}
+.dockbtn.c-tray .ci{color:#2c7a4b}.dockbtn.c-wall .ci{color:#b8860b}
+.dockbtn.c-floor .ci{color:#8a6a3e}
+.dockbtn.done::after{content:"";width:6px;height:11px;top:0;right:9px;
+  border-right:2.5px solid #57a83e;border-bottom:2.5px solid #57a83e;transform:rotate(42deg)}
+.rbtn .ic-svg{width:17px;height:17px}
+.r-done .ic-svg,.r-cancel .ic-svg,.r-rotate .ic-svg,.r-unplace .ic-svg{width:15px;height:15px}
+.loc-row .lic{display:flex;align-items:center;justify-content:center;color:var(--teal-dark)}
+.loc-row .lic .ic-svg{width:30px;height:30px}
+.loc-row .ic-svg{width:19px;height:19px;color:var(--muted)}
+.loc-row .ic-svg.ic-ok{color:var(--green)}
+.shop-bigbtn .sb-ic .ic-svg{width:30px;height:30px}
+.shop-bigbtn.carpenter .sb-ic{color:#b96a00}
+.shop-bigbtn.gacha-btn .sb-ic{color:var(--coral)}
+.shop-bigbtn.furniture .sb-ic{color:var(--teal-dark)}
+.shop-bigbtn .sb-arrow .ic-svg{width:22px;height:22px;display:block}
+.shop-subhead h2 .ic-svg{width:21px;height:21px}
+.item-card .iprice .ic-svg{width:16px;height:16px;vertical-align:-3px}
+.item-card .hiddenbadge .ic-svg,.item-card .lockbadge .ic-svg{width:12px;height:12px;vertical-align:-2px}
+.gacha .hiddenprog .ic-svg{width:13px;height:13px;vertical-align:-2px}
+.stars{display:inline-flex;gap:1px;vertical-align:-2px}
+.stars .ic-svg{width:12px;height:12px;fill:currentColor}
+.theme-prog .rname .ic-svg{width:14px;height:14px;vertical-align:-2px;color:var(--teal-dark)}
+.theme-prog .rname .ic-svg.ic-crown{color:#c98a12}
+.task-row .tic .ic-svg{width:22px;height:22px;color:var(--teal-dark)}
+.task-row .treward .ic-svg{width:15px;height:15px;vertical-align:-3px}
+.heart-pop .ic-svg{width:22px;height:22px}
+.expand-card .row b .ic-svg{width:18px;height:18px;color:var(--teal-dark)}

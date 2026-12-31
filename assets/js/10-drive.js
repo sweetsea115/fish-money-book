@@ -62,13 +62,13 @@ function showConflict(remote){
   pendingRemote=remote;
   var localCount=state.transactions.length;
   var remoteCount=(remote.transactions||[]).length;
-  openModal("<h2>⚠️ 雲端與本機都有變更</h2>"+
+  openModal("<h2>"+icon("alert","ic-alert")+" 雲端與本機都有變更</h2>"+
     "<p style=\"line-height:1.7\">雲端那份（"+remoteCount+" 筆紀錄，更新於 "+esc(fmtTime(remote.updatedAt))+
     "）和這台裝置（"+localCount+" 筆紀錄，更新於 "+esc(fmtTime(state.updatedAt))+
     "）不一樣，可能是另一台裝置先改過。請選要保留哪一份，另一份會被覆蓋。</p>"+
     '<div class="actions" style="flex-direction:column;align-items:stretch">'+
-    '<button class="btn" data-action="conflict-remote">⬇ 使用雲端那份（覆蓋本機）</button>'+
-    '<button class="btn coral" data-action="conflict-local">⬆ 使用本機這份（覆蓋雲端）</button>'+
+    '<button class="btn" data-action="conflict-remote">'+icon("download")+' 使用雲端那份（覆蓋本機）</button>'+
+    '<button class="btn coral" data-action="conflict-local">'+icon("upload")+' 使用本機這份（覆蓋雲端）</button>'+
     '<button class="btn ghost" data-action="conflict-backup">先匯出本機 JSON 備份再決定</button>'+
     '<button class="btn ghost" data-action="close-modal">稍後再說</button></div>');
 }

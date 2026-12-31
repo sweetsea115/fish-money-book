@@ -89,9 +89,9 @@ function daylightInfo(now){
   }
   var phase=w.day>=w.dusk&&w.day>=w.night?"day":(w.dusk>=w.night?"dusk":"night");
   var label=phase==="day"?"日光":phase==="night"?"夜晚":(h<12?"清晨":"黃昏");
-  var icon=phase==="day"?"☀️":phase==="night"?"🌙":(h<12?"🌅":"🌇");
+  var iconName=phase==="day"?"sun":phase==="night"?"moon":(h<12?"sunrise":"sunset");
   var hh=now.getHours(),mm=now.getMinutes();
-  return {hour:h,weights:w,phase:phase,label:label,icon:icon,
+  return {hour:h,weights:w,phase:phase,label:label,icon:iconName,
     time:(hh<10?"0":"")+hh+":"+(mm<10?"0":"")+mm,
     hemiSky:col("hemiSky"),hemiGround:col("hemiGround"),sun:col("sun"),
     fill:col("fill"),rim:col("rim"),skyTop:col("skyTop"),skyMid:col("skyMid"),
@@ -269,7 +269,7 @@ function applyDaylight3D(){
   if(pill){
     pill.dataset.phase=info.phase;
     pill.setAttribute("aria-label","現實時間 "+info.label+" "+info.time);
-    pill.innerHTML=info.icon+" "+info.label+' <span class="num">'+info.time+"</span>";
+    pill.innerHTML=icon(info.icon)+" "+info.label+' <span class="num">'+info.time+"</span>";
   }
 }
 function room3dAvailable(){
