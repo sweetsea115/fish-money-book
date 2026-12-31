@@ -87,7 +87,7 @@ document.addEventListener("keydown",function(ev){
 });
 
 /* ---------------- events ---------------- */
-document.addEventListener("click",function(ev){
+function handleClick(ev){
   /* 左滑放開觸發的 click 不算點按，不要跳進編輯 */
   if(Date.now()<txSwipeSuppressUntil&&ev.target.closest&&ev.target.closest(".txwrap>.tx"))return;
   var el=ev.target.closest("[data-action]");
@@ -116,7 +116,7 @@ document.addEventListener("click",function(ev){
       if(copyTx.investmentTradeId){
         toast("股票交割紀錄不能直接複製，請到「記帳 → 投資」新增交易");break}
       if(copyTx.loanEntryId){
-        toast("借貸同步紀錄不能直接複製，請到借貸帳戶新增紀錄");break}
+        toast("信用同步紀錄不能直接複製，請到信用帳戶新增紀錄");break}
       openTxEditor(null,{copyFrom:copyTx.id});break}
     case "tx-delete-row":{
       var delTx=state.transactions.filter(function(x){
@@ -126,7 +126,7 @@ document.addEventListener("click",function(ev){
       if(delTx.investmentTradeId){
         toast("股票交割紀錄請到「記帳 → 投資」刪除那筆股票交易");break}
       if(delTx.loanEntryId){
-        toast("借貸同步紀錄請到借貸帳戶刪除那筆借貸紀錄");break}
+        toast("信用同步紀錄請到信用帳戶刪除那筆信用紀錄");break}
       var delId=delTx.id;
       var delSign=delTx.type==="expense"?"-":delTx.type==="income"?"+":"";
       confirmModal("刪除這筆紀錄？",
@@ -215,7 +215,7 @@ document.addEventListener("click",function(ev){
     case "account-month":ui.accountMonth=el.getAttribute("data-v");render();break;
     case "account-month-back":ui.accountMonth=null;render();break;
     case "loan-new-account":
-      openAccountEditor(null,{type:"loan",name:"借貸"});break;
+      openAccountEditor(null,{type:"loan",name:"信用"});break;
     case "loan-person":
       ui.loanPerson=el.getAttribute("data-v");ui.loanPlanId=null;render();break;
     case "loan-person-back":ui.loanPerson=null;ui.loanPlanId=null;render();break;
@@ -376,13 +376,15 @@ document.addEventListener("click",function(ev){
     case "edit-ledger":openLedgerEditor(el.getAttribute("data-id"));break;
     case "edit-category":openCategoryEditor(el.getAttribute("data-id"),
         {parentId:el.getAttribute("data-parent"),type:el.getAttribute("data-type")});break;
-    case "edit-budget":openBudgetEditor(el.getAttribute("data-id"));break;
+    case "edit-budget":openBudgetEditor(el.getAttribute("data-id"),el.getAttribute("data-cat"));break;
     case "edit-recurring":openRecurringEditor(el.getAttribute("data-id"));break;
     case "form-save":saveForm();break;
     case "form-delete":deleteForm();break;
     case "rec-check":{
-      var made=generateRecurring();
-      if(made>0){commit();toast("已自動記帳 "+made+" 筆")}else toast("沒有到期項目");
+      var auto=generateAutoEntries();
+      if(auto.total>0){commit();toast("已自動補齊 "+auto.total+" 筆"+
+        (auto.loan?"（含信用計畫 "+auto.loan+" 期）":""))}
+      else toast("沒有到期項目");
       break}
     case "export-csv":exportCSV();break;
     case "export-json":exportJSON();break;
@@ -421,12 +423,21 @@ document.addEventListener("click",function(ev){
       if(remote)applyRemote(remote,state.settings.lastDriveModifiedTime);
       break}
     case "conflict-backup":exportJSON();break;
-    case "game-tab":closeModal();ui.view="game";ui.gameTab=el.getAttribute("data-tab");ui.gameSpeech=null;ui.gameSel=null;ui.gameEdit=false;ui.moveSnapshot=null;render();break;
+    case "game-tab":closeModal();ui.view="game";ui.gameTab=el.getAttribute("data-tab");
+      if(ui.gameTab==="shop")ui.gameShopPage="menu";
+      ui.gameSpeech=null;ui.gameSel=null;ui.gameEdit=false;ui.moveSnapshot=null;render();break;
+    case "game-shop-page":
+      closeModal();ui.view="game";ui.gameTab="shop";
+      ui.gameShopPage=el.getAttribute("data-page")||"menu";
+      ui.gameSel=null;ui.gameEdit=false;ui.moveSnapshot=null;render();break;
+    case "game-shop-filter":
+      ui.gameShopFilter=el.getAttribute("data-filter")==="cat"?"cat":"theme";
+      render({keepScroll:true});break;
     case "game-room":{
       var gr=el.getAttribute("data-room");
       closeModal();
       if(roomUnlocked(gr)){ui.view="game";ui.gameRoom=gr;ui.gameSel=null;ui.gameEdit=false;ui.moveSnapshot=null;ui.gameTab="room";render()}
-      else{ui.view="game";ui.gameTab="shop";render();toast("增建在商店用金幣購買 🏡")}
+      else{ui.view="game";ui.gameTab="shop";ui.gameShopPage="carpenter";render();toast("增建在木工店用金幣購買 🏡")}
       break}
     case "game-location":openLocationModal();break;
     case "game-cam":rotateCam3D(+el.getAttribute("data-dir")||1);break;
@@ -462,8 +473,25 @@ document.addEventListener("click",function(ev){
       }
       break}
     case "game-surface":openSurfacePicker(el.getAttribute("data-kind"));break;
+    case "game-wainscot":{
+      var wv=el.getAttribute("data-value");
+      if(wv==="default"||wv==="none"||/^#[0-9a-f]{6}$/i.test(wv||"")){
+        game().surfaces[ui.gameRoom].wainscot=wv;
+        commit();openSurfacePicker("wall");
+        toast(wv==="none"?"腰板拿掉了，壁紙貼滿整面牆 ✨":"腰板換好了 ✨");
+      }
+      break}
+    case "game-door-decor":{
+      var ddId=el.getAttribute("data-id")||null;
+      if(ddId&&!ownedCount(ddId))break;
+      game().doorDecor.main=ddId;
+      closeModal();ui.view="game";ui.gameTab="room";ui.gameRoom="main";
+      commit();
+      toast(ddId?"門上掛飾換好了 🚪":"門掛飾收回背包了");
+      break}
     case "game-shop-surface":
-      closeModal();ui.view="game";ui.gameTab="shop";ui.gameCat="surface";ui.gameShopLimit=60;render();break;
+      closeModal();ui.view="game";ui.gameTab="shop";ui.gameShopPage="furniture";
+      ui.gameShopFilter="cat";ui.gameCat="surface";ui.gameShopLimit=60;render();break;
     case "game-item":openItemModal(el.getAttribute("data-id"));break;
     case "game-buy":buyItem(el.getAttribute("data-id"));break;
     case "game-gacha":gacha();break;
@@ -488,7 +516,8 @@ document.addEventListener("click",function(ev){
       }
       break}
     case "game-shop-theme":
-      ui.gameTheme=+el.getAttribute("data-theme");ui.gameShopLimit=60;ui.view="game";ui.gameTab="shop";render();break;
+      ui.gameTheme=+el.getAttribute("data-theme");ui.gameShopLimit=60;ui.view="game";ui.gameTab="shop";
+      ui.gameShopPage="furniture";ui.gameShopFilter="theme";render();break;
     case "game-shop-cat":
       ui.gameCat=el.getAttribute("data-cat");ui.gameShopLimit=60;render();break;
     case "game-shop-more":{
@@ -627,6 +656,15 @@ document.addEventListener("click",function(ev){
         },true);
       },true);break;
   }
+}
+document.addEventListener("click",function(ev){
+  /* 單一動作出錯只跳提示並重繪，不讓整頁變成點什麼都沒反應 */
+  try{handleClick(ev)}
+  catch(e){
+    if(window.console)console.warn(e);
+    try{toast("剛才那個操作失敗了 😿 "+String(e&&e.message||e))}catch(e2){}
+    try{render({keepScroll:true})}catch(e3){}
+  }
 });
 document.addEventListener("change",function(ev){
   var el=ev.target;
@@ -663,6 +701,12 @@ document.addEventListener("change",function(ev){
       if(el.checked)fetchAutoStockPrices({manual:true});
       else toast("股價自動更新已關閉，現價維持目前數值");
     }
+  }else if(el.id==="wainscotColor"){
+    if(/^#[0-9a-f]{6}$/i.test(el.value||"")){
+      game().surfaces[ui.gameRoom].wainscot=el.value;
+      commit();openSurfacePicker("wall");
+      toast("腰板換成自訂顏色 ✨");
+    }
   }else if(el.id==="appThemeColor"){
     state.settings.appTheme="custom";
     state.settings.appThemeColor=normalizeThemeColor(el.value);
@@ -695,6 +739,23 @@ document.addEventListener("change",function(ev){
     openCsvImportPreview(csvImportCtx);
   }else if(el.id==="csvSkipDup"){
     refreshCsvImportPreview();
+  }else if(el.id==="fType"&&formCtx&&formCtx.kind==="recurring"){
+    /* 選轉帳才出現轉入帳戶，分類欄位同時收起來 */
+    var toWrap=document.getElementById("fToAccountWrap");
+    if(toWrap)toWrap.style.display=el.value==="transfer"?"":"none";
+    var catWrap=document.getElementById("fCategoryWrap");
+    if(catWrap)catWrap.style.display=el.value==="transfer"?"none":"";
+    var accLabel=document.querySelector('label[for="fAccount"]');
+    if(accLabel)accLabel.textContent=el.value==="transfer"?"轉出帳戶":"帳戶";
+    var typeWrap=document.getElementById("fTypeWrap");
+    if(typeWrap)typeWrap.style.gridColumn=el.value==="transfer"?"span 2":"";
+    var accWrap=document.getElementById("fAccountWrap");
+    if(accWrap)accWrap.style.gridColumn=el.value==="transfer"?"":"span 2";
+  }else if(el.id==="fByPeriods"&&formCtx&&formCtx.kind==="recurring"){
+    var endWrap=document.getElementById("fEndWrap");
+    if(endWrap)endWrap.style.display=el.checked?"none":"";
+    var perWrap=document.getElementById("fPeriodsWrap");
+    if(perWrap)perWrap.style.display=el.checked?"":"none";
   }else if(el.id==="fType"&&formCtx&&formCtx.kind==="category"){
     var fp=document.getElementById("fParent");
     if(fp)fp.innerHTML=categoryParentOptions(el.value,null,formCtx.id);
@@ -819,19 +880,24 @@ document.addEventListener("visibilitychange",function(){
 
 /* ---------------- init ---------------- */
 (function init(){
-  var made=generateRecurring();
+  /* 每一步各自保護：週期收支／存檔／股價任何一步出錯，
+     都不能擋住 render，否則一開頁就是空白、點什麼都沒反應 */
+  var made=0,loanMade=0;
+  try{var auto0=generateAutoEntries();made=auto0.total;loanMade=auto0.loan}
+  catch(e){if(window.console)console.warn(e)}
   if(made>0){state.settings.dirty=true;state.updatedAt=Date.now()}
-  saveLocal();
-  restartIntervalTimer();
+  try{saveLocal()}catch(e){}
+  try{restartIntervalTimer()}catch(e){}
   render();
-  restoreFromIDB();
-  fetchAutoStockPrices();
+  try{restoreFromIDB()}catch(e){}
+  try{fetchAutoStockPrices()}catch(e){}
   if(navigator.storage&&navigator.storage.persist){
     try{navigator.storage.persist().catch(function(){})}catch(e){}
   }
+  var autoNote=loanMade?"（含信用計畫 "+loanMade+" 期）":"";
   if(made>0&&!navigator.onLine)
-    toast("已自動記帳 "+made+" 筆週期收支 🔁 目前離線，資料先存本機");
-  else if(made>0)toast("已自動記帳 "+made+" 筆週期收支 🔁");
+    toast("已自動補齊 "+made+" 筆"+autoNote+" 🔁 目前離線，資料先存本機");
+  else if(made>0)toast("已自動補齊 "+made+" 筆"+autoNote+" 🔁");
   else if(!navigator.onLine)
     toast("目前離線 📴 記帳照常，先存本機，連上網路自動同步");
 })();

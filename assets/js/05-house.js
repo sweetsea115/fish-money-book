@@ -60,9 +60,24 @@ var GAME_THEMES=[
   /* 隱藏系列：不進商店與每月願望（wishInfo 只輪替前 10 個主題），
      buildCatalog 也不會幫它生成 100 件，家具清單見 HIDDEN_ITEMS。 */
   {name:"夢幻小屋・隱藏系列",short:"✨隱藏",desc:"薄荷綠沙發、雛菊地毯、聖誕樹……扭蛋機限定的夢幻家具，商店買不到，只能用抽的喵！",wish:"",
-   pal:["#a8d8c0","#fdf3e0","#f6b8d0","#8a6a4a","#fff8ee"]}
+   pal:["#a8d8c0","#fdf3e0","#f6b8d0","#8a6a4a","#fff8ee"]},
+  /* 門掛飾：掛在主房間門上，不佔牆面格，商店可買、隨時更換/收回 */
+  {name:"門上掛飾",short:"🚪門飾",desc:"掛在主房間門上的小裝飾，花圈、鈴鐺、迎賓牌……換一個心情換一個喵！",wish:"",
+   pal:["#a8c3a0","#fdf3e0","#ef6a8a","#8a6a4a","#fff8ee"]}
 ];
 var HIDDEN_THEME=10;
+var DOOR_THEME=11;
+/* 門掛飾：[id, 名稱, variant, 價格, 稀有度, 配色]，arch=doordecor、cat=door */
+var DOOR_ITEMS=[
+  ["dx_wreath_green","迎賓花圈・綠",0,180,1,["#639e52","#fdf3e0","#ef6a8a","#8a6a4a"]],
+  ["dx_wreath_pink","櫻花花圈・粉",1,260,2,["#f2a7c3","#fff0f5","#ef6a8a","#a87f57"]],
+  ["dx_bell","金色門鈴鐺",2,220,1,["#f5b84c","#fff3cf","#c94f7c","#8a6a4a"]],
+  ["dx_sign","迎賓小木牌",3,200,1,["#d9b48f","#fff8ee","#7fb3a3","#6b5d4f"]],
+  ["dx_garland","星星燈串門簾",4,320,2,["#f9d976","#fff3cf","#b79ced","#8a6a4a"]],
+  ["dx_star","芋圓紫星星掛飾",5,280,2,["#b79ced","#f3efff","#f9d976","#7a5dc0"]],
+  ["dx_ribbon","蝴蝶結門飾",6,240,1,["#ef6a8a","#ffd9e4","#c94f7c","#8a4a5e"]],
+  ["dx_lantern","小燈籠門飾",7,300,2,["#f2c879","#fff3cf","#c96a5a","#8a6a4a"]]
+];
 /* 隱藏家具：[id 後綴, 名稱, arch, variant, 分類, 寬, 深, 配色]
    arch/variant 對應 PAINT（2D 縮圖）與 BUILD3（3D 造型）的款式分支。 */
 var HIDDEN_ITEMS=[
@@ -155,7 +170,7 @@ function buildCatalog(){
   if(CATALOG)return CATALOG;
   CATALOG=[];ITEM_BY_ID={};
   GAME_THEMES.forEach(function(th,ti){
-    if(ti>=HIDDEN_THEME)return; /* 隱藏系列不生成主題家具 */
+    if(ti>=HIDDEN_THEME)return; /* 隱藏系列與門掛飾不生成主題家具（清單另外加） */
     var pal=th.pal;
     WALL_MOTIFS.forEach(function(motif,vi){
       var bases=[pal[4],pal[1],shade(pal[0],45),shade(pal[2],35),pal[3],shade(pal[1],12),shade(pal[0],18),shade(pal[2],55)];
@@ -197,6 +212,12 @@ function buildCatalog(){
       }
     });
   });
+  DOOR_ITEMS.forEach(function(d){
+    var item={id:d[0],theme:DOOR_THEME,arch:"doordecor",variant:d[2],name:d[1],
+      cat:"door",surface:null,motif:null,colors:d[5],fw:0,fd:0,
+      rarity:d[4],price:d[3]};
+    CATALOG.push(item);ITEM_BY_ID[item.id]=item;
+  });
   HIDDEN_ITEMS.forEach(function(h){
     var item={id:"hx_"+h[0],theme:HIDDEN_THEME,arch:h[2],variant:h[3],name:h[1],
       cat:h[4],surface:null,motif:null,colors:h[7],fw:h[5],fd:h[6],
@@ -205,7 +226,9 @@ function buildCatalog(){
   });
   return CATALOG;
 }
-function themeTotal(ti){return ti===HIDDEN_THEME?HIDDEN_ITEMS.length:100}
+function themeTotal(ti){
+  return ti===HIDDEN_THEME?HIDDEN_ITEMS.length:ti===DOOR_THEME?DOOR_ITEMS.length:100;
+}
 function gameItem(id){buildCatalog();return ITEM_BY_ID[id]||null}
 function starsHtml(r){return '<span class="stars" aria-label="'+r+' 星">'+"★".repeat(r)+"</span>"}
 
@@ -736,6 +759,57 @@ var PAINT={
     s+='<path d="M0 40 L-15 30 Q-20 44 -8 48 L0 44 L8 48 Q20 44 15 30Z" fill="'+c[2]+'"/><circle cx="0" cy="41" r="4.6" fill="'+shade(c[2],-16)+'"/>';
     return s;
   },
+  doordecor:function(c,v){
+    var s="";
+    if(v===0||v===1){ /* 花圈 */
+      s+='<circle cx="0" cy="0" r="32" fill="none" stroke="'+c[0]+'" stroke-width="16"/>';
+      for(var i=0;i<12;i++){
+        var a=i/12*Math.PI*2;
+        s+='<circle cx="'+(Math.cos(a)*32).toFixed(1)+'" cy="'+(Math.sin(a)*32).toFixed(1)+'" r="8" fill="'+(i%2?shade(c[0],16):shade(c[0],-8))+'"/>';
+        if(i%3===0)s+='<circle cx="'+(Math.cos(a)*38).toFixed(1)+'" cy="'+(Math.sin(a)*38).toFixed(1)+'" r="3.6" fill="'+c[2]+'"/>';
+      }
+      s+='<path d="M0 38 L-14 28 Q-19 42 -7 46 L0 42 L7 46 Q19 42 14 28Z" fill="'+c[2]+'"/><circle cx="0" cy="39" r="4.4" fill="'+shade(c[2],-16)+'"/>';
+    }else if(v===2){ /* 鈴鐺 */
+      s+='<path d="M0 -46 V-30" stroke="'+c[3]+'" stroke-width="4"/>';
+      s+='<path d="M-24 18 Q-24 -22 0 -30 Q24 -22 24 18 L30 30 L-30 30Z" fill="'+c[0]+'"/>';
+      s+='<rect x="-30" y="30" width="60" height="8" rx="4" fill="'+shade(c[0],-18)+'"/>';
+      s+='<circle cx="0" cy="46" r="7" fill="'+shade(c[0],-26)+'"/>';
+      s+='<path d="M0 -30 L-13 -44 Q0 -52 13 -44Z" fill="'+c[2]+'"/>';
+      s+='<ellipse cx="-9" cy="-8" rx="6" ry="13" fill="#ffffff" opacity=".55"/>';
+    }else if(v===3){ /* 木牌 */
+      s+='<path d="M-26 -46 L0 -30 L26 -46" stroke="'+c[3]+'" stroke-width="3.4" fill="none"/>';
+      s+='<rect x="-38" y="-30" width="76" height="62" rx="9" fill="'+c[0]+'" stroke="'+c[3]+'" stroke-width="4"/>';
+      s+='<path d="M-38 -9 H38 M-38 12 H38" stroke="'+shade(c[0],-16)+'" stroke-width="3"/>';
+      s+='<path d="M0 20 Q-20 2 -13 -12 Q-6 -20 0 -13 Q6 -20 13 -12 Q20 2 0 20Z" fill="'+c[2]+'"/>';
+    }else if(v===4){ /* 星星燈串 */
+      s+='<path d="M-44 -38 Q0 -6 44 -38" stroke="'+c[3]+'" stroke-width="3" fill="none"/>';
+      s+='<path d="M-44 -12 Q0 20 44 -12" stroke="'+c[3]+'" stroke-width="3" fill="none" opacity=".85"/>';
+      [[-34,-28],[-17,-19],[0,-16],[17,-19],[34,-28],[-26,-1],[-8,7],[10,7],[27,-1]].forEach(function(p,i){
+        s+='<path d="M'+p[0]+' '+(p[1]-8)+' L'+(p[0]+2.6)+' '+(p[1]-2.6)+' L'+(p[0]+8)+' '+p[1]+' L'+(p[0]+2.6)+' '+(p[1]+2.6)+' L'+p[0]+' '+(p[1]+8)+' L'+(p[0]-2.6)+' '+(p[1]+2.6)+' L'+(p[0]-8)+' '+p[1]+' L'+(p[0]-2.6)+' '+(p[1]-2.6)+'Z" fill="'+(i%3===1?c[2]:c[0])+'"/>';
+      });
+    }else if(v===5){ /* 星星 */
+      s+='<path d="M0 -48 V-34" stroke="'+c[3]+'" stroke-width="4"/>';
+      s+='<path d="M0 -36 L10 -12 L36 -11 L16 5 L23 31 L0 16 L-23 31 L-16 5 L-36 -11 L-10 -12Z" fill="'+c[0]+'" stroke="'+c[3]+'" stroke-width="3.4" stroke-linejoin="round"/>';
+      s+='<circle cx="-7" cy="-4" r="3" fill="#33254d"/><circle cx="7" cy="-4" r="3" fill="#33254d"/>';
+      s+='<path d="M-6 5 Q0 10 6 5" stroke="#33254d" stroke-width="2.6" fill="none" stroke-linecap="round"/>';
+      s+='<ellipse cx="-14" cy="2" rx="5" ry="3" fill="#ffd9e4"/><ellipse cx="14" cy="2" rx="5" ry="3" fill="#ffd9e4"/>';
+    }else if(v===6){ /* 蝴蝶結 */
+      s+='<path d="M0 -6 L-38 -30 Q-48 0 -38 22 L0 4Z" fill="'+c[0]+'"/>';
+      s+='<path d="M0 -6 L38 -30 Q48 0 38 22 L0 4Z" fill="'+shade(c[0],10)+'"/>';
+      s+='<path d="M-6 8 L-16 44 L-4 38 L2 48 L6 10Z" fill="'+shade(c[0],-10)+'"/>';
+      s+='<path d="M8 8 L18 42 L7 36 L1 46 L-2 10Z" fill="'+c[0]+'"/>';
+      s+='<circle cx="0" cy="-2" r="10" fill="'+c[2]+'"/>';
+    }else{ /* 燈籠 */
+      s+='<path d="M0 -48 V-34" stroke="'+c[3]+'" stroke-width="4"/>';
+      s+='<ellipse cx="0" cy="2" rx="30" ry="36" fill="'+c[0]+'"/>';
+      s+='<path d="M-30 2 Q0 -12 30 2 M-28 -16 Q0 -28 28 -16 M-28 20 Q0 8 28 20" stroke="'+shade(c[0],-20)+'" stroke-width="3" fill="none"/>';
+      s+='<rect x="-13" y="-38" width="26" height="8" rx="3" fill="'+c[3]+'"/>';
+      s+='<rect x="-13" y="34" width="26" height="8" rx="3" fill="'+c[3]+'"/>';
+      s+='<path d="M0 42 V54" stroke="'+c[2]+'" stroke-width="4"/>';
+      s+='<circle cx="0" cy="2" r="9" fill="'+c[2]+'" opacity=".85"/>';
+    }
+    return s;
+  },
   stringlights:function(c,v){
     var s='<path d="M-46 -34 Q0 6 46 -34" stroke="'+c[3]+'" stroke-width="3" fill="none"/>';
     s+='<path d="M-46 -6 Q0 34 46 -6" stroke="'+c[3]+'" stroke-width="3" fill="none" opacity=".85"/>';
@@ -753,7 +827,7 @@ function itemArt(item,scale){
   if(item.surface){
     inner='<rect x="-46" y="-52" width="92" height="104" rx="8" fill="'+item.base+'"/>'+
       motifSvg(item.motif,item.base,item.accent,-46,-52,92,104);
-  }else if(item.cat==="wall"){
+  }else if(item.cat==="wall"||item.cat==="door"){
     inner=PAINT[item.arch](c,item.variant,item);
   }else{
     if(item.arch!=="rug")inner='<ellipse cx="0" cy="4" rx="'+(item.fw>1?58:34)+'" ry="12" fill="rgba(101,67,33,.18)"/>';
@@ -887,6 +961,7 @@ function addOwned(item){
   var isNew=!g.owned[item.id];
   g.owned[item.id]=(g.owned[item.id]||0)+1;
   if(!isNew)return "";
+  if(item.cat==="door")return ""; /* 門掛飾不算主題套裝 */
   return item.hidden?checkHiddenBonus():checkThemeBonus(item.theme);
 }
 /* 記帳獎勵：新紀錄才給，每天上限 8 筆，避免刷獎勵 */
@@ -1017,6 +1092,17 @@ function surfaceItem(roomId,kind){
   var g=game(),id=g.surfaces[roomId]&&g.surfaces[roomId][kind];
   return id?gameItem(id):null;
 }
+/* 腰板設定：surfaces[room].wainscot = "default"（預設綠/閣樓棕）|"none"（拿掉，壁紙貼滿整面牆）|"#rrggbb"（自訂色） */
+function wainscotColor(roomId){
+  var g=game(),v=g.surfaces[roomId]&&g.surfaces[roomId].wainscot;
+  if(v==="none")return null;
+  if(v&&/^#[0-9a-f]{6}$/i.test(v))return v;
+  return roomId==="attic"?"#b39a7d":"#a9c0a0";
+}
+function doorDecorItem(){
+  var g=game(),id=g.doorDecor&&g.doorDecor.main;
+  return id?gameItem(id):null;
+}
 function roomSvg(roomId){
   var g=game(),room=roomDef(roomId),L=computeRoomLayout(roomId),W=L.W,H=L.H;
   var wallIt=surfaceItem(roomId,"wall"),floorIt=surfaceItem(roomId,"floor");
@@ -1110,21 +1196,19 @@ function roomSvg(roomId){
     s+='<rect x="'+L.backL+'" y="0" width="'+(L.backR-L.backL)+'" height="'+L.floorY+'" fill="'+wallFill+'"/>';
     s+='<polygon points="'+pts([[0,0],[W,0],[L.backR,L.wallTop],[L.backL,L.wallTop]])+'" fill="'+(attic?"#b98a5e":"#fbf3df")+'"/>';
     s+='<rect x="'+L.backL+'" y="'+L.wallTop+'" width="'+(L.backR-L.backL)+'" height="11" fill="#e8d5ae"/>';
-    /* 腰板（wainscot） */
-    var wainsY=L.floorY-H*0.055;
-    s+='<rect x="'+L.backL+'" y="'+wainsY+'" width="'+(L.backR-L.backL)+'" height="'+(L.floorY-wainsY)+'" fill="#f3e2c2"/>';
-    s+='<rect x="'+L.backL+'" y="'+wainsY+'" width="'+(L.backR-L.backL)+'" height="7" fill="#e0c491"/>';
-    for(var wi=1;wi<6;wi++){var wxp=L.backL+(L.backR-L.backL)*wi/6;
-      s+='<path d="M'+wxp.toFixed(0)+" "+(wainsY+8)+" V"+(L.floorY-4)+'" stroke="rgba(160,124,79,.28)" stroke-width="3"/>';}
-    s+='<polygon points="'+pts([[0,L.sideY-H*0.075],[L.backL,wainsY],[L.backL,L.floorY],[0,L.sideY]])+'" fill="#ecd9b4"/>';
-    s+='<polygon points="'+pts([[W,L.sideY-H*0.075],[L.backR,wainsY],[L.backR,L.floorY],[W,L.sideY]])+'" fill="#e6cf9f"/>';
+    /* 腰板（wainscot）：可拿掉讓壁紙貼滿整面牆，或換顏色（牆紙選擇器裡設定） */
+    var wainsCol=wainscotColor(roomId);
+    if(wainsCol){
+      var wainsY=L.floorY-H*0.055;
+      s+='<rect x="'+L.backL+'" y="'+wainsY+'" width="'+(L.backR-L.backL)+'" height="'+(L.floorY-wainsY)+'" fill="'+wainsCol+'"/>';
+      s+='<rect x="'+L.backL+'" y="'+wainsY+'" width="'+(L.backR-L.backL)+'" height="7" fill="'+shade(wainsCol,-14)+'"/>';
+      for(var wi=1;wi<6;wi++){var wxp=L.backL+(L.backR-L.backL)*wi/6;
+        s+='<path d="M'+wxp.toFixed(0)+" "+(wainsY+8)+" V"+(L.floorY-4)+'" stroke="rgba(90,70,40,.25)" stroke-width="3"/>';}
+      s+='<polygon points="'+pts([[0,L.sideY-H*0.075],[L.backL,wainsY],[L.backL,L.floorY],[0,L.sideY]])+'" fill="'+shade(wainsCol,-7)+'"/>';
+      s+='<polygon points="'+pts([[W,L.sideY-H*0.075],[L.backR,wainsY],[L.backR,L.floorY],[W,L.sideY]])+'" fill="'+shade(wainsCol,-12)+'"/>';
+    }
     if(attic){
-      /* 圓窗 + 燈串 */
-      var wr=Math.min(58,H*0.055),wcy=H*0.175;
-      s+='<circle cx="'+(W/2)+'" cy="'+wcy+'" r="'+(wr+9)+'" fill="#a87f55"/>';
-      s+='<circle cx="'+(W/2)+'" cy="'+wcy+'" r="'+wr+'" fill="#cfeaf7"/>';
-      s+='<ellipse cx="'+(W/2-wr*0.35)+'" cy="'+(wcy-wr*0.3)+'" rx="'+(wr*0.42)+'" ry="'+(wr*0.2)+'" fill="#fff" opacity=".9"/>';
-      s+='<path d="M'+(W/2-wr)+" "+wcy+" H"+(W/2+wr)+" M"+(W/2)+" "+(wcy-wr)+" V"+(wcy+wr)+'" stroke="#a87f55" stroke-width="6"/>';
+      /* 燈串（圓窗已改成窗戶家具，擺了才會出現） */
       var lcols=["#f9d976","#f6b8d0","#a8d8f0","#b7e3a8"];
       for(var li=0;li<=12;li++){
         var lx=L.backL+18+(L.backR-L.backL-36)*li/12;
@@ -1132,20 +1216,7 @@ function roomSvg(roomId){
         s+='<circle cx="'+lx.toFixed(0)+'" cy="'+ly.toFixed(0)+'" r="6" fill="'+lcols[li%4]+'"/>';
       }
     }else{
-      /* 左牆拱窗 */
-      var wx0=16,wx1=L.backL-14;
-      var wtop=function(x){return L.wallTop*(x/L.backL)+H*0.135};
-      var wbot=function(x){return wtop(x)+H*0.27};
-      s+='<polygon points="'+pts([[wx0,wtop(wx0)],[wx1,wtop(wx1)],[wx1,wbot(wx1)],[wx0,wbot(wx0)]])+'" fill="#fff8e7"/>';
-      s+='<polygon points="'+pts([[wx0+9,wtop(wx0)+12],[wx1-9,wtop(wx1)+12],[wx1-9,wbot(wx1)-12],[wx0+9,wbot(wx0)-12]])+'" fill="#bfe6f7"/>';
-      s+='<ellipse cx="'+((wx0+wx1)/2-8)+'" cy="'+(wtop((wx0+wx1)/2)+H*0.07)+'" rx="26" ry="11" fill="#fff" opacity=".92"/>';
-      s+='<circle cx="'+(wx1-26)+'" cy="'+(wtop(wx1)+H*0.055)+'" r="13" fill="#f9d976"/>';
-      s+='<ellipse cx="'+((wx0+wx1)/2)+'" cy="'+(wbot((wx0+wx1)/2)-16)+'" rx="34" ry="13" fill="#a8d68f"/>';
-      var wmx=(wx0+wx1)/2;
-      s+='<path d="M'+wmx+" "+(wtop(wmx)+10)+" L"+wmx+" "+(wbot(wmx)-10)+'" stroke="#fff8e7" stroke-width="7"/>';
-      s+='<path d="M'+(wx0+8)+" "+((wtop(wx0)+wbot(wx0))/2)+" L"+(wx1-8)+" "+((wtop(wx1)+wbot(wx1))/2)+'" stroke="#fff8e7" stroke-width="7"/>';
-      s+='<polygon points="'+pts([[wx0-2,wtop(wx0)-8],[wx0+24,wtop(wx0+24)-8],[wx0+19,wbot(wx0)-26],[wx0-2,wbot(wx0)-20]])+'" fill="#f6c9d8" opacity=".92"/>';
-      s+='<polygon points="'+pts([[wx1+2,wtop(wx1)-8],[wx1-24,wtop(wx1-24)-8],[wx1-19,wbot(wx1)-26],[wx1+2,wbot(wx1)-20]])+'" fill="#f6c9d8" opacity=".92"/>';
+      /* 窗戶已改成家具（長按可移動/收回），場景不再寫死 */
       /* 右牆木門 */
       var dx0=L.backR+14,dx1=W-16;
       var dtop=function(x){return L.wallTop*(1-(x-L.backR)/(W-L.backR))+H*0.30};
@@ -1153,6 +1224,8 @@ function roomSvg(roomId){
       s+='<path d="M'+dx0+" "+dbot(dx0)+" L"+dx0+" "+(dtop(dx0)+16)+" Q"+((dx0+dx1)/2)+" "+(dtop((dx0+dx1)/2)-20)+" "+dx1+" "+(dtop(dx1)+16)+
          " L"+dx1+" "+dbot(dx1)+'Z" fill="#c98f5f" stroke="#a87f55" stroke-width="5"/>';
       s+='<circle cx="'+((dx0+dx1)/2)+'" cy="'+(dtop((dx0+dx1)/2)+H*0.055)+'" r="15" fill="#cfeaf7" stroke="#a87f55" stroke-width="4"/>';
+      var ddIt=doorDecorItem();
+      if(ddIt)s+='<g transform="translate('+((dx0+dx1)/2).toFixed(0)+","+(dtop((dx0+dx1)/2)+H*0.13).toFixed(0)+') scale(0.62)">'+itemArt(ddIt,1)+"</g>";
       s+='<circle cx="'+(dx0+17)+'" cy="'+((dtop(dx0)+dbot(dx0))/2+H*0.03)+'" r="6" fill="#f5b84c"/>';
       /* 吊燈 */
       s+='<path d="M'+(W/2)+" 0 V"+(H*0.13)+'" stroke="#a87f55" stroke-width="4"/>';
@@ -1228,16 +1301,17 @@ function roomSvg(roomId){
 /* ---- 芋圓本體：動森村民式比例（大頭小身體、芋圓紫斑紋） ---- */
 var FOOD_BOWL=[7.15,6.15],WATER_BOWL=[6.15,7.15];
 function bowlsSvg(){
+  /* 水盆/飼料盆不常駐：按餵飯/喝水才出現，互動完收起（跟毛線球一樣） */
   var f=gridToScreen(FOOD_BOWL[0],FOOD_BOWL[1]),w=gridToScreen(WATER_BOWL[0],WATER_BOWL[1]);
-  var bowl=function(p,body,rim,food){
-    return '<g transform="translate('+p[0].toFixed(0)+","+p[1].toFixed(0)+") scale("+p[2].toFixed(3)+')">'+
+  var bowl=function(id,p,body,rim,food){
+    return '<g id="'+id+'" style="display:none" transform="translate('+p[0].toFixed(0)+","+p[1].toFixed(0)+") scale("+p[2].toFixed(3)+')">'+
       '<ellipse cx="0" cy="5" rx="27" ry="8" fill="rgba(101,67,33,.18)"/>'+
       '<path d="M-25 -6 Q0 15 25 -6Z" fill="'+body+'"/>'+
       '<ellipse cx="0" cy="-6" rx="25" ry="9" fill="'+rim+'"/>'+food+"</g>";
   };
   return '<g aria-hidden="true">'+
-    bowl(w,"#7fc4e8","#bfe6f7",'<ellipse cx="-7" cy="-8" rx="9" ry="3.4" fill="#ffffff" opacity=".85"/>')+
-    bowl(f,"#ef6a8a","#ffd9e4",
+    bowl("bowlWater",w,"#7fc4e8","#bfe6f7",'<ellipse cx="-7" cy="-8" rx="9" ry="3.4" fill="#ffffff" opacity=".85"/>')+
+    bowl("bowlFood",f,"#ef6a8a","#ffd9e4",
       '<circle cx="-10" cy="-9" r="6" fill="#c98a5b"/><circle cx="2" cy="-12" r="6.5" fill="#a9713f"/>'+
       '<circle cx="12" cy="-8" r="5.5" fill="#c98a5b"/>')+"</g>";
 }
@@ -1412,6 +1486,12 @@ function pickCatTarget(){
   }
 }
 function updateCatDom(){
+  var bf=$("#bowlFood"),bw=$("#bowlWater");
+  if(bf||bw){
+    var bowlOn=catState.bowl&&performance.now()<(catState.bowlUntil||0);
+    if(bf)bf.style.display=bowlOn&&catState.bowl==="food"?"":"none";
+    if(bw)bw.style.display=bowlOn&&catState.bowl==="water"?"":"none";
+  }
   var actor=$("#catActor");if(!actor)return;
   var pos=gridToScreen(catState.x,catState.y);
   actor.setAttribute("transform","translate("+pos[0].toFixed(1)+","+pos[1].toFixed(1)+") scale("+pos[2].toFixed(3)+")");
@@ -1494,7 +1574,9 @@ function careReward(kind,label){
 function careCat(kind){
   ui.gameSpeech=null;
   if(kind==="feed"){
+    catState.bowl="food";catState.bowlUntil=performance.now()+14000;
     catGoTo(FOOD_BOWL[0]-0.42,FOOD_BOWL[1]-0.42,function(){
+      catState.bowlUntil=performance.now()+4600;
       catState.facing=1;setCatMode("eat");
       catSay("開飯了！謝謝你餵我，好吃好吃喵 🍚","🍚");
       catState.until=performance.now()+4200;
@@ -1503,7 +1585,9 @@ function careCat(kind){
     });
     catSay("飯飯來了嗎？我來了喵～",null);
   }else if(kind==="water"){
+    catState.bowl="water";catState.bowlUntil=performance.now()+14000;
     catGoTo(WATER_BOWL[0]-0.42,WATER_BOWL[1]-0.42,function(){
+      catState.bowlUntil=performance.now()+4200;
       catState.facing=-1;setCatMode("drink");
       catSay("咕嚕咕嚕，喝水好舒服喵 💧","💧");
       catState.until=performance.now()+3800;
@@ -1616,7 +1700,7 @@ function gameSpeech(){
     "喵～這個月我想要「"+th.name+"」風格，幫我擺滿 8 件好不好？",
     "記一筆支出就有金幣和裝潢券，誠實的你最棒了！",
     "存到的錢越多，房間就能擴建到閣樓和庭院喔。",
-    "商店的扭蛋機 5 張裝潢券抽一次，聽說還能抽到夢幻小屋的隱藏家具喵 ✨",
+    "商店裡的扭蛋機 5 張裝潢券抽一次，聽說還能抽到夢幻小屋的隱藏家具喵 ✨",
     "我會自己在房間走來走去，餵我吃飯、喝水我會很開心喵 🐾"
   ];
   var d=new Date();
@@ -1788,7 +1872,7 @@ function gameRoomTab(){
   var g=game(),roomId=ui.gameRoom,room=roomDef(roomId),care=careState();
   var sel=ui.gameSel?findPlaced(ui.gameSel):null;
   var trayCount=buildCatalog().filter(function(it){
-    return !it.surface&&ownedCount(it.id)-totalPlacedOf(it.id)>0;
+    return !it.surface&&it.cat!=="door"&&ownedCount(it.id)-totalPlacedOf(it.id)>0;
   }).length;
   var editing=!!(sel&&ui.gameEdit&&sel.room===roomId&&gameItem(sel.entry.id));
   var bottom="";
@@ -1838,12 +1922,12 @@ function gameRoomTab(){
 function openTrayModal(){
   var roomId=ui.gameRoom,room=roomDef(roomId);
   var trayItems=buildCatalog().filter(function(it){
-    return !it.surface&&ownedCount(it.id)-totalPlacedOf(it.id)>0;
+    return !it.surface&&it.cat!=="door"&&ownedCount(it.id)-totalPlacedOf(it.id)>0;
   });
   openModal("<h2>🧺 我的家具"+
+    hintBtn("點一下就擺進"+room.name+"（已擺 "+placedInRoom(roomId).length+" / "+room.cap+
+      " 件），擺好會出現圓形選單調整位置。牆紙與地板在房間下方按鈕更換。","我的家具")+
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
-    '<p class="small muted" style="margin-top:0">點一下就擺進'+esc(room.name)+"（已擺 "+
-    placedInRoom(roomId).length+" / "+room.cap+" 件），擺好會出現圓形選單調整位置。牆紙與地板在房間下方按鈕更換。</p>"+
     (trayItems.length
       ?'<div class="tray">'+trayItems.map(function(it){
           var avail=ownedCount(it.id)-totalPlacedOf(it.id);
@@ -1858,17 +1942,17 @@ function openLocationModal(){
   var rows=GAME_ROOMS.map(function(r){
     var un=roomUnlocked(r.id),on=ui.gameRoom===r.id;
     return '<button class="loc-row'+(on?" on":"")+'" data-action="game-room" data-room="'+r.id+'"'+
-      ' aria-label="'+(un?"切換到":"尚未增建，前往商店購買")+esc(r.name)+'">'+
+      ' aria-label="'+(un?"切換到":"尚未增建，前往木工店購買")+esc(r.name)+'">'+
       '<span class="lic" aria-hidden="true">'+r.icon+"</span>"+
       '<span class="grow"><b>'+esc(r.name)+"</b>"+
       '<span class="small muted" style="display:block">'+
       (un?"可擺 "+r.cap+" 件家具"+(on?"・目前在這裡":"")
-         :"尚未增建・到商店用金幣購買")+"</span></span>"+
+         :"尚未增建・到木工店用金幣購買")+"</span></span>"+
       "<span>"+(on?"✓":un?"›":"🔒")+"</span></button>";
   }).join("");
   openModal("<h2>📍 切換地點"+
-    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+rows+
-    '<p class="small muted">增建新地點請到「商店」購買。</p>');
+    hintBtn("增建新地點請到「商店 → 木工店」用金幣購買。","切換地點")+
+    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+rows);
 }
 function shopExpansionSection(){
   var g=game();
@@ -1934,24 +2018,38 @@ function refreshShopResults(){
   var count=$("#shopCount");
   if(count)count.textContent="共 "+list.length+" 件";
 }
-function gameShopTab(){
+/* 商店入口：三大膠囊按鈕，各進自己的頁面（木工店擴建／扭蛋機／家具商店），
+   子頁左上「‹ 商店」回入口。ui.gameShopPage 記目前在哪一頁，
+   買完家具重繪會停在家具商店原位置。 */
+function shopMenuHtml(){
   var g=game();
-  var themeChips='<button class="chip'+(ui.gameTheme<0?" on":"")+'" data-action="game-shop-theme" data-theme="-1">全部主題</button>'+
-    GAME_THEMES.slice(0,HIDDEN_THEME).map(function(th,ti){
-      return '<button class="chip'+(ui.gameTheme===ti?" on":"")+'" data-action="game-shop-theme" data-theme="'+ti+'">'+
-        esc(th.short)+" "+themeUnique(ti)+"/100</button>";
-    }).join("");
-  var cats=[["all","全部"],["big","大件家具"],["med","中件"],["small","小擺飾"],["wall","牆面"],["surface","牆紙地板"]];
-  var catChips=cats.map(function(c){
-    return '<button class="chip'+(ui.gameCat===c[0]?" on":"")+'" data-action="game-shop-cat" data-cat="'+c[0]+'">'+c[1]+"</button>";
-  }).join("");
-  var list=shopFilteredItems();
-  var shown=list.slice(0,ui.gameShopLimit);
-  var themeDesc=ui.gameTheme>=0
-    ?'<p class="small muted" style="margin:0 0 12px">'+esc(GAME_THEMES[ui.gameTheme].desc)+
-      "　已收集 "+themeUnique(ui.gameTheme)+" / 100 件</p>":"";
-  return shopExpansionSection()+
-    '<section class="card gacha" aria-label="裝潢券扭蛋機"><div class="grow">'+
+  var locked=GAME_ROOMS.filter(function(r){return !roomUnlocked(r.id)});
+  var carpDesc=locked.length
+    ?"增建"+locked.map(function(r){return r.name}).join("、")+"，用金幣買新空間"
+    :"主房間、閣樓、庭院全部增建完成 🎉";
+  return '<div class="shop-menu" role="navigation" aria-label="商店入口">'+
+    '<button class="shop-bigbtn carpenter" data-action="game-shop-page" data-page="carpenter">'+
+      '<span class="sb-ic" aria-hidden="true">🔨</span>'+
+      '<span class="sb-text"><b>木工店</b><span>'+esc(carpDesc)+"</span></span>"+
+      '<span class="sb-arrow" aria-hidden="true">›</span></button>'+
+    '<button class="shop-bigbtn gacha-btn" data-action="game-shop-page" data-page="gacha">'+
+      '<span class="sb-ic" aria-hidden="true">🎰</span>'+
+      '<span class="sb-text"><b>扭蛋機</b><span>5 張裝潢券抽 1 件家具，還有夢幻小屋隱藏系列（目前 🎟️×'+g.tickets+"）</span></span>"+
+      '<span class="sb-arrow" aria-hidden="true">›</span></button>'+
+    '<button class="shop-bigbtn furniture" data-action="game-shop-page" data-page="furniture">'+
+      '<span class="sb-ic" aria-hidden="true">🛋️</span>'+
+      '<span class="sb-text"><b>家具商店</b><span>用金幣買家具、牆紙地板與門掛飾，佈置芋圓的家</span></span>'+
+      '<span class="sb-arrow" aria-hidden="true">›</span></button>'+
+    "</div>";
+}
+function shopSubHead(title){
+  return '<div class="shop-subhead">'+
+    '<button class="btn ghost sm" data-action="game-shop-page" data-page="menu" aria-label="回到商店入口">‹ 商店</button>'+
+    "<h2>"+esc(title)+"</h2></div>";
+}
+function gachaSectionHtml(){
+  var g=game();
+  return '<section class="card gacha" aria-label="裝潢券扭蛋機"><div class="grow">'+
     "<h2>🎰 裝潢券扭蛋機</h2>"+
     '<p class="small" style="margin:4px 0 0;opacity:.94">5 張裝潢券抽 1 件還沒收集的家具，稀有款機率加倍。'+
     "還有機會抽到商店買不到的「夢幻小屋」隱藏家具，連續 "+GACHA_PITY_MAX+
@@ -1959,11 +2057,44 @@ function gameShopTab(){
     '<span class="hiddenprog">✨ 隱藏系列 '+themeUnique(HIDDEN_THEME)+" / "+HIDDEN_ITEMS.length+
     " 件・保底累積 "+Math.min(g.gachaPity||0,GACHA_PITY_MAX)+" / "+GACHA_PITY_MAX+" 抽</span></div>"+
     '<button class="btn" data-action="game-gacha">抽一次 🎟️×5</button></section>'+
-    '<div class="filter-row" aria-label="主題篩選">'+themeChips+"</div>"+themeDesc+
-    '<div class="searchbar"><input id="gameSearch" type="search" placeholder="搜尋家具名稱…" value="'+esc(ui.gameSearch)+'" aria-label="搜尋家具"></div>'+
-    '<div class="filter-row" aria-label="分類篩選">'+catChips+
-    '<span class="small muted" id="shopCount" style="margin-left:auto;align-self:center">共 '+list.length+" 件</span></div>"+
+    '<p class="small muted">目前有 🎟️×'+g.tickets+" 張裝潢券；抽到的家具會進背包，回房間點「家具」就能擺出來。</p>";
+}
+function furnitureShopHtml(){
+  var themeChips='<button class="chip'+(ui.gameTheme<0?" on":"")+'" data-action="game-shop-theme" data-theme="-1">全部主題</button>'+
+    GAME_THEMES.slice(0,HIDDEN_THEME).map(function(th,ti){
+      return '<button class="chip'+(ui.gameTheme===ti?" on":"")+'" data-action="game-shop-theme" data-theme="'+ti+'">'+
+        esc(th.short)+" "+themeUnique(ti)+"/100</button>";
+    }).join("");
+  var cats=[["all","全部"],["big","大件家具"],["med","中件"],["small","小擺飾"],["wall","牆面"],["door","門掛飾"],["surface","牆紙地板"]];
+  var catChips=cats.map(function(c){
+    return '<button class="chip'+(ui.gameCat===c[0]?" on":"")+'" data-action="game-shop-cat" data-cat="'+c[0]+'">'+c[1]+"</button>";
+  }).join("");
+  var list=shopFilteredItems();
+  var themeDesc=ui.gameTheme>=0
+    ?'<p class="small muted" style="margin:0 0 12px">'+esc(GAME_THEMES[ui.gameTheme].desc)+
+      "　已收集 "+themeUnique(ui.gameTheme)+" / 100 件</p>":"";
+  var byTheme=ui.gameShopFilter!=="cat";
+  return '<div class="searchbar"><input id="gameSearch" type="search" placeholder="搜尋家具名稱…" value="'+esc(ui.gameSearch)+'" aria-label="搜尋家具"></div>'+
+    '<div class="capsule-toggle" role="group" aria-label="篩選方式">'+
+      '<button class="'+(byTheme?"on":"")+'" data-action="game-shop-filter" data-filter="theme" aria-pressed="'+byTheme+'">🎨 主題</button>'+
+      '<button class="'+(!byTheme?"on":"")+'" data-action="game-shop-filter" data-filter="cat" aria-pressed="'+(!byTheme)+'">🪑 家具類型</button>'+
+    "</div>"+
+    (byTheme
+      ?'<div class="filter-row" aria-label="主題篩選">'+themeChips+"</div>"+themeDesc
+      :'<div class="filter-row" aria-label="家具類型篩選">'+catChips+"</div>")+
+    '<p class="small muted" style="margin:0 2px 10px"><span id="shopCount">共 '+list.length+" 件</span>"+
+    (ui.gameTheme>=0?" · 主題："+esc(GAME_THEMES[ui.gameTheme].name):"")+
+    (ui.gameCat!=="all"?" · 類型："+esc((cats.filter(function(c){return c[0]===ui.gameCat})[0]||[])[1]||""):"")+"</p>"+
     '<div id="shopResults">'+shopResultsHtml(list)+"</div>";
+}
+function gameShopTab(){
+  if(ui.gameShopPage==="carpenter")
+    return shopSubHead("🔨 木工店")+shopExpansionSection();
+  if(ui.gameShopPage==="gacha")
+    return shopSubHead("🎰 扭蛋機")+gachaSectionHtml();
+  if(ui.gameShopPage==="furniture")
+    return shopSubHead("🛋️ 家具商店")+furnitureShopHtml();
+  return shopMenuHtml();
 }
 function gameCatalogTab(){
   var total=uniqueOwned(),catalogTotal=buildCatalog().length;
@@ -1993,7 +2124,7 @@ function gameCatalogTab(){
     '<span class="lvpill">'+total.toLocaleString("zh-TW")+" / "+catalogTotal.toLocaleString("zh-TW")+"</span></div>"+
     '<div class="pawbar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div>'+
     '<p class="small muted" style="margin:8px 2px 0">10 大主題各 100 件，另有「夢幻小屋」隱藏系列 '+HIDDEN_ITEMS.length+
-    " 件只能從扭蛋機抽到。單一主題收集達 25／50／75／100 件有套裝獎勵；★★★ 稀有款要先收集同主題 10 件才能購買（扭蛋不受限）。</p>"+
+    " 件只能從扭蛋機抽到，另有門上掛飾 '+DOOR_ITEMS.length+' 件可在商店購買。單一主題收集達 25／50／75／100 件有套裝獎勵；★★★ 稀有款要先收集同主題 10 件才能購買（扭蛋不受限）。</p>"+
     '<div style="margin-top:8px">'+rows+"</div></section>"+
     '<h2 style="font-size:1.05rem;margin:4px 2px 10px">'+esc(th.name)+"　"+themeUnique(ti)+" / "+themeTotal(ti)+"</h2>"+
     '<p class="small muted" style="margin:0 2px 12px">'+esc(th.desc)+"</p>"+
@@ -2036,7 +2167,7 @@ function gameTasksTab(){
     "・記一筆收入：+18🪙 +1🎟️；轉帳 +6🪙（每天最多領 8 筆）<br>"+
     "・每日任務、芋圓每月願望、存錢里程碑都有額外獎勵<br>"+
     "・匯入天天記帳 CSV 也會依筆數給一點金幣<br>"+
-    "・裝潢券可以在商店扭蛋機抽還沒收集的家具，還有機會抽到「夢幻小屋」隱藏家具（連續 "+
+    "・裝潢券可以在商店的扭蛋機抽還沒收集的家具，還有機會抽到「夢幻小屋」隱藏家具（連續 "+
     GACHA_PITY_MAX+" 抽沒出現必出 1 件）</p></section>";
 }
 
@@ -2065,13 +2196,13 @@ function openItemModal(id){
       GACHA_PITY_MAX+" 抽沒出現隱藏家具，下一抽必出 1 件（目前保底累積 "+
       Math.min(g.gachaPity||0,GACHA_PITY_MAX)+" 抽）。</p>"+
       '<div class="actions"><button class="btn ghost" data-action="close-modal">先這樣</button>'+
-      '<button class="btn coral" data-action="game-tab" data-tab="shop">去扭蛋機</button></div>');
+      '<button class="btn coral" data-action="game-shop-page" data-page="gacha">去扭蛋機</button></div>');
     return;
   }
   var locked=it.rarity===3&&themeUnique(it.theme)<10&&!owned;
   var bg="linear-gradient(160deg,"+shade(it.colors[1],14)+","+shade(it.colors[0],34)+")";
   var kindLabel=it.surface?(it.surface==="wall"?"牆紙":"地板")
-    :it.cat==="wall"?"牆面裝飾":it.cat==="big"?"大件家具":it.cat==="med"?"中件家具":"小擺飾";
+    :it.cat==="door"?"門上掛飾":it.cat==="wall"?"牆面裝飾":it.cat==="big"?"大件家具":it.cat==="med"?"中件家具":"小擺飾";
   var actions="";
   if(it.hidden){
     actions='<button class="btn" disabled>🎰 扭蛋限定・已收集</button>';
@@ -2081,7 +2212,12 @@ function openItemModal(id){
     actions='<button class="btn" data-action="game-buy" data-id="'+it.id+'"'+
       (g.coins<it.price?" disabled":"")+">購買 🪙"+it.price.toLocaleString("zh-TW")+"</button>";
   }
-  if(owned&&it.surface){
+  if(owned&&it.cat==="door"){
+    var equipped=g.doorDecor&&g.doorDecor.main===it.id;
+    actions+=equipped
+      ?'<button class="btn coral" data-action="game-door-decor" data-id="">收回門掛飾</button>'
+      :'<button class="btn coral" data-action="game-door-decor" data-id="'+it.id+'">掛到門上</button>';
+  }else if(owned&&it.surface){
     actions+='<button class="btn coral" data-action="game-apply-surface" data-id="'+it.id+'">套用到'+
       esc(roomDef(ui.gameRoom).name)+"</button>";
   }else if(owned&&owned-totalPlacedOf(it.id)>0){
@@ -2162,10 +2298,37 @@ function openSurfacePicker(kind){
     return it.surface===kind&&ownedCount(it.id)>0;
   });
   var current=surfaceItem(roomId,kind);
+  var extra="";
+  if(kind==="wall"&&roomId!=="garden"){
+    var g=game(),wv=(g.surfaces[roomId]&&g.surfaces[roomId].wainscot)||"default";
+    var wopts=[["default","預設腰板"],["none","拿掉腰板（壁紙貼滿）"],
+      ["#a9c0a0","鼠尾草綠"],["#f3e2c2","奶油"],["#d8c2e0","芋圓紫"],
+      ["#a8d8f0","天空藍"],["#f6b8d0","櫻花粉"],["#8a6a4a","原木棕"]];
+    extra+='<h3 style="margin:16px 0 6px">🧱 牆下腰板'+
+      hintBtn("壁紙本來就貼滿整面牆，腰板是蓋在下半部的護牆板；拿掉就整面都是壁紙，也可以換顏色或自訂顏色。","牆下腰板")+"</h3>"+
+      '<div class="filter-row">'+wopts.map(function(o){
+        return '<button class="chip'+(wv===o[0]?" on":"")+'" data-action="game-wainscot" data-value="'+o[0]+'">'+o[1]+"</button>";
+      }).join("")+
+      '<label class="chip" style="cursor:pointer">自訂顏色 <input type="color" id="wainscotColor" value="'+
+        (/^#[0-9a-f]{6}$/i.test(wv)?wv:"#a9c0a0")+'" aria-label="腰板自訂顏色" style="width:26px;height:20px;border:0;padding:0;background:none;vertical-align:middle"></label></div>';
+    if(roomId==="main"){
+      var ddOwned=buildCatalog().filter(function(it){
+        return it.cat==="door"&&ownedCount(it.id)>0;
+      });
+      var ddCur=doorDecorItem();
+      extra+='<h3 style="margin:16px 0 6px">🚪 門上掛飾'+
+        hintBtn("目前："+(ddCur?ddCur.name:"沒有掛飾")+"。點選已擁有的款式直接換上，家具商店的「門掛飾」類型可以買更多；選「不掛」就收回背包。","門上掛飾")+"</h3>"+
+        '<div class="filter-row">'+
+        '<button class="chip'+(!ddCur?" on":"")+'" data-action="game-door-decor" data-id="">不掛</button>'+
+        ddOwned.map(function(it){
+          return '<button class="chip'+(ddCur&&ddCur.id===it.id?" on":"")+'" data-action="game-door-decor" data-id="'+it.id+'">'+esc(it.name)+"</button>";
+        }).join("")+"</div>";
+    }
+  }
   openModal("<h2>"+(kind==="wall"?"🖼️ 換牆紙":"🪵 換"+(roomId==="garden"?"地面":"地板"))+
+    hintBtn("目前："+(current?current.name:(roomId==="garden"?"草地":"無"))+
+      "。點選已擁有的款式直接套用，不用另外花錢。",kind==="wall"?"換牆紙":"換地板")+
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
-    '<p class="small muted">目前：'+esc(current?current.name:(roomId==="garden"?"草地":"無"))+
-    "。點選已擁有的款式直接套用，不用另外花錢。</p>"+
     (owned.length
       ?'<div class="shop-grid">'+owned.map(function(it){
           return '<button class="item-card" data-action="game-apply-surface" data-id="'+it.id+'" aria-label="套用 '+esc(it.name)+'">'+
@@ -2175,7 +2338,7 @@ function openSurfacePicker(kind){
             '<span class="iname">'+esc(it.name)+"</span>"+
             '<span class="imeta">'+esc(GAME_THEMES[it.theme].name)+" "+starsHtml(it.rarity)+"</span></button>";
         }).join("")+"</div>"
-      :'<div class="empty"><span class="big">🖼️</span>還沒有擁有任何'+(kind==="wall"?"牆紙":"地板")+"</div>")+
+      :'<div class="empty"><span class="big">🖼️</span>還沒有擁有任何'+(kind==="wall"?"牆紙":"地板")+"</div>")+extra+
     '<div class="actions"><button class="btn ghost" data-action="game-shop-surface">去商店買更多</button>'+
     '<button class="btn" data-action="close-modal">完成</button></div>');
 }

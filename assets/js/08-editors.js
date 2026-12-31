@@ -1,12 +1,13 @@
 "use strict";
 /* ============================================================
-   assets/js/08-editors.js（8/11）— 彈窗與編輯器：記一筆（含計算機）、帳戶/分類/預算、借貸紀錄、分期計畫編輯器。
+   assets/js/08-editors.js（8/11）— 彈窗與編輯器：記一筆（含計算機）、帳戶/分類/預算、信用紀錄、分期計畫編輯器。
    載入順序就是檔名編號順序，不要調換；全部檔案共用全域變數。
    ============================================================ */
 /* ---------------- modal helpers ---------------- */
 var confirmCallback=null;
 var modalReturnScrollY=null; /* 開啟編輯彈窗前的捲動位置，儲存後回到原處，不要跳到最上面 */
 function openModal(html,cls){
+  closeHint();
   if(!$("#modalRoot").innerHTML)modalReturnScrollY=window.scrollY;
   document.documentElement.classList.add("modal-open"); /* 鎖定背景捲動 */
   $("#modalRoot").innerHTML='<div class="overlay" data-action="overlay"><div class="sheet '+(cls||"")+'" role="dialog" aria-modal="true">'+html+"</div></div>";
@@ -18,6 +19,7 @@ function openModal(html,cls){
   if(first&&window.innerWidth>=700)first.focus();
 }
 function closeModal(){
+  closeHint();
   $("#modalRoot").innerHTML="";draft=null;
   document.documentElement.classList.remove("modal-open");
 }
@@ -35,7 +37,7 @@ function currencyOptions(selected,short){
 function accountOptions(selected,excludeId,ledgerId){
   var usable=state.accounts.filter(function(a){
     if(a.id===selected)return true; /* 舊紀錄的帳戶即使跨帳本也保留，避免編輯時被換掉 */
-    if(a.type==="loan")return false; /* 借貸帳戶只能從借貸頁操作，一般記帳選不到 */
+    if(a.type==="loan")return false; /* 信用帳戶只能從信用頁操作，一般記帳選不到 */
     if(ledgerId&&a.ledgerId!==ledgerId)return false;
     return !a.archived;
   });
@@ -68,14 +70,14 @@ function openTxEditor(txId,preset){
   var isCopy=!!(t&&preset.copyFrom);
   if(t&&t.loanEntryId){
     var loanEntry=loanEntryById(t.loanEntryId);
-    openModal("<h2>🧾 借貸同步紀錄"+
+    openModal("<h2>🧾 信用同步紀錄"+
       '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
-      '<p style="line-height:1.8">這筆是借貸'+(loanEntry?"「"+esc(loanTxTitle(loanEntry))+"」":"")+
+      '<p style="line-height:1.8">這筆是信用'+(loanEntry?"「"+esc(loanTxTitle(loanEntry))+"」":"")+
       "自動同步的現金／利息紀錄，為了讓分人餘額對得起來，"+
-      "請到「記帳 → 帳戶 → 借貸」裡修改或刪除那筆借貸紀錄，這裡會跟著更新。</p>"+
+      "請到「記帳 → 帳戶 → 信用」裡修改或刪除那筆信用紀錄，這裡會跟著更新。</p>"+
       '<div class="actions"><button class="btn ghost" data-action="close-modal">知道了</button>'+
       '<button class="btn" data-action="loan-goto" data-id="'+
-        esc(loanEntry?loanEntry.accountId:"")+'">前往借貸帳戶</button></div>');
+        esc(loanEntry?loanEntry.accountId:"")+'">前往信用帳戶</button></div>');
     return;
   }
   if(t&&t.investmentTradeId){
@@ -256,21 +258,26 @@ function renderTxEditor(){
         '<div class="compact-field"><label for="txAccount">轉出帳戶</label><select id="txAccount" aria-label="轉出帳戶">'+accountOptions(draft.accountId,null,draft.ledgerId)+"</select></div>"+
         '<div class="compact-field"><label for="txToAccount">轉入帳戶</label><select id="txToAccount" aria-label="轉入帳戶">'+accountOptions(draft.toAccountId,draft.accountId,draft.ledgerId)+"</select></div></div>"+
         '<div class="compact-grid">'+dateField+
-        '<div class="compact-field"><label for="txToAmount">收到金額（'+esc(toAcc?toAcc.currency:"")+'，空白自動換算）</label>'+
+        '<div class="compact-field"><div class="compact-head"><label for="txToAmount">收到金額（'+esc(toAcc?toAcc.currency:"")+'）</label>'+
+        hintBtn("轉入帳戶實際收到的金額。空白會依匯率自動換算；跨幣別轉帳有實際入帳金額時填這裡。","收到金額")+"</div>"+
         '<input id="txToAmount" type="number" aria-label="轉入帳戶收到金額" step="any" min="0" placeholder="自動換算" value="'+esc(draft.toAmount)+'"></div></div>'
       :'<div class="compact-grid">'+
         '<div class="compact-field"><label for="txAccount">'+(draft.type==="expense"?"付款帳戶":"入帳帳戶")+'</label>'+
         '<select id="txAccount" aria-label="帳戶">'+accountOptions(draft.accountId,null,draft.ledgerId)+"</select></div>"+dateField+"</div>")+
     '<div class="note-row"><span aria-hidden="true">📝</span>'+
-      '<input id="txNote" type="text" aria-label="備註" placeholder="備註（例如：一蘭拉麵）" value="'+esc(draft.note)+'"></div>'+
+      '<input id="txNote" type="text" aria-label="備註" placeholder="備註（例如：一蘭拉麵）" value="'+esc(draft.note)+'">'+
+      hintBtn("例如：一蘭拉麵、福岡旅費。備註可以在明細搜尋。","備註")+"</div>"+
     '<button class="more-toggle" data-action="tx-more" aria-expanded="'+draft.showMore+'">'+
       (draft.showMore?"收起更多選項 ▴":"帳本・標籤"+(!isTr&&draft.currency!==base?"・匯率":"")+" ▾")+"</button>"+
     (draft.showMore
       ?'<div class="compact-grid">'+
         '<div class="compact-field"><label for="txLedger">帳本</label><select id="txLedger" aria-label="帳本">'+ledgerOptions(draft.ledgerId)+"</select></div>"+
-        '<div class="compact-field"><label for="txTags">標籤（逗號分隔）</label><input id="txTags" type="text" aria-label="標籤" placeholder="日本行, 必吃" value="'+esc(draft.tags)+'"></div></div>'+
+        '<div class="compact-field"><div class="compact-head"><label for="txTags">標籤</label>'+
+        hintBtn("用逗號分隔，可以一次加多個。例如：日本行, 必吃。明細搜尋找得到標籤。","標籤")+
+        '</div><input id="txTags" type="text" aria-label="標籤" placeholder="日本行, 必吃" value="'+esc(draft.tags)+'"></div></div>'+
         (!isTr&&draft.currency!==base
-          ?'<div class="compact-grid" style="grid-template-columns:1fr"><div class="compact-field"><label for="txRate">匯率：1 '+esc(draft.currency)+" = ? "+esc(base)+'（可改成實際換匯匯率）</label>'+
+          ?'<div class="compact-grid" style="grid-template-columns:1fr"><div class="compact-field"><div class="compact-head"><label for="txRate">匯率：1 '+esc(draft.currency)+" = ? "+esc(base)+"</label>"+
+           hintBtn("這筆錢換算成帳本基準幣別用的匯率。預設用「帳本與分類」的匯率表，可以改成實際換匯匯率。","匯率")+"</div>"+
            '<input id="txRate" type="number" step="any" min="0" value="'+esc(Math.round(draftRate()*10000)/10000)+'"></div></div>'
           :"")
       :"")+
@@ -429,44 +436,48 @@ function openAccountEditor(id,preset){
     settlementBankOptions(accLedgerId,id,a?a.settlementAccountId:null);
   var invFields='<div id="invAccountFields"'+(presetType==="investment"?"":' style="display:none"')+">"+
     '<h3 class="muted" style="margin:16px 0 8px">📈 投資帳戶設定</h3>'+
-    '<div class="field"><label for="fSettlementAccount">交割帳戶（同帳本的銀行帳戶）</label>'+
+    '<div class="field">'+fieldHead("fSettlementAccount","交割帳戶",
+      "買賣股票自動扣款／入帳的帳戶，只能選同帳本的銀行帳戶。未設定時用投資帳戶裡的現金，不自動扣款。")+
       '<select id="fSettlementAccount">'+settleOpts+"</select></div>"+
-    '<div class="field"><label for="fSettlementNo">交割帳號（選填，銀行帳號）</label>'+
+    '<div class="field">'+fieldHead("fSettlementNo","交割帳號（選填）",
+      "銀行帳號，選填，只作紀錄用。例如：01234567890123。")+
       '<input id="fSettlementNo" value="'+esc(a?a.settlementAccountNo||"":"")+
       '" placeholder="例如：01234567890123" autocomplete="off" inputmode="numeric"></div>'+
-    '<div class="field"><label for="fFeeMode">手續費運算方式</label>'+
+    '<div class="field">'+fieldHead("fFeeMode","手續費運算方式",
+      "跟隨全域設定，或這個帳戶自訂。手續費＝成交金額 × 費率 × 折扣倍率，依小數處理取整，不低於最低手續費；賣出另外加證交稅。")+
       '<select id="fFeeMode">'+
       '<option value="global"'+(feeMode==="global"?" selected":"")+
         ">跟隨「更多 → 投資設定」的買入／賣出計算方式</option>"+
       '<option value="custom"'+(feeMode==="custom"?" selected":"")+
         ">這個帳戶自訂</option></select></div>"+
     '<div id="fFeeCustom"'+(feeMode==="custom"?"":' style="display:none"')+">"+
-      '<p class="small muted" style="margin:0">手續費＝成交金額 × 費率 × 折扣倍率，'+
-        "依小數處理取整，不低於最低手續費；賣出另外加證交稅。</p>"+
       feeFieldsHtml("fFee",feeCfg)+"</div>"+
     (a?settlementWarningHtml(a,a.settlementAccountId):"")+
-    '<p class="small muted">期初餘額視為還沒買股票的現金；買進後投資帳戶餘額會以股票市值＋未投資現金計算。</p>'+
     "</div>";
   openModal("<h2>"+(a?"編輯帳戶":"新增帳戶")+'<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
-    '<div class="grid2"><div class="field"><label for="fName">名稱</label><input id="fName" value="'+esc(a?a.name:(preset.name||""))+'" placeholder="例如：玉山銀行"></div>'+
-    '<div class="field"><label for="fLedger">所屬帳本</label><select id="fLedger">'+ledgerOptions(accLedgerId)+"</select></div></div>"+
-    '<div class="grid2"><div class="field"><label for="fType">類型（圖示跟著類型 <span id="fTypeIcon">'+esc(ACCOUNT_TYPE_ICONS[presetType]||"🧺")+'</span>）</label><select id="fType">'+
+    '<div class="grid2"><div class="field">'+fieldHead("fName","名稱","例如：玉山銀行、現金錢包。")+
+    '<input id="fName" value="'+esc(a?a.name:(preset.name||""))+'" placeholder="例如：玉山銀行"></div>'+
+    '<div class="field">'+fieldHead("fLedger","所屬帳本",
+      "帳戶是帳本獨立的：切換帳本只會看到該帳本的帳戶與淨資產。")+
+    '<select id="fLedger">'+ledgerOptions(accLedgerId)+"</select></div></div>"+
+    '<div class="grid2"><div class="field"><div class="field-head"><label for="fType">類型 <span id="fTypeIcon">'+esc(ACCOUNT_TYPE_ICONS[presetType]||"🧺")+'</span></label>'+
+      hintBtn("圖示跟著類型走。信用帳戶一個就夠，裡面依對象分人：欠款先登記不扣錢、還了才扣；借出不算支出、拿回不算收入；房貸／信貸可設分期計畫拆本金利息。投資帳戶可以記持股買賣。","類型")+
+      '</div><select id="fType">'+
       Object.keys(ACCOUNT_TYPES).map(function(k){return '<option value="'+k+'"'+(presetType===k?" selected":"")+">"+ACCOUNT_TYPE_ICONS[k]+" "+ACCOUNT_TYPES[k]+"</option>"}).join("")+"</select></div>"+
     '<div class="field"><label for="fCurrency">幣別</label><select id="fCurrency">'+currencyOptions(a?a.currency:"TWD")+"</select></div></div>"+
-    '<div class="field"><label for="fOpening">期初餘額（開始記帳前帳戶裡已有的錢）</label>'+
+    '<div class="field">'+fieldHead("fOpening","期初餘額",
+      "開始記帳前帳戶裡已有的錢，目前餘額＝期初餘額＋所有紀錄自動計算。投資帳戶的期初餘額視為還沒買股票的現金，買進後餘額以股票市值＋未投資現金計算。信用帳戶的期初餘額是還沒分人的淨額（應收為正、應付為負），通常填 0，之後在帳戶裡分人登記。")+
     '<input id="fOpening" type="number" step="any" value="'+esc(a?a.opening:0)+'"></div>'+
     invFields+
-    '<div id="loanAccountFields"'+(presetType==="loan"?"":' style="display:none"')+">"+
-    '<p class="small muted" style="margin:0 0 10px">🧾 借貸帳戶一個就夠，裡面依對象分人：'+
-    "欠款先登記不扣錢、還了才扣；借出不算支出、拿回不算收入；房貸／信貸可設分期計畫拆本金利息。"+
-    "期初餘額是還沒分人的淨額（應收為正、應付為負），通常填 0，之後在帳戶裡分人登記。</p></div>"+
     (a?'<p class="small muted">目前餘額 '+esc(fmtMoney(accountBalance(a),a.currency))+"（期初餘額＋所有紀錄自動計算）</p>":"")+
-    '<label class="radio-card"><input type="checkbox" id="fInclude"'+(!a||a.includeInAssets!==false?" checked":"")+'><span><b>計入總資產</b><span>關閉後這個帳戶不算進淨資產</span></span></label>'+
-    (a?'<label class="radio-card"><input type="checkbox" id="fArchived"'+(a.archived?" checked":"")+'><span><b>封存帳戶</b><span>不再出現在記帳選單與帳戶列表，舊紀錄保留；要恢復到「更多」移出封存</span></span></label>':"")+
+    '<div class="radio-card"><label class="rc-main"><input type="checkbox" id="fInclude" aria-label="計入總資產"'+(!a||a.includeInAssets!==false?" checked":"")+'><b>計入總資產</b></label>'+
+    hintBtn("關閉後這個帳戶不算進淨資產，紀錄與餘額照常保留。","計入總資產")+"</div>"+
+    (a?'<div class="radio-card"><label class="rc-main"><input type="checkbox" id="fArchived" aria-label="封存"'+(a.archived?" checked":"")+'><b>封存帳戶</b></label>'+
+    hintBtn("封存後不再出現在記帳選單與帳戶列表，舊紀錄保留；要恢復使用，到「設定 → 已封存帳戶」移出封存。","封存帳戶")+"</div>":"")+
     '<div class="actions">'+(a?'<button class="btn danger" data-action="form-delete">刪除</button>':"")+
     '<button class="btn ghost" data-action="close-modal">取消</button><button class="btn" data-action="form-save">儲存</button></div>');
 }
-/* ---------------- 借貸紀錄編輯器 ---------------- */
+/* ---------------- 信用紀錄編輯器 ---------------- */
 var loanDraft=null;
 function loanCashAccounts(acc){
   return sortedAccounts(state.accounts.filter(function(a){
@@ -560,35 +571,39 @@ function renderLoanEditor(){
       "。多繳的部分算進本金（提前還本）；利息會記成"+
       (d.kind==="repay"?"支出（貸款利息）":"收入（利息）")+"。</p>"
     :"";
-  openModal("<h2>🧾 "+(d.entryId?"編輯借貸紀錄":"新增借貸紀錄")+
+  openModal("<h2>🧾 "+(d.entryId?"編輯信用紀錄":"新增信用紀錄")+
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
-    '<div class="seg seg4" role="group" aria-label="借貸類型">'+
+    '<div class="field-head"><span style="font-size:.82rem;font-weight:700;color:var(--muted)">類型</span>'+
+    hintBtn(LOAN_KIND_HELP[d.kind],"類型")+"</div>"+
+    '<div class="seg seg4" role="group" aria-label="信用類型">'+
     ["borrow","lend","repay","collect"].map(function(k){
       return '<button data-action="loan-kind" data-kind="'+k+'" aria-pressed="'+
         (d.kind===k)+'" class="'+(d.kind===k?"on-loan":"")+'">'+
         LOAN_KINDS[k].icon+" "+LOAN_KINDS[k].label+"</button>";
     }).join("")+"</div>"+
-    '<p class="small muted" style="margin:-4px 2px 12px">'+esc(LOAN_KIND_HELP[d.kind])+"</p>"+
     splitHtml+
-    '<div class="grid2"><div class="field"><label for="loanPerson">對象（打名字，第一次會自動建立）</label>'+
+    '<div class="grid2"><div class="field">'+fieldHead("loanPerson","對象",
+      "打名字就好，第一次會自動建立這個人。例如：小明、媽媽、銀行。")+
       '<input id="loanPerson" value="'+esc(d.person)+'" placeholder="例如：小明、媽媽、銀行" '+
       'list="loanPersons" autocomplete="off"><datalist id="loanPersons">'+
       people.map(function(n){return '<option value="'+esc(n)+'">'}).join("")+
       "</datalist></div>"+
-    '<div class="field"><label for="loanAmount">金額（'+esc(acc.currency)+
-      (plan?"，本期應繳總額":"")+"）</label>"+
+    '<div class="field">'+fieldHead("loanAmount","金額（"+esc(acc.currency)+"）",
+      plan?"本期應繳總額（本金＋利息）。多繳的部分算進本金，提前還本。"
+          :"例如：3000。"+LOAN_KIND_HELP[d.kind])+
       '<input id="loanAmount" type="number" step="any" min="0" inputmode="decimal" value="'+
       esc(d.amount)+'" placeholder="例如：3000"></div></div>'+
     (fullBtn||(d.person&&bal?'<p class="small muted" style="margin:-4px 2px 12px">目前'+
       esc(loanBalanceLabel(bal,acc.currency))+"</p>":""))+
     (fullBtn?'<div style="margin:-2px 0 12px">'+fullBtn+"</div>":"")+
-    '<div class="field"><label for="loanCash">'+esc(LOAN_CASH_LABEL[d.kind])+"</label>"+
+    '<div class="field">'+fieldHead("loanCash",esc(LOAN_CASH_LABEL[d.kind]),
+      "選「不入帳／不扣款」就只登記欠款金額，不動現金；之後還款或收回時再選帳戶扣款／入帳。借還錢都不算收入支出，餘額照常顯示。")+
       '<select id="loanCash">'+loanCashOptions(acc,d.kind,d.cashAccountId)+"</select></div>"+
     '<div class="grid2"><div class="field"><label for="loanDate">日期</label>'+
       '<input id="loanDate" type="date" value="'+esc(d.date)+'"></div>'+
-    '<div class="field"><label for="loanDueDate">到期日（選填）</label>'+
+    '<div class="field">'+fieldHead("loanDueDate","到期日（選填）","約定要還清的日期，選填，只作提醒與紀錄。")+
       '<input id="loanDueDate" type="date" value="'+esc(d.dueDate)+'"></div></div>'+
-    '<div class="field"><label for="loanNote">備註（選填）</label>'+
+    '<div class="field">'+fieldHead("loanNote","備註（選填）","例如：福岡旅費代墊。")+
       '<input id="loanNote" value="'+esc(d.note)+'" placeholder="例如：福岡旅費代墊"></div>'+
     '<div class="actions">'+
       (d.entryId?'<button class="btn danger" data-action="loan-entry-delete">刪除</button>':"")+
@@ -624,6 +639,7 @@ function saveLoanEntry(){
     planId:d.planId||null,installmentNo:d.installmentNo||null,
     date:d.date,dueDate:d.dueDate||null,
     cashAccountId:d.cashAccountId||null,note:(d.note||"").trim(),
+    advanceDays:Math.min(31,Math.max(0,parseInt(d.advanceDays,10)||0)),
     updatedAt:Date.now()
   });
   syncLoanTx(e,acc);
@@ -636,12 +652,20 @@ function saveLoanEntry(){
 function deleteLoanEntry(){
   var e=loanDraft&&loanDraft.entryId?loanEntryById(loanDraft.entryId):null;
   if(!e)return;
-  confirmModal("刪除這筆借貸紀錄？",
+  confirmModal("刪除這筆信用紀錄？",
     "「"+LOAN_KINDS[e.kind].label+" "+fmtMoney(
       e.paymentAmount!=null?e.paymentAmount:e.amount,
       (accountById(e.accountId)||{}).currency||"TWD")+"」（"+e.person+"，"+e.date+
     "）刪除後同步的現金紀錄也會一起刪除，無法復原。",
     "刪除",function(){
+      /* 刪掉計畫某一期：記下來不要再自動補回來，想補再手按繳期 */
+      if(e.planId&&e.installmentNo){
+        var delPlan=loanPlanById(e.planId);
+        if(delPlan){
+          if(!delPlan.skipAutoNos)delPlan.skipAutoNos={};
+          delPlan.skipAutoNos[e.installmentNo]=true;
+        }
+      }
       state.transactions=state.transactions.filter(function(t){
         return t.id!==e.txId&&t.id!==e.interestTxId});
       state.loans=state.loans.filter(function(x){return x.id!==e.id});
@@ -653,9 +677,8 @@ function openLoanRename(acc,person){
   loanDraft={accountId:acc.id,renameFrom:person};
   openModal("<h2>✏️ 對象改名"+
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
-    '<p class="small muted" style="margin-top:0">「'+esc(person)+
-    "」的全部借還紀錄與還款計畫會一起改名；改成已存在的對象會合併。</p>"+
-    '<div class="field"><label for="loanRename">新名字</label>'+
+    '<div class="field">'+fieldHead("loanRename","新名字",
+      "「"+person+"」的全部借還紀錄與還款計畫會一起改名；改成已存在的對象會合併成同一個人。")+
     '<input id="loanRename" value="'+esc(person)+'" autocomplete="off"></div>'+
     '<div class="actions"><button class="btn ghost" data-action="close-modal">取消</button>'+
     '<button class="btn" data-action="loan-rename-save">儲存</button></div>');
@@ -682,6 +705,7 @@ function openLoanPlanEditor(accountId,planId,preset){
     firstDueDate:p?p.firstDueDate:addMonthsToDate(todayStr(),1),
     cashAccountId:p?(p.cashAccountId||"")
       :((loanCashAccounts(acc)[0]||{}).id||""),
+    advanceDays:p?String(loanPlanAdvanceDays(p)):"0",
     note:p?(p.note||""):""
   };
   renderLoanPlanEditor();
@@ -700,6 +724,7 @@ function collectPlanDraft(){
   if((v=g("lpStart"))!==null)planDraft.startDate=v;
   if((v=g("lpFirstDue"))!==null)planDraft.firstDueDate=v;
   if((v=g("lpCash"))!==null)planDraft.cashAccountId=v;
+  if((v=g("lpAdvance"))!==null)planDraft.advanceDays=v;
   if((v=g("lpNote"))!==null)planDraft.note=v;
 }
 function planPreviewHtml(){
@@ -749,45 +774,62 @@ function renderLoanPlanEditor(){
     }).join("");
   openModal("<h2>🏠 "+(d.planId?"編輯還款計畫":"新增分期／貸款計畫")+
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
+    '<div class="field-head"><span style="font-size:.82rem;font-weight:700;color:var(--muted)">計畫方向</span>'+
+    hintBtn("我欠他：房貸、信貸這類要分期還的錢，利息記成支出。他欠我：借出去分期收回，利息記成收入。每期本金與利息會自動拆好。","計畫方向")+"</div>"+
     '<div class="seg" style="grid-template-columns:1fr 1fr" role="group" aria-label="計畫方向">'+
       '<button data-action="loan-plan-direction" data-v="owe" aria-pressed="'+owe+
         '" class="'+(owe?"on-loan":"")+'">🔴 我欠他（房貸／信貸）</button>'+
       '<button data-action="loan-plan-direction" data-v="owed" aria-pressed="'+(!owe)+
         '" class="'+(!owe?"on-loan":"")+'">🟢 他欠我（借出分期）</button></div>'+
-    '<div class="grid2"><div class="field"><label for="lpPerson">對象</label>'+
+    '<div class="grid2"><div class="field">'+fieldHead("lpPerson","對象",
+      owe?"例如：銀行。打名字就好，第一次會自動建立。":"例如：小華。打名字就好，第一次會自動建立。")+
       '<input id="lpPerson" value="'+esc(d.person)+'" placeholder="'+
       (owe?"例如：銀行":"例如：小華")+'" list="lpPersons" autocomplete="off">'+
       '<datalist id="lpPersons">'+people.map(function(n){
         return '<option value="'+esc(n)+'">'}).join("")+"</datalist></div>"+
-    '<div class="field"><label for="lpName">計畫名稱</label>'+
+    '<div class="field">'+fieldHead("lpName","計畫名稱",
+      owe?"例如：房貸、信貸。":"例如：借出分期。")+
       '<input id="lpName" value="'+esc(d.name)+'" placeholder="'+
       (owe?"例如：房貸、信貸":"例如：借出分期")+'"></div></div>'+
-    '<div class="grid2"><div class="field"><label for="lpPrincipal">本金（'+esc(acc.currency)+'）</label>'+
+    '<div class="grid2"><div class="field">'+fieldHead("lpPrincipal","本金（"+esc(acc.currency)+"）",
+      "借的總金額，不含利息。例如房貸 6000000。")+
       '<input id="lpPrincipal" type="number" step="any" min="0" inputmode="decimal" value="'+
       esc(d.principal)+'" placeholder="例如：6000000"></div>'+
-    '<div class="field"><label for="lpRate">年利率 %</label>'+
+    '<div class="field">'+fieldHead("lpRate","年利率 %",
+      "例如房貸 2.1 就填 2.1。無息分期填 0，算法選「無息」。")+
       '<input id="lpRate" type="number" step="any" min="0" inputmode="decimal" value="'+
       esc(d.annualRatePct)+'" placeholder="例如：2.1"></div></div>'+
-    '<div class="grid2"><div class="field"><label for="lpMethod">算法</label>'+
+    '<div class="grid2"><div class="field">'+fieldHead("lpMethod","算法",
+      "本息平均：每期繳一樣多（房貸最常見）。本金平均：每期本金一樣、總額逐期遞減。只繳息：每期只繳利息，到期一次還本。無息：平均分攤本金。下方會即時試算。")+
       '<select id="lpMethod">'+Object.keys(LOAN_METHODS).map(function(k){
         return '<option value="'+k+'"'+(d.method===k?" selected":"")+">"+
           LOAN_METHODS[k]+"</option>"}).join("")+"</select></div>"+
-    '<div class="field"><label for="lpPeriods">期數（月）</label>'+
+    '<div class="field">'+fieldHead("lpPeriods","期數（月）",
+      "總共分幾個月還。例如房貸 20 年 = 240 期，信貸 5 年 = 60 期。")+
       '<input id="lpPeriods" type="number" min="1" max="600" inputmode="numeric" value="'+
       esc(d.periods)+'" placeholder="房貸 20 年 = 240"></div></div>'+
-    '<div class="grid2"><div class="field"><label for="lpGrace">寬限期（期，只繳息）</label>'+
+    '<div class="grid2"><div class="field">'+fieldHead("lpGrace","寬限期（期）",
+      "寬限期內每期只繳息、不還本金。沒有寬限期填 0。")+
       '<input id="lpGrace" type="number" min="0" max="599" inputmode="numeric" value="'+
       esc(d.gracePeriods)+'"></div>'+
-    '<div class="field"><label for="lpCash">'+esc(cashLabel)+"</label>"+
+    '<div class="field">'+fieldHead("lpCash",esc(cashLabel),
+      owe?"撥款進來的帳戶，之後每期也從這裡扣款。選「不入帳」就只登記已有貸款，不動現金。"
+         :"借出時扣款的帳戶，之後每期收回也入帳到這裡。選「不扣款」就只登記。")+
       '<select id="lpCash">'+cashOpts+"</select></div></div>"+
-    '<div class="grid2"><div class="field"><label for="lpStart">'+
-      (owe?"撥款／開始日期":"借出日期")+'</label>'+
+    '<div class="grid2"><div class="field">'+fieldHead("lpStart",
+      owe?"撥款／開始日期":"借出日期",
+      owe?"貸款撥款、開始計算的那天，本金紀錄會記在這天。":"錢借出去的那天，本金紀錄會記在這天。")+
       '<input id="lpStart" type="date" value="'+esc(d.startDate)+'"></div>'+
-    '<div class="field"><label for="lpFirstDue">首期繳款日</label>'+
+    '<div class="field">'+fieldHead("lpFirstDue","首期繳款日",
+      "第一期要繳的那天，之後每月同一天繳一期（月底會自動夾到該月最後一天）。")+
       '<input id="lpFirstDue" type="date" value="'+esc(d.firstDueDate)+'"></div></div>'+
     '<p class="small" id="lpPreview" style="margin:0 0 12px;background:var(--surface2);'+
       'border-radius:12px;padding:10px 12px;line-height:1.7">'+esc(planPreviewHtml())+"</p>"+
-    '<div class="field"><label for="lpNote">備註（選填）</label>'+
+    '<div class="field">'+fieldHead("lpAdvance","提前幾天自動補齊",
+      "0 = 到期當天。到期前這麼多天開啟程式，就自動記該期本金與利息（日期記到期日），不用手按繳期；已手動繳過的不會重複，刪掉自動產生的那期也不會再補回來。")+
+      '<input id="lpAdvance" type="number" min="0" max="31" inputmode="numeric" value="'+
+      esc(d.advanceDays)+'"></div>'+
+    '<div class="field">'+fieldHead("lpNote","備註（選填）","例如：玉山房貸、每月 5 號扣款。")+
       '<input id="lpNote" value="'+esc(d.note)+'" placeholder="例如：玉山房貸、每月 5 號扣款"></div>'+
     '<div class="actions">'+
       (d.planId?'<button class="btn danger" data-action="loan-plan-delete">刪除計畫</button>':"")+
@@ -854,10 +896,13 @@ function saveLoanPlan(){
   }
   ui.accountDetail=acc.id;ui.loanPerson=person;ui.loanPlanId=plan.id;
   planDraft=null;closeModal();
+  var autoMade=0;
+  try{autoMade=generateLoanPlanPayments()}catch(e){}
   commit({scrollY:modalReturnScrollY||0});
   var st=loanPlanStatus(plan);
   toast((isNew?"還款計畫已建立 🏠 ":"計畫已更新 🏠 ")+
-    (st.next?"下一期 "+st.next.date+" 繳 "+fmtMoney(st.next.payment,acc.currency):""));
+    (autoMade?"已自動補齊 "+autoMade+" 期，":"")+
+    (st.next?"下一期 "+st.next.date+" 繳 "+fmtMoney(st.next.payment,acc.currency):"已全部繳完"));
 }
 function deleteLoanPlan(){
   var plan=planDraft&&planDraft.planId?loanPlanById(planDraft.planId):null;
@@ -880,10 +925,15 @@ function openLedgerEditor(id){
   var l=id?ledgerById(id):null;
   formCtx={kind:"ledger",id:id||null};
   openModal("<h2>"+(l?"編輯帳本":"新增帳本")+'<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
-    '<div class="grid2"><div class="field"><label for="fName">名稱</label><input id="fName" value="'+esc(l?l.name:"")+'" placeholder="例如：日本行"></div>'+
-    '<div class="field"><label for="fIcon">圖示（emoji）</label><input id="fIcon" value="'+esc(l?l.icon:"🐟")+'" maxlength="4"></div></div>'+
-    '<div class="field"><label for="fCurrency">基準幣別（行事曆與圖表用這個幣別顯示）</label><select id="fCurrency">'+currencyOptions(l?l.baseCurrency:"TWD")+"</select></div>"+
-    (l?'<p class="small muted">改基準幣別後，舊紀錄會用目前匯率重新換算顯示。</p>':"")+
+    '<div class="grid2"><div class="field">'+fieldHead("fName","名稱",
+      "例如：日常、日本行。日常一本、出國旅行一本，各自有基準幣別與獨立帳戶。")+
+    '<input id="fName" value="'+esc(l?l.name:"")+'" placeholder="例如：日本行"></div>'+
+    '<div class="field">'+fieldHead("fIcon","圖示（emoji）","帳本選單裡顯示的圖示，例如 🐟、✈️。")+
+    '<input id="fIcon" value="'+esc(l?l.icon:"🐟")+'" maxlength="4"></div></div>'+
+    '<div class="field">'+fieldHead("fCurrency","基準幣別",
+      "行事曆與圖表用這個幣別顯示總額，外幣紀錄會換算過來。例如日本行用 JPY。"+
+      (l?"改基準幣別後，舊紀錄會用目前匯率重新換算顯示。":"新增帳本會先建立現金／銀行／信用卡／電子錢包／信用，幣別跟基準幣別，之後可自行增刪。"))+
+    '<select id="fCurrency">'+currencyOptions(l?l.baseCurrency:"TWD")+"</select></div>"+
     '<div class="actions">'+(l&&state.ledgers.length>1?'<button class="btn danger" data-action="form-delete">刪除帳本</button>':"")+
     '<button class="btn ghost" data-action="close-modal">取消</button><button class="btn" data-action="form-save">儲存</button></div>');
 }
@@ -905,18 +955,21 @@ function openCategoryEditor(id,preset){
   formCtx={kind:"category",id:id||null};
   openModal("<h2>"+(c?(c.parentId?"編輯小類別":"編輯大類別"):(parentId?"新增小類別":"新增大類別"))+
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
-    (parent?'<p class="small muted" style="margin-top:0">所屬大類別：'+esc(parent.icon)+" "+esc(parent.name)+"</p>":"")+
-    '<div class="grid2"><div class="field"><label for="fName">名稱</label><input id="fName" value="'+esc(c?c.name:"")+'" placeholder="例如：'+(parentId?"咖啡":"飲食")+'"></div>'+
-    '<div class="field"><label for="fIcon">圖示（emoji）</label><input id="fIcon" value="'+esc(c?c.icon:(parent?"🏷️":"🗂️"))+'" maxlength="4"></div></div>'+
+    '<div class="grid2"><div class="field">'+fieldHead("fName","名稱",
+      parentId?"小類別名稱，例如：咖啡、午餐。記帳時選小類別。":"大類別名稱，例如：飲食、必要。圖表依大類別彙總花費。")+
+    '<input id="fName" value="'+esc(c?c.name:"")+'" placeholder="例如：'+(parentId?"咖啡":"飲食")+'"></div>'+
+    '<div class="field">'+fieldHead("fIcon","圖示（emoji）","記帳選單與明細裡顯示的圖示，例如 ☕、🍱。")+
+    '<input id="fIcon" value="'+esc(c?c.icon:(parent?"🏷️":"🗂️"))+'" maxlength="4"></div></div>'+
     '<div class="grid2"><div class="field"><label for="fType">類型</label><select id="fType">'+
       '<option value="expense"'+(type==="expense"?" selected":"")+">支出</option>"+
       '<option value="income"'+(type==="income"?" selected":"")+">收入</option></select></div>"+
-    '<div class="field"><label for="fParent">所屬大類別</label><select id="fParent">'+
+    '<div class="field">'+fieldHead("fParent","所屬大類別",
+      kidCount?("這個大類別底下有 "+kidCount+" 個小類別；改類型時小類別會一起改。想把它變成別人的小類別，請先把底下的小類別搬走。")
+        :"選「本身就是大類別」會成為圖表彙總的單位；選一個大類別則成為它的小類別，記帳時選這個。沒有大類別的分類會放在「未分類」底下。")+
+    '<select id="fParent">'+
       categoryParentOptions(type,parentId,id)+"</select></div></div>"+
-    '<p class="small muted" style="margin-top:0">'+
-      (kidCount?("這個大類別底下有 "+kidCount+" 個小類別；改類型時小類別會一起改。想把它變成別人的小類別，請先把底下的小類別搬走。")
-        :"選「本身就是大類別」會成為圖表彙總的單位；選一個大類別則成為它的小類別，記帳時選這個。")+"</p>"+
-    (c?'<label class="radio-card"><input type="checkbox" id="fArchived"'+(c.archived?" checked":"")+'><span><b>封存分類</b><span>不再出現在記帳選單，舊紀錄與圖表保留</span></span></label>':"")+
+    (c?'<div class="radio-card"><label class="rc-main"><input type="checkbox" id="fArchived" aria-label="封存"'+(c.archived?" checked":"")+'><b>封存分類</b></label>'+
+    hintBtn("封存後不再出現在記帳選單，舊紀錄與圖表保留。","封存分類")+"</div>":"")+
     '<div class="actions">'+(c?'<button class="btn danger" data-action="form-delete">刪除</button>':"")+
     '<button class="btn ghost" data-action="close-modal">取消</button><button class="btn" data-action="form-save">儲存</button></div>');
 }
@@ -935,15 +988,19 @@ function groupedCategoryOptions(type,selectedId,includeParent){
     return '<optgroup label="'+esc(p.icon+" "+p.name)+'">'+opts+"</optgroup>";
   }).join("");
 }
-function openBudgetEditor(id){
+function openBudgetEditor(id,presetCategoryId){
   var b=id?state.budgets.filter(function(x){return x.id===id})[0]:null;
   var ledger=activeLedger();
   formCtx={kind:"budget",id:id||null};
-  var catOpts='<option value="">🎯 每月總預算</option>'+
-    groupedCategoryOptions("expense",b?b.categoryId:null,true);
+  var selCat=b?b.categoryId:(presetCategoryId||null);
+  var catOpts='<option value=""'+(!selCat?" selected":"")+'>🎯 每月總預算</option>'+
+    groupedCategoryOptions("expense",selCat,true);
   openModal("<h2>"+(b?"編輯預算":"新增預算")+'<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
-    '<div class="field"><label for="fCategory">預算範圍（'+esc(ledger.name)+"）</label><select id=\"fCategory\">"+catOpts+"</select></div>"+
-    '<div class="field"><label for="fAmount">每月上限（'+esc(ledger.baseCurrency)+'）</label>'+
+    '<div class="field">'+fieldHead("fCategory","預算範圍（"+esc(ledger.name)+"）",
+      "每月總預算管全部支出；選大類別涵蓋它全部的小類別；也可以只幫單一小類別設上限。預算每月自動套用。")+
+    '<select id="fCategory">'+catOpts+"</select></div>"+
+    '<div class="field">'+fieldHead("fAmount","每月上限（"+esc(ledger.baseCurrency)+"）",
+      "每個月這個範圍最多花多少。例如：30000。")+
     '<input id="fAmount" type="number" step="any" min="0" value="'+esc(b?b.amount:"")+'" placeholder="例如：30000"></div>'+
     '<div class="actions">'+(b?'<button class="btn danger" data-action="form-delete">刪除</button>':"")+
     '<button class="btn ghost" data-action="close-modal">取消</button><button class="btn" data-action="form-save">儲存</button></div>');
@@ -953,24 +1010,57 @@ function openRecurringEditor(id){
   var ledger=activeLedger();
   formCtx={kind:"recurring",id:id||null};
   var type=r?r.type:"expense";
+  var byPeriods=!!(r&&r.byPeriods);
+  var doneCount=r?Math.max(+r.donePeriods||0,
+    state.transactions.filter(function(x){return x.recurringId===r.id}).length):0;
+  var holidayAdjust=(r&&HOLIDAY_ADJUST_LABEL[r.holidayAdjust])?r.holidayAdjust:"none";
   var catOpts='<optgroup label="— 支出 —"></optgroup>'+groupedCategoryOptions("expense",r?r.categoryId:null,false)+
     '<optgroup label="— 收入 —"></optgroup>'+groupedCategoryOptions("income",r?r.categoryId:null,false);
   openModal("<h2>"+(r?"編輯週期收支":"新增週期收支")+'<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
-    '<div class="grid2"><div class="field"><label for="fType">類型</label><select id="fType">'+
+    '<div class="grid2"><div class="field" id="fTypeWrap"'+(type==="transfer"?' style="grid-column:span 2"':"")+">"+fieldHead("fType","類型",
+      "薪水選收入、房租選支出、每月自動存錢選轉帳。選轉帳才會出現轉入帳戶欄位。")+
+    '<select id="fType">'+
       '<option value="expense"'+(type==="expense"?" selected":"")+">支出</option>"+
       '<option value="income"'+(type==="income"?" selected":"")+">收入</option>"+
       '<option value="transfer"'+(type==="transfer"?" selected":"")+">轉帳</option></select></div>"+
-    '<div class="field"><label for="fCategory">分類</label><select id="fCategory">'+catOpts+"</select></div></div>"+
-    '<div class="grid2"><div class="field"><label for="fAmount">金額</label><input id="fAmount" type="number" step="any" min="0" value="'+esc(r?r.amount:"")+'"></div>'+
+    '<div class="field" id="fCategoryWrap"'+(type==="transfer"?' style="display:none"':"")+'><label for="fCategory">分類</label><select id="fCategory">'+catOpts+"</select></div></div>"+
+    '<div class="grid2"><div class="field">'+fieldHead("fAmount","金額",
+      "每次自動記多少錢。之後漲價直接編輯改金額，之後的紀錄用新金額，已記過的不受影響。")+
+    '<input id="fAmount" type="number" step="any" min="0" value="'+esc(r?r.amount:"")+'"></div>'+
     '<div class="field"><label for="fCurrency">幣別</label><select id="fCurrency">'+currencyOptions(r?r.currency:ledger.baseCurrency)+"</select></div></div>"+
-    '<div class="grid2"><div class="field"><label for="fAccount">帳戶</label><select id="fAccount">'+accountOptions(r?r.accountId:((ledgerAccounts(ledger.id).filter(function(a){return !a.archived&&a.type!=="loan"})[0]||{}).id),null,ledger.id)+"</select></div>"+
-    '<div class="field"><label for="fToAccount">轉入帳戶（轉帳時）</label><select id="fToAccount">'+accountOptions(r?r.toAccountId:null,null,ledger.id)+"</select></div></div>"+
-    '<div class="grid3"><div class="field"><label for="fFreq">頻率</label><select id="fFreq">'+
+    '<div class="grid2"><div class="field" id="fAccountWrap"'+(type==="transfer"?"":' style="grid-column:span 2"')+'><label for="fAccount">'+(type==="transfer"?"轉出帳戶":"帳戶")+'</label><select id="fAccount">'+accountOptions(r?r.accountId:((ledgerAccounts(ledger.id).filter(function(a){return !a.archived&&a.type!=="loan"})[0]||{}).id),null,ledger.id)+"</select></div>"+
+    '<div class="field" id="fToAccountWrap"'+(type==="transfer"?"":' style="display:none"')+">"+
+    fieldHead("fToAccount","轉入帳戶","轉帳的錢進到哪個帳戶，例如每月自動存進儲蓄帳戶。")+
+    '<select id="fToAccount">'+accountOptions(r?r.toAccountId:null,null,ledger.id)+"</select></div></div>"+
+    '<div class="grid3"><div class="field">'+fieldHead("fFreq","頻率",
+      "每天／每週／每月／每年，搭配「每幾次」：頻率選每月、每幾次填 2，就是每 2 個月一次。")+
+    '<select id="fFreq">'+
       Object.keys(FREQ_LABEL).map(function(k){return '<option value="'+k+'"'+((r?r.frequency:"monthly")===k?" selected":"")+">"+FREQ_LABEL[k]+"</option>"}).join("")+"</select></div>"+
-    '<div class="field"><label for="fInterval">每幾次</label><input id="fInterval" type="number" min="1" max="12" value="'+esc(r?r.interval:1)+'"></div>'+
-    '<div class="field"><label for="fNext">下次日期</label><input id="fNext" type="date" value="'+esc(r?r.nextDate:todayStr())+'"></div></div>'+
-    '<div class="grid2"><div class="field"><label for="fEnd">結束日期（可空白）</label><input id="fEnd" type="date" value="'+esc(r&&r.endDate?r.endDate:"")+'"></div>'+
-    '<div class="field"><label for="fNote">備註</label><input id="fNote" value="'+esc(r?r.note||"":"")+'" placeholder="例如：Netflix 訂閱"></div></div>'+
+    '<div class="field">'+fieldHead("fInterval","每幾次",
+      "搭配頻率用。例如頻率選每月、這裡填 2，就是每 2 個月一次；填 1 就是每個月。")+
+    '<input id="fInterval" type="number" min="1" max="12" value="'+esc(r?r.interval:1)+'"></div>'+
+    '<div class="field span2m">'+fieldHead("fNext","下次日期",
+      "下一次要記帳的日期，也是起算點。例如每月 5 號發薪水，就填下個 5 號，之後自動每月 5 號記。月底日期會自動夾住：設每月 31 號，2 月記在最後一天。")+
+    '<input id="fNext" type="date" value="'+esc(r?r.nextDate:todayStr())+'"></div></div>'+
+    '<div class="radio-card"><label class="rc-main"><input type="checkbox" id="fByPeriods" aria-label="按期數結束"'+(byPeriods?" checked":"")+'><b>按期數結束</b></label>'+
+    hintBtn("例如分 12 期：記滿期數自動停用，不用填結束日期。"+(r&&doneCount?"目前已記 "+doneCount+" 期。":""),"按期數結束")+"</div>"+
+    '<div class="grid2"><div class="field" id="fEndWrap"'+(byPeriods?' style="display:none"':"")+">"+
+    fieldHead("fEnd","結束日期（可空白）","空白就是一直記下去；填了的話，過了這天就自動停用。適合分期、一年份訂閱。")+
+    '<input id="fEnd" type="date" value="'+esc(r&&r.endDate?r.endDate:"")+'"></div>'+
+    '<div class="field" id="fPeriodsWrap"'+(byPeriods?"":' style="display:none"')+">"+
+    fieldHead("fPeriods","總期數","總共要記幾期，記滿自動停用。例如分 12 期填 12。")+
+    '<input id="fPeriods" type="number" min="1" max="600" inputmode="numeric" value="'+esc(r&&r.totalPeriods?r.totalPeriods:"")+'" placeholder="例如：12"></div>'+
+    '<div class="field">'+fieldHead("fHolidayAdjust","假日調整",
+      "到期日落在週六日或假日清單（設定 → 投資設定）時，紀錄日期改到調整後那天：提前到前一營業日，或順延到下一營業日。")+
+    '<select id="fHolidayAdjust">'+
+      '<option value="none"'+(holidayAdjust==="none"?" selected":"")+">不調整</option>"+
+      '<option value="early"'+(holidayAdjust==="early"?" selected":"")+">提前到前一營業日</option>"+
+      '<option value="late"'+(holidayAdjust==="late"?" selected":"")+'>順延到下一營業日</option></select></div></div>'+
+    '<div class="grid2"><div class="field">'+fieldHead("fAdvanceDays","提前幾天自動記帳",
+      "0 = 到期當天。到期前這麼多天開啟程式，就先把這筆記好（日期記到期日）。自動記帳是在打開記帳本時補記，幾天沒開也會一次補齊、不會重複。")+
+    '<input id="fAdvanceDays" type="number" min="0" max="31" inputmode="numeric" value="'+esc(r?recurringAdvanceDays(r):0)+'"></div>'+
+    '<div class="field">'+fieldHead("fNote","備註","例如：Netflix 訂閱。會跟著每筆自動紀錄一起出現。")+
+    '<input id="fNote" value="'+esc(r?r.note||"":"")+'" placeholder="例如：Netflix 訂閱"></div></div>'+
     '<div class="actions">'+(r?'<button class="btn danger" data-action="form-delete">刪除</button>':"")+
     '<button class="btn ghost" data-action="close-modal">取消</button><button class="btn" data-action="form-save">儲存</button></div>');
 }
@@ -986,10 +1076,10 @@ function saveForm(){
       return t.accountId===id})){
       toast("這個帳戶已有股票交易紀錄，不能改成其他類型；先到投資頁刪除紀錄");return}
     if(id&&accType!=="loan"&&loanEntries(id).length){
-      toast("這個借貸帳戶已有分人紀錄，不能改成其他類型；先刪除借貸紀錄");return}
+      toast("這個信用帳戶已有分人紀錄，不能改成其他類型；先刪除信用紀錄");return}
     if(id&&accType==="loan"&&accountById(id).type!=="loan"&&
        state.transactions.some(function(t){return t.accountId===id||t.toAccountId===id})){
-      toast("這個帳戶已有一般紀錄，不能改成借貸；請另外新增一個借貸帳戶");return}
+      toast("這個帳戶已有一般紀錄，不能改成信用；請另外新增一個信用帳戶");return}
     var accLedgerId=formVal("fLedger")||activeLedger().id;
     if(!state.ledgers.some(function(l){return l.id===accLedgerId}))
       accLedgerId=activeLedger().id;
@@ -1026,11 +1116,11 @@ function saveForm(){
       var nl={id:uid("ledger"),name:lname,baseCurrency:base,icon:formVal("fIcon").trim()||"🐟",
         color:PALETTE[state.ledgers.length%PALETTE.length],createdAt:Date.now()};
       state.ledgers.push(nl);state.settings.activeLedgerId=nl.id;
-      /* 每個帳本有自己的帳戶：新帳本先給現金／銀行／信用卡／電子錢包／借貸，
+      /* 每個帳本有自己的帳戶：新帳本先給現金／銀行／信用卡／電子錢包／信用，
          幣別跟帳本基準幣別，之後可自行增刪改名 */
       [["現金","cash","#1d9e75"],["銀行帳戶","bank","#4a90d9"],
        ["信用卡","credit","#7c6bd9"],["電子錢包","ewallet","#e8930c"],
-       ["借貸","loan","#e8930c"]]
+       ["信用","loan","#e8930c"]]
       .forEach(function(d){
         state.accounts.push({id:uid("acc"),ledgerId:nl.id,name:d[0],type:d[1],
           currency:base,opening:0,icon:ACCOUNT_TYPE_ICONS[d[1]],color:d[2],
@@ -1073,19 +1163,35 @@ function saveForm(){
     if(!(ramount>0)){toast("請輸入大於 0 的金額");return}
     if(!formVal("fNext")){toast("請選擇下次日期");return}
     var rtype=formVal("fType");
+    var oldRec=id?state.recurring.filter(function(x){return x.id===id})[0]:null;
+    var rByPeriods=formChecked("fByPeriods");
+    var rTotalPeriods=parseInt(formVal("fPeriods"),10);
+    if(rByPeriods&&!(rTotalPeriods>=1&&rTotalPeriods<=600)){
+      toast("請輸入總期數（1 到 600）");return}
+    /* 已記期數：沿用存檔計數，舊版沒有計數就用已產生的紀錄筆數 */
+    var rDone=oldRec?Math.max(+oldRec.donePeriods||0,
+      state.transactions.filter(function(x){return x.recurringId===oldRec.id}).length):0;
     var rdata={ledgerId:activeLedger().id,type:rtype,amount:round2(ramount),currency:formVal("fCurrency"),
       categoryId:rtype==="transfer"?null:formVal("fCategory"),
       accountId:formVal("fAccount"),toAccountId:rtype==="transfer"?formVal("fToAccount"):null,
       frequency:formVal("fFreq"),interval:Math.max(1,parseInt(formVal("fInterval"),10)||1),
-      nextDate:formVal("fNext"),endDate:formVal("fEnd")||null,note:formVal("fNote").trim(),
-      active:id?(state.recurring.filter(function(x){return x.id===id})[0]||{}).active!==false:true};
+      nextDate:formVal("fNext"),
+      endDate:rByPeriods?null:(formVal("fEnd")||null),
+      byPeriods:rByPeriods,totalPeriods:rByPeriods?rTotalPeriods:null,donePeriods:rDone,
+      holidayAdjust:HOLIDAY_ADJUST_LABEL[formVal("fHolidayAdjust")]?formVal("fHolidayAdjust"):"none",
+      advanceDays:Math.min(31,Math.max(0,parseInt(formVal("fAdvanceDays"),10)||0)),
+      note:formVal("fNote").trim(),
+      active:oldRec?oldRec.active!==false:true};
+    if(rByPeriods&&rDone>=rTotalPeriods)rdata.active=false;
     if(rtype==="transfer"&&rdata.accountId===rdata.toAccountId){toast("轉出與轉入帳戶不能相同");return}
     if(id)Object.assign(state.recurring.filter(function(x){return x.id===id})[0],rdata);
     else state.recurring.push(Object.assign({id:uid("rec")},rdata));
   }
   formCtx=null;closeModal();commit({scrollY:modalReturnScrollY||0});
-  var made=generateRecurring();
-  if(made>0){commit({scrollY:modalReturnScrollY||0});toast("已儲存，並自動記了 "+made+" 筆到期項目")}
+  var auto=generateAutoEntries();
+  if(auto.total>0){commit({scrollY:modalReturnScrollY||0});
+    toast("已儲存，並自動補齊 "+auto.total+" 筆"+
+      (auto.loan?"（含信用計畫 "+auto.loan+" 期）":""))}
   else toast("已儲存");
 }
 function deleteForm(){
@@ -1097,7 +1203,7 @@ function deleteForm(){
         toast("這個投資帳戶已有股票交易紀錄，請改用封存，或先到投資頁刪除紀錄");return;
       }
       if(loanEntries(id).length||loanPlansOf(id).length){
-        toast("這個借貸帳戶已有分人紀錄或還款計畫，請改用封存，或先刪除紀錄");return;
+        toast("這個信用帳戶已有分人紀錄或還款計畫，請改用封存，或先刪除紀錄");return;
       }
       if(state.transactions.some(function(t){return t.accountId===id||t.toAccountId===id})){
         toast("這個帳戶已有紀錄，請改用封存");return;
@@ -1130,7 +1236,7 @@ function deleteForm(){
         if(a.settlementAccountId&&!accountById(a.settlementAccountId))
           a.settlementAccountId=null;
       });
-      /* 借貸紀錄／計畫跟著帳戶走：帳戶被刪就一起刪，改掛帳本的同步更新 */
+      /* 信用紀錄／計畫跟著帳戶走：帳戶被刪就一起刪，改掛帳本的同步更新 */
       state.loans=(state.loans||[]).filter(function(e){
         var a=accountById(e.accountId);
         if(!a)return false;

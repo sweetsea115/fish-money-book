@@ -68,6 +68,71 @@ function dayTotals(ledgerId,date){
   return {income:inc,expense:exp};
 }
 
+/* ---------------- 欄位說明「？」hint ----------------
+   設定／編輯表單的說明與範例不佔版面：收進標題後面的「？」，
+   點按以約 0.3 秒淡入顯示浮層，再點一次、點外面、捲動或 Esc 關閉。
+   浮層 pointer-events:none，不會擋住欄位操作，點到它等於點外面。
+   用法：hintBtn("說明文字","欄位名")，或 fieldHead("inputId","標題","說明")。 */
+function hintBtn(text,label){
+  if(!text)return "";
+  return '<button type="button" class="hint-btn" data-hint="'+esc(text)+
+    '" aria-label="說明'+(label?"："+esc(label):"")+'" aria-expanded="false">？</button>';
+}
+function fieldHead(forId,label,hint){
+  return '<div class="field-head"><label'+(forId?' for="'+forId+'"':"")+">"+label+"</label>"+
+    hintBtn(hint,label.replace(/<[^>]*>/g,""))+"</div>";
+}
+var hintPopEl=null,hintBtnEl=null;
+function closeHint(){
+  if(hintPopEl&&hintPopEl.parentNode)hintPopEl.parentNode.removeChild(hintPopEl);
+  hintPopEl=null;
+  if(hintBtnEl){
+    hintBtnEl.classList.remove("on");
+    hintBtnEl.setAttribute("aria-expanded","false");
+    hintBtnEl.removeAttribute("aria-describedby");
+    hintBtnEl=null;
+  }
+}
+function openHint(btn){
+  closeHint();
+  var text=btn.getAttribute("data-hint");
+  if(!text)return;
+  var pop=document.createElement("div");
+  pop.className="hint-pop";pop.id="hintPop";pop.setAttribute("role","tooltip");
+  pop.textContent=text;
+  document.body.appendChild(pop);
+  hintPopEl=pop;hintBtnEl=btn;
+  btn.classList.add("on");
+  btn.setAttribute("aria-expanded","true");
+  btn.setAttribute("aria-describedby","hintPop");
+  /* 先量大小再定位：下方放得下就放下方，太靠底就翻到上方；
+     左右夾在畫面內，箭頭對準「？」 */
+  var r=btn.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight;
+  var below=r.bottom+h+14<=window.innerHeight||r.top<h+14;
+  var left=Math.max(12,Math.min(r.left+r.width/2-w/2,window.innerWidth-w-12));
+  pop.style.left=left+"px";
+  pop.style.top=(below?r.bottom+9:r.top-h-9)+"px";
+  pop.style.setProperty("--hint-arrow",
+    Math.max(16,Math.min(r.left+r.width/2-left,w-16))+"px");
+  pop.classList.add(below?"below":"above");
+  void pop.offsetWidth; /* 強制 reflow，淡入動畫才會跑 */
+  pop.classList.add("show");
+}
+document.addEventListener("click",function(ev){
+  var btn=ev.target.closest?ev.target.closest(".hint-btn"):null;
+  if(btn){
+    ev.preventDefault();ev.stopPropagation();
+    if(hintBtnEl===btn)closeHint();else openHint(btn);
+  }else if(hintPopEl)closeHint();
+});
+document.addEventListener("scroll",function(){if(hintPopEl)closeHint()},true);
+window.addEventListener("resize",function(){if(hintPopEl)closeHint()});
+document.addEventListener("keydown",function(ev){
+  if(ev.key==="Escape"&&hintPopEl){
+    ev.preventDefault();ev.stopImmediatePropagation();closeHint();
+  }
+});
+
 /* ---------------- UI state ---------------- */
 var ui={
   view:"game",
@@ -77,6 +142,7 @@ var ui={
   chartMonth:currentPeriodKey(),chartKind:"expense",chartMode:"month",chartYear:+currentPeriodKey().slice(0,4),
   chartLevel:"parent",chartDrills:{},
   gameTab:"room",gameRoom:"main",gameTheme:-1,gameCat:"all",gameSearch:"",
+  gameShopPage:"menu",gameShopFilter:"theme",
   gameShopLimit:60,gameCatalogTheme:0,gameSel:null,gameEdit:false,radialPos:null,gameSpeech:null,
   accountEdit:false,accountDetail:null,accountMonth:null,loanPerson:null,loanPlanId:null,
   investAccountId:null,investSymbol:null
@@ -163,17 +229,31 @@ function renderChrome(){
   updateStorageBanner();
 }
 function render(opts){
+  /* 每一層都保護：任何一頁或 3D 出錯都不能讓整頁停在舊畫面、
+     點什麼都沒反應。出錯的頁面換成可離開的提示卡，
+     下方導覽列照常能切去其他頁，資料不動。 */
+  closeHint();
   var keepY=(opts&&typeof opts.scrollY==="number")?opts.scrollY
     :(opts&&opts.keepScroll)?window.scrollY:0;
-  disposeRoom3D();
-  renderChrome();
+  try{disposeRoom3D()}catch(e){}
+  try{renderChrome()}catch(e){if(window.console)console.warn(e)}
   var app=$("#app");
   var views={calendar:viewCalendar,list:viewList,charts:viewCharts,accounts:viewAccounts,investment:viewInvestment,
     budgets:viewBudgets,theme:viewTheme,sealAccount:viewSealAccount,investmentFee:viewInvestmentFee,recurring:viewRecurring,manage:viewManage,sync:viewSync,more:viewMore,
     game:viewGame,tasks:viewTasks};
-  app.innerHTML=(views[ui.view]||viewGame)();
+  try{
+    app.innerHTML=(views[ui.view]||viewGame)();
+  }catch(e){
+    if(window.console)console.warn(e);
+    app.innerHTML='<div class="card"><h2>😿 這一頁剛才載入失敗</h2>'+
+      '<p class="muted">你的資料沒有被動到。先切去其他頁面照常記帳，'+
+      '或重新整理一次；如果一直出現，把下面這行截圖給 Muse 看。</p>'+
+      '<p class="small muted">'+esc(String(e&&e.message||e))+'</p>'+
+      '<div class="row wrap"><button class="btn" data-action="goto" data-view="calendar">去行事曆記帳</button>'+
+      '<button class="btn ghost" data-action="goto" data-view="more">去設定</button></div></div>';
+  }
   window.scrollTo(0,keepY);
-  startRoom();
+  try{startRoom()}catch(e){if(window.console)console.warn(e)}
 }
 function goto(view){ui.view=view;ui.settingItem=null;ui.gameSel=null;ui.gameEdit=false;ui.accountEdit=false;ui.accountDetail=null;ui.accountMonth=null;ui.loanPerson=null;ui.loanPlanId=null;
   if(view==="investment"){ui.investAccountId=null;ui.investSymbol=null}

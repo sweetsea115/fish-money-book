@@ -17,19 +17,47 @@ function advanceDate(dateStr,freq,interval){
   else if(freq==="yearly")d.setFullYear(d.getFullYear()+interval);
   return fmtDate(d);
 }
+/* 假日調整：到期日落在週六日或假日清單（設定 → 投資設定的交割假日清單）時，
+   early 提前到前一營業日、late 順延到下一營業日、none 不調整。
+   紀錄日期用調整後的日期；nextDate 仍存原定日期，之後的期別才不會跟著漂移。 */
+var HOLIDAY_ADJUST_LABEL={none:"不調整",early:"假日提前",late:"假日順延"};
+function adjustHolidayDate(dateStr,mode){
+  if(mode!=="early"&&mode!=="late")return dateStr;
+  var holidays=(typeof settlementHolidays==="function")?settlementHolidays():{};
+  var d=parseDate(dateStr),step=mode==="early"?-1:1,guard=0;
+  while(guard++<31){
+    var dow=d.getDay();
+    if(dow!==0&&dow!==6&&!holidays[fmtDate(d)])break;
+    d.setDate(d.getDate()+step);
+  }
+  return fmtDate(d);
+}
+function recurringAdvanceDays(r){
+  var n=parseInt(r&&r.advanceDays,10);
+  return (n>=0&&n<=31)?n:0;
+}
+/* 週期收支欄位（新欄位舊存檔沒有，全部給預設值）：
+   byPeriods 按期數（true 時看 totalPeriods 總期數、記滿自動停用，不看 endDate）、
+   donePeriods 已記期數、holidayAdjust 假日調整、advanceDays 提前幾天自動產生
+   （紀錄日期仍是到期日，只是提早出現；0 = 到期當天）。 */
 function generateRecurring(){
   var today=todayStr(),made=0;
   state.recurring.forEach(function(r){
     if(!r.active)return;
     var guard=0;
-    while(r.nextDate<=today&&guard<366){
+    while(guard<2000){
       guard++;
-      if(r.endDate&&r.nextDate>r.endDate){r.active=false;break}
+      if(r.byPeriods){
+        if((+r.donePeriods||0)>=(+r.totalPeriods||0)){r.active=false;break}
+      }else if(r.endDate&&r.nextDate>r.endDate){r.active=false;break}
+      var dueDate=adjustHolidayDate(r.nextDate,r.holidayAdjust);
+      /* 還沒到「到期日－提前天數」就先不產生 */
+      if(addDays(dueDate,-recurringAdvanceDays(r))>today)break;
       var txId="tx_"+r.id+"_"+r.nextDate;
       if(!state.transactions.some(function(t){return t.id===txId})){
         var ledger=ledgerById(r.ledgerId),acc=accountById(r.accountId),toAcc=accountById(r.toAccountId);
         if(acc){
-          var tx={id:txId,ledgerId:r.ledgerId,type:r.type,date:r.nextDate,
+          var tx={id:txId,ledgerId:r.ledgerId,type:r.type,date:dueDate,
             amount:r.amount,currency:r.currency,categoryId:r.categoryId,
             accountId:r.accountId,toAccountId:r.toAccountId||null,
             toAmount:(r.type==="transfer"&&toAcc)?round2(convert(r.amount,r.currency,toAcc.currency)):null,
@@ -39,19 +67,32 @@ function generateRecurring(){
           tx.imported=true;state.transactions.push(tx);made++;
         }
       }
+      r.donePeriods=(+r.donePeriods||0)+1;
       r.nextDate=advanceDate(r.nextDate,r.frequency,r.interval||1);
-      if(r.endDate&&r.nextDate>r.endDate){/* 下一輪迴圈會停用 */}
+      if(r.byPeriods&&r.donePeriods>=(+r.totalPeriods||0))r.active=false;
     }
   });
   return made;
 }
+/* 一次檢查全部自動補齊：週期收支＋信用分期／貸款計畫（02-loans.js）。
+   回傳 {recurring,loan,total}，各呼叫端自己組提示文字。 */
+function generateAutoEntries(){
+  var rec=0,loan=0;
+  try{rec=generateRecurring()}catch(e){if(window.console)console.warn(e)}
+  try{loan=generateLoanPlanPayments()}catch(e){if(window.console)console.warn(e)}
+  return {recurring:rec,loan:loan,total:rec+loan};
+}
 
 /* ---------------- export / import / rates ---------------- */
+/* 明細頁有搜尋／月份／類型篩選時，只匯出畫面上顯示的那批；
+   從其他頁（設定備份）匯出或明細沒篩選時，維持匯出整個帳本。 */
 function exportCSV(){
   var ledger=activeLedger();
+  var filtered=ui.view==="list"&&(ui.search.trim()||ui.listMonth!=="all"||ui.listType!=="all");
+  var list=filtered?filteredListTx(ledger):sortedTx(ledgerTx(ledger.id));
   var head=["日期","類型","大類別","分類","金額","幣別","基準金額("+ledger.baseCurrency+")","帳戶","轉入帳戶","備註","標籤"];
   var lines=[head.join(",")];
-  sortedTx(ledgerTx(ledger.id)).forEach(function(t){
+  list.forEach(function(t){
     var topCat=t.type==="transfer"?null:topCategoryOf(t.categoryId);
     var row=[t.date,{expense:"支出",income:"收入",transfer:"轉帳"}[t.type],
       topCat?topCat.name:"",t.type==="transfer"?"":txTitle(t),t.amount,t.currency,t.baseAmount,
@@ -59,8 +100,8 @@ function exportCSV(){
       t.note||"",(t.tags||[]).join(" ")];
     lines.push(row.map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(","));
   });
-  downloadFile("fish-money-book-"+ledger.name+"-"+todayStr()+".csv","﻿"+lines.join("\r\n"),"text/csv;charset=utf-8");
-  toast("CSV 已匯出");
+  downloadFile("fish-money-book-"+ledger.name+(filtered?"-篩選":"")+"-"+todayStr()+".csv","﻿"+lines.join("\r\n"),"text/csv;charset=utf-8");
+  toast(filtered?"已匯出目前顯示的 "+list.length+" 筆 CSV":"CSV 已匯出（共 "+list.length+" 筆）");
 }
 function exportJSON(){
   downloadFile("fish-money-book-backup-"+todayStr()+".json",JSON.stringify(state,null,2),"application/json");
@@ -484,9 +525,10 @@ function openCsvImportPreview(ctx){
       esc(fmtMoney(r.amount,r.currency))+"</b></div>";
   }).join("");
   var catSection=ctx.kind==="transfer"
-    ?'<p class="small muted" style="margin-top:14px">轉帳紀錄不需要分類，會直接建立「轉出帳戶 → 轉入帳戶」的轉帳；跨幣別時轉出、轉入金額會照 CSV 的數字各自保留。</p>'
-    :"<h3 style=\"margin-top:16px\">將自動建立的分類（大類別 "+(ctx.newParents?ctx.newParents.length:0)+" 個、小類別 "+ctx.newCats.length+" 個）</h3>"+
-      '<p class="small muted" style="margin:0 0 8px">CSV 的「大類別」會建成大類別、「類別」建成它底下的小類別，之後圖表就能依大類別看花費。沒有大類別的類別會放到「未分類」底下，不會自己變成大類別。</p>'+catHtml;
+    ?'<h3 style="margin-top:16px">轉帳分類'+
+      hintBtn("轉帳紀錄不需要分類，會直接建立「轉出帳戶 → 轉入帳戶」的轉帳；跨幣別時轉出、轉入金額會照 CSV 的數字各自保留。房貸這類轉帳匯入後會正確扣轉出帳戶、加轉入帳戶，不會被算成支出。","轉帳分類")+"</h3>"
+    :"<h3 style=\"margin-top:16px\">將自動建立的分類（大類別 "+(ctx.newParents?ctx.newParents.length:0)+" 個、小類別 "+ctx.newCats.length+" 個）"+
+      hintBtn("CSV 的「大類別」會建成大類別、「類別」建成它底下的小類別，之後圖表就能依大類別看花費。沒有大類別的類別會放到「未分類」底下，不會自己變成大類別。","將自動建立的分類")+"</h3>"+catHtml;
   openModal("<h2>📥 匯入天天記帳"+(ctx.kind==="transfer"?"轉帳":"")+
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>'+
     '<p class="small muted" style="margin:0">'+esc(ctx.fileName)+" · 共 "+ctx.totalRows+" 列，先確認再寫入，不會直接覆蓋任何資料。</p>"+
@@ -498,16 +540,20 @@ function openCsvImportPreview(ctx){
     '<p class="small" id="csvImpStats" style="margin:0 0 4px;line-height:1.7">'+
       csvStatsHtml(stats)+"</p>"+
     issueHtml+
-    '<div class="field" style="margin-top:12px"><label for="csvLedger">匯入到哪個帳本</label>'+
+    '<div class="field" style="margin-top:12px">'+fieldHead("csvLedger","匯入到哪個帳本",
+      "匯入的紀錄與新建帳戶都會進這個帳本。先預覽筆數與帳戶對應，確認才寫入，不會直接覆蓋任何資料。")+
       '<select id="csvLedger" aria-label="匯入到哪個帳本">'+ledgerOptions(importLedger.id)+"</select></div>"+
-    "<h3>帳戶對應</h3>"+(accHtml||'<p class="small muted">沒有可匯入的紀錄。</p>')+
-    '<p class="small muted">新建帳戶的期初餘額為 0，餘額會依匯入的歷史紀錄計算；若和實際餘額有差，匯入後到「帳戶」調整期初餘額即可。</p>'+
+    "<h3>帳戶對應"+
+    hintBtn("CSV 裡的每個帳戶對應到記帳本的哪個帳戶；選建立新帳戶的話，期初餘額為 0，餘額依匯入的歷史紀錄計算，若和實際餘額有差，匯入後到「帳戶」調整期初餘額即可。","帳戶對應")+
+    "</h3>"+(accHtml||'<p class="small muted">沒有可匯入的紀錄。</p>')+
     catSection+
-    '<label class="radio-card" style="margin-top:14px"><input type="checkbox" id="csvSkipDup"'+(ctx.skipDup!==false?" checked":"")+'>'+
-      "<span><b>略過重複紀錄</b><span>用 UUID 判斷（沒有 UUID 時用日期＋金額＋帳戶＋分類／轉入帳戶＋備註比對），同一份檔案重複匯入不會變兩筆；已匯入的紀錄不會被更新。</span></span></label>"+
+    '<div class="radio-card" style="margin-top:14px"><label class="rc-main"><input type="checkbox" id="csvSkipDup" aria-label="略過重複紀錄"'+(ctx.skipDup!==false?" checked":"")+'>'+
+      "<b>略過重複紀錄</b></label>"+
+      hintBtn("用 UUID 判斷（沒有 UUID 時用日期＋金額＋帳戶＋分類／轉入帳戶＋備註比對），同一份檔案重複匯入不會變兩筆；已匯入的紀錄不會被更新。匯入的紀錄不算每日任務、不送金幣，但餘額與圖表照常計算。","略過重複紀錄")+"</div>"+
     (ctx.kind==="transfer"?""
-      :'<label class="radio-card"><input type="checkbox" id="csvParentTag"'+(ctx.parentTag?" checked":"")+'>'+
-        "<span><b>另外把大類別加為標籤</b><span>大類別已經會建成真正的分類層級；勾選會再加上 #必要 這類標籤。</span></span></label>")+
+      :'<div class="radio-card"><label class="rc-main"><input type="checkbox" id="csvParentTag" aria-label="另外把大類別加為標籤"'+(ctx.parentTag?" checked":"")+'>'+
+        "<b>另外把大類別加為標籤</b></label>"+
+        hintBtn("大類別已經會建成真正的分類層級；勾選會再加上 #必要 這類標籤。","另外把大類別加為標籤")+"</div>")+
     (ctx.otherMemberCount?'<p class="small muted">成員不是「自己」的有 '+ctx.otherMemberCount+" 筆，會加上「成員:名字」標籤保留。</p>":"")+
     (sample?'<h3 style="margin-top:16px">前幾筆預覽</h3><div class="imp-sample">'+sample+"</div>":"")+
     '<div class="actions"><button class="btn ghost" data-action="close-modal">取消</button>'+
@@ -717,10 +763,11 @@ function applyImportedState(obj,sourceLabel){
   if(!state.ledgers.some(function(l){return l.id===state.settings.activeLedgerId}))
     state.settings.activeLedgerId=state.ledgers[0].id;
   ui.month=currentPeriodKey();ui.selectedDate=todayStr();ui.chartMonth=ui.month;ui.accountMonth=null;ui.accountDetail=null;ui.loanPerson=null;ui.loanPlanId=null;ui.chartDrills={};
-  var made=generateRecurring();
+  var auto=generateAutoEntries();
   commit();
   if(applyAutoStockPrices())render({keepScroll:true});
-  toast(sourceLabel+"完成"+(made?"，補記 "+made+" 筆週期收支":""));
+  toast(sourceLabel+"完成"+(auto.total?"，自動補齊 "+auto.total+" 筆"+
+    (auto.loan?"（含信用計畫 "+auto.loan+" 期）":""):""));
 }
 function updateRatesOnline(){
   toast("正在取得最新匯率…");

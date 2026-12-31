@@ -34,9 +34,9 @@ var CURRENCIES = [
 var PALETTE = ["#f2604c","#0e7c86","#e8930c","#1d9e75","#7c6bd9","#e5639e","#4a90d9","#8a6d3b","#5b8c5a","#c94f7c","#3aa6b9","#f2a03d"];
 
 /* 帳戶類型與圖示：圖示一律跟隨類型（現金💵 銀行🏦 信用卡💳 電子錢包👛
-   投資📈 理財🐷 借貸🧾 其他🧺），不再讓每個帳戶自訂圖示，避免類型改了圖示沒跟上。
-   借貸帳戶一個就夠：裡面依對象分人，欠誰、借誰一眼看得出來（見下方借貸 helpers）。 */
-var ACCOUNT_TYPES={cash:"現金",bank:"銀行",credit:"信用卡",ewallet:"電子錢包",investment:"投資",finance:"理財",loan:"借貸",other:"其他"};
+   投資📈 理財🐷 信用🧾 其他🧺），不再讓每個帳戶自訂圖示，避免類型改了圖示沒跟上。
+   信用帳戶一個就夠：裡面依對象分人，欠誰、借誰一眼看得出來（見下方信用 helpers）。 */
+var ACCOUNT_TYPES={cash:"現金",bank:"銀行",credit:"信用卡",ewallet:"電子錢包",investment:"投資",finance:"理財",loan:"信用",other:"其他"};
 var ACCOUNT_TYPE_ORDER=["cash","bank","credit","ewallet","investment","finance","loan","other"];
 var ACCOUNT_TYPE_ICONS={cash:"💵",bank:"🏦",credit:"💳",ewallet:"👛",investment:"📈",finance:"🐷",loan:"🧾",other:"🧺"};
 function accountTypeKey(a){return a&&ACCOUNT_TYPES[a.type]?a.type:"other"}
@@ -387,7 +387,8 @@ function freshGame(welcomeTxCount){
     tickets:5+Math.floor(Math.min(n,100)/10),
     hearts:0,
     owned:{"t0_wallpaper_0":1,"t0_floor_0":1,"t0_bed_0":1,"t0_rug_0":1,"t0_table_0":1,
-           "t0_chair_0":1,"t0_plant_0":1,"t0_lamp_0":1,"t0_cattree_0":1},
+           "t0_chair_0":1,"t0_plant_0":1,"t0_lamp_0":1,"t0_cattree_0":1,
+           "t0_window_1":2,"dx_wreath_green":1},
     placed:{
       main:[
         {uid:"st_rug",id:"t0_rug_0",x:3,y:3,flip:false},
@@ -396,13 +397,15 @@ function freshGame(welcomeTxCount){
         {uid:"st_chair",id:"t0_chair_0",x:5,y:4,flip:false},
         {uid:"st_plant",id:"t0_plant_0",x:7,y:0,flip:false},
         {uid:"st_lamp",id:"t0_lamp_0",x:2,y:0,flip:false},
-        {uid:"st_cat",id:"t0_cattree_0",x:6,y:1,flip:false}
+        {uid:"st_cat",id:"t0_cattree_0",x:6,y:1,flip:false},
+        {uid:"st_window",id:"t0_window_1",wall:0,slot:3,flip:false,rot:0}
       ],
-      attic:[],garden:[]
+      attic:[{uid:"st_window_attic",id:"t0_window_1",wall:0,slot:3,flip:false,rot:0}],
+      garden:[]
     },
     surfaces:{
-      main:{wall:"t0_wallpaper_0",floor:"t0_floor_0"},
-      attic:{wall:"t0_wallpaper_0",floor:"t0_floor_0"},
+      main:{wall:"t0_wallpaper_0",floor:"t0_floor_0",wainscot:"default"},
+      attic:{wall:"t0_wallpaper_0",floor:"t0_floor_0",wainscot:"default"},
       garden:{wall:null,floor:null}
     },
     roomsUnlocked:["main"],
@@ -410,7 +413,8 @@ function freshGame(welcomeTxCount){
     rewardDate:"",rewardCount:0,
     lastPetDate:"",lastPlaceDate:"",
     wishClaimedMonth:"",savingsTierClaimed:0,themeBonus:{},gachaPity:0,
-    care:{date:"",feed:0,water:0,play:0}
+    care:{date:"",feed:0,water:0,play:0},
+    doorDecor:{main:"dx_wreath_green"},decorV:1
   };
 }
 /* freshGame() 已移到 01-core.js（載入存檔時就要用，見該檔說明） */
@@ -420,6 +424,7 @@ function ensureGame(s){
     return s.game;
   }
   var d=freshGame(0),g=s.game;
+  var needDecorMigrate=g.decorV===undefined; /* 舊存檔還沒有 decorV，先記下來再補預設值 */
   Object.keys(d).forEach(function(k){if(g[k]===undefined)g[k]=d[k]});
   if(!g.placed||typeof g.placed!=="object")g.placed={main:[],attic:[],garden:[]};
   if(!g.surfaces||typeof g.surfaces!=="object")g.surfaces={};
@@ -434,6 +439,32 @@ function ensureGame(s){
     if(!g.surfaces[roomId])g.surfaces[roomId]={wall:null,floor:null};
   });
   if(!g.owned||typeof g.owned!=="object")g.owned={};
+  if(!g.doorDecor||typeof g.doorDecor!=="object")g.doorDecor={};
+  roomIds.forEach(function(roomId){
+    if(g.surfaces[roomId]&&g.surfaces[roomId].wainscot===undefined)
+      g.surfaces[roomId].wainscot="default";
+  });
+  /* 舊存檔遷移：原本寫死在場景裡的預設窗（主房間拱窗＋閣樓圓窗）與門上花圈，
+     轉成真的家具——窗戶變成已擺放的拱窗家具（可收回/移動/換牆，陽光跟著窗走），
+     花圈變成已擁有並掛在門上的門掛飾。牆面格滿了就只進背包，不會消失。 */
+  if(needDecorMigrate){
+    ["main","attic"].forEach(function(roomId){
+      g.owned["t0_window_1"]=(g.owned["t0_window_1"]||0)+1;
+      var taken={};
+      g.placed[roomId].forEach(function(p){
+        if(p.wall!==undefined)taken[(p.wall||0)+":"+((p.slot||0))]=true;
+      });
+      var spot=null;
+      [[0,3],[0,2],[0,1],[0,0],[1,3],[1,2],[1,1],[1,0]].forEach(function(ws){
+        if(!spot&&!taken[ws[0]+":"+ws[1]])spot=ws;
+      });
+      if(spot)g.placed[roomId].push({uid:"mig_window_"+roomId,id:"t0_window_1",
+        wall:spot[0],slot:spot[1],flip:false,rot:0});
+    });
+    if(!g.owned["dx_wreath_green"])g.owned["dx_wreath_green"]=1;
+    if(g.doorDecor.main===undefined)g.doorDecor.main="dx_wreath_green";
+    g.decorV=1;
+  }
   if(!g.care||typeof g.care!=="object")g.care={date:"",feed:0,water:0,play:0};
   if(typeof g.gachaPity!=="number"||g.gachaPity<0)g.gachaPity=0;
   if(!Array.isArray(g.roomsUnlocked)||!g.roomsUnlocked.length)g.roomsUnlocked=["main"];
@@ -452,7 +483,7 @@ function seedState(){
       {id:uid("acc"),ledgerId:ledgerId,name:"銀行帳戶",type:"bank",currency:"TWD",opening:0,icon:"🏦",color:"#4a90d9",archived:false,includeInAssets:true},
       {id:uid("acc"),ledgerId:ledgerId,name:"信用卡",type:"credit",currency:"TWD",opening:0,icon:"💳",color:"#7c6bd9",archived:false,includeInAssets:true},
       {id:uid("acc"),ledgerId:ledgerId,name:"電子錢包",type:"ewallet",currency:"TWD",opening:0,icon:"👛",color:"#e8930c",archived:false,includeInAssets:true},
-      {id:uid("acc"),ledgerId:ledgerId,name:"借貸",type:"loan",currency:"TWD",opening:0,icon:"🧾",color:"#e8930c",archived:false,includeInAssets:true}
+      {id:uid("acc"),ledgerId:ledgerId,name:"信用",type:"loan",currency:"TWD",opening:0,icon:"🧾",color:"#e8930c",archived:false,includeInAssets:true}
     ],
     categories:cats,transactions:[],budgets:[],recurring:[],rates:rates,game:freshGame(0),
     investments:[],loans:[],loanPlans:[],stockPrices:{},
@@ -490,6 +521,8 @@ function migrateAccountLedgers(s){
     bump(t.accountId,t.ledgerId);bump(t.settlementAccountId,t.ledgerId)});
   var changed=false;
   s.accounts.forEach(function(a){
+    /* 類型改名：舊版預設名稱「借貸」的信用帳戶跟著改名（自己取的名字不動） */
+    if(a.type==="loan"&&a.name==="借貸"){a.name="信用";changed=true}
     var icon=accountIcon(a);
     if(a.icon!==icon){a.icon=icon;changed=true}
     if(valid[a.ledgerId])return;
@@ -529,6 +562,12 @@ try{
   else if(darkMq.addListener)darkMq.addListener(function(){applyAppTheme()});
 }catch(e){}
 function parseStoredState(raw){
+  /* 整段保護：存檔形狀再怪也不能在載入時丟例外，
+     否則 state 沒建立、後面每個按鈕都點不動。失敗回 null，
+     走 loadState 的保護路徑（保留原資料、畫面先用種子開始）。 */
+  try{return parseStoredStateInner(raw)}catch(e){return null}
+}
+function parseStoredStateInner(raw){
   var s;
   try{s=JSON.parse(raw)}catch(e){return null}
   if(!s||!Array.isArray(s.ledgers))return null;
@@ -623,7 +662,7 @@ function restoreFromIDB(){
     if((s.updatedAt||0)>(state.updatedAt||0)){
       state=s;storageProtect=false;applyAppTheme();
       var made=0;
-      try{made=generateRecurring()}catch(e){}
+      try{made=generateAutoEntries().total}catch(e){}
       if(made>0){state.settings.dirty=true;state.updatedAt=Date.now()}
       applyAutoStockPrices();
       saveLocal();render();

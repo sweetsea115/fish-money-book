@@ -1,10 +1,10 @@
 "use strict";
 /* ============================================================
-   assets/js/02-loans.js（2/11）— 借貸帳戶（一個帳戶裡分人）、分期/房貸信貸還款計畫、accountBalance/totalAssets。
+   assets/js/02-loans.js（2/11）— 信用帳戶（一個帳戶裡分人）、分期/房貸信貸還款計畫、accountBalance/totalAssets。
    載入順序就是檔名編號順序，不要調換；全部檔案共用全域變數。
    ============================================================ */
-/* ---------------- 借貸帳戶（一個帳戶裡分人） ----------------
-   借貸紀錄存在 state.loans，每筆掛在借貸帳戶底下並標對象（person），
+/* ---------------- 信用帳戶（一個帳戶裡分人） ----------------
+   信用紀錄存在 state.loans，每筆掛在信用帳戶底下並標對象（person），
    不用為了不同人開一堆帳戶。對象餘額：正 = 他欠我（應收），負 = 我欠他（應付）。
    四種紀錄：
    - borrow 欠款登記：只登記我欠他多少，先不扣我的錢（有拿到現金可選入帳帳戶）；
@@ -13,8 +13,8 @@
    - repay  還款：從選的帳戶扣款還給對方，不算支出；可部分還款。
    - collect 收回：對方還錢回到選的帳戶，不算收入；可部分收回。
    現金進出同步一筆轉帳（帶 loanEntryId 標記），所以行事曆／明細看得到錢的流向，
-   但轉帳不進收支圖表與預算；借貸帳戶本身的餘額只看分人淨額，不看轉帳，
-   避免重複計算。借貸帳戶不出現在一般記帳的帳戶選單裡，只能從借貸頁操作。 */
+   但轉帳不進收支圖表與預算；信用帳戶本身的餘額只看分人淨額，不看轉帳，
+   避免重複計算。信用帳戶不出現在一般記帳的帳戶選單裡，只能從信用頁操作。 */
 var LOAN_KINDS={
   borrow:{label:"欠款登記",icon:"🔴"},
   lend:{label:"借出",icon:"🟢"},
@@ -39,7 +39,7 @@ function loanPersonBalance(accountId,person){
   });
   return round2(bal);
 }
-/* 借貸帳戶彙總：應收（別人欠我總和）、應付（我欠別人總和）、淨額、分人清單 */
+/* 信用帳戶彙總：應收（別人欠我總和）、應付（我欠別人總和）、淨額、分人清單 */
 function loanSummary(acc){
   var byPerson={},order=[];
   loanEntries(acc.id).forEach(function(e){
@@ -77,14 +77,14 @@ function loanBalanceLabel(balance,currency){
 }
 /* 現金同步轉帳的標題（明細／行事曆顯示） */
 function loanTxTitle(e){
-  if(!e)return "借貸";
+  if(!e)return "信用";
   if(e.kind==="borrow")return "向"+e.person+"借入";
   if(e.kind==="lend")return "借給"+e.person;
   if(e.kind==="repay")return "還款給"+e.person;
   return e.person+"還款收回";
 }
-/* 依借貸紀錄重建現金同步轉帳；沒選現金帳戶（只登記）就不產生轉帳。
-   金額以借貸帳戶幣別為準，現金帳戶不同幣別時用目前匯率換算。 */
+/* 依信用紀錄重建現金同步轉帳；沒選現金帳戶（只登記）就不產生轉帳。
+   金額以信用帳戶幣別為準，現金帳戶不同幣別時用目前匯率換算。 */
 /* 利息的收支分類：還款利息是支出（貸款利息，沒有就建在居住生活底下），
    收回利息是收入（利息）。本金部分永遠是轉帳，不進收支圖表。 */
 function loanInterestCategory(kind){
@@ -120,7 +120,7 @@ function syncLoanTx(entry,acc){
   var amt=round2(+entry.amount||0);
   var interest=round2(+entry.interestPart||0);
   var cashAmt=round2(convert(amt,acc.currency,cash.currency));
-  /* 錢離開我：借出、還款（現金 → 借貸）；錢回到我：借入入帳、收回（借貸 → 現金） */
+  /* 錢離開我：借出、還款（現金 → 信用）；錢回到我：借入入帳、收回（信用 → 現金） */
   var out=(entry.kind==="lend"||entry.kind==="repay");
   if(amt>0){
     var tx={
@@ -133,7 +133,7 @@ function syncLoanTx(entry,acc){
       baseAmount:round2(convert(amt,acc.currency,base)),
       note:loanTxTitle(entry)+(entry.planId&&entry.installmentNo
         ?"・第 "+entry.installmentNo+" 期本金":"")+(entry.note?"・"+entry.note:""),
-      tags:["借貸"],loanEntryId:entry.id,
+      tags:["信用"],loanEntryId:entry.id,
       createdAt:entry.createdAt||Date.now(),updatedAt:Date.now()
     };
     state.transactions.push(tx);
@@ -151,7 +151,7 @@ function syncLoanTx(entry,acc){
       baseAmount:round2(convert(interest,acc.currency,base)),
       note:entry.person+"利息"+(entry.installmentNo
         ?"・第 "+entry.installmentNo+" 期":"")+(entry.note?"・"+entry.note:""),
-      tags:["借貸","利息"],loanEntryId:entry.id,
+      tags:["信用","利息"],loanEntryId:entry.id,
       createdAt:entry.createdAt||Date.now(),updatedAt:Date.now()
     };
     state.transactions.push(itx);
@@ -159,7 +159,7 @@ function syncLoanTx(entry,acc){
   }
 }
 /* ---------------- 分期／貸款還款計畫（房貸・信貸算法） ----------------
-   計畫掛在借貸帳戶底下、依對象分人（例如「銀行」房貸、「小華」借出分期）。
+   計畫掛在信用帳戶底下、依對象分人（例如「銀行」房貸、「小華」借出分期）。
    direction：owe = 我欠他（房貸／信貸，我繳款），owed = 他欠我（借出分期，他還我）。
    建立計畫時同步一筆本金紀錄（owe→borrow 欠款登記、owed→lend 借出），
    所以分人餘額就是剩餘本金；每期繳款是一筆 repay／collect，
@@ -240,8 +240,48 @@ function loanPlanStatus(plan){
     totalPayment:round2((+plan.principal||0)+totalInterest),
     done:!next};
 }
+/* 分期／貸款計畫自動補齊：advanceDays = 提前幾天自動記該期（0 = 到期當天，
+   舊存檔沒有這個欄位就是 0）。開啟程式／儲存計畫／匯入後檢查，
+   到期前 advanceDays 天內、還沒繳的期別自動建立 repay／collect 紀錄
+   （日期記到期日、本金利息照計畫表拆、現金帳戶用計畫設定的），不用手按繳期。
+   防重複：已繳期別（paidNos）跳過；手動刪掉自動產生的那期會記進
+   plan.skipAutoNos，之後不會再自動補回來（想補就手按繳期）。 */
+function loanPlanAdvanceDays(plan){
+  var n=parseInt(plan&&plan.advanceDays,10);
+  return (n>=0&&n<=31)?n:0;
+}
+function generateLoanPlanPayments(){
+  var today=todayStr(),made=0;
+  if(!Array.isArray(state.loans))state.loans=[];
+  (state.loanPlans||[]).forEach(function(plan){
+    var acc=accountById(plan.accountId);
+    if(!acc)return;
+    var st=loanPlanStatus(plan);
+    var skip=plan.skipAutoNos||{};
+    var adv=loanPlanAdvanceDays(plan);
+    st.rows.forEach(function(row){
+      if(st.paidNos[row.no]||skip[row.no])return;
+      if(addDays(row.date,-adv)>today)return;
+      var e={
+        id:uid("loan"),createdAt:Date.now(),
+        accountId:acc.id,ledgerId:acc.ledgerId,person:plan.person,
+        kind:plan.direction==="owed"?"collect":"repay",
+        amount:row.principal,paymentAmount:row.payment,
+        interestPart:row.interest,
+        planId:plan.id,installmentNo:row.no,
+        date:row.date,dueDate:null,
+        cashAccountId:plan.cashAccountId||null,
+        note:"",auto:true,updatedAt:Date.now()
+      };
+      state.loans.push(e);
+      syncLoanTx(e,acc);
+      made++;
+    });
+  });
+  return made;
+}
 /* 投資帳戶餘額 = 股票市值 + 未投資現金（期初／手動轉入扣掉買進、加上賣出回收）；
-   借貸帳戶餘額 = 應收－應付淨額（期初淨額＋分人餘額）；
+   信用帳戶餘額 = 應收－應付淨額（期初淨額＋分人餘額）；
    其他帳戶沒有股票交易時就等於一般帳戶餘額，舊資料不受影響。 */
 function accountBalance(acc){
   if(acc&&acc.type==="loan")return loanSummary(acc).net;

@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   assets/js/07-views.js（7/11）— 各頁面畫面：行事曆、明細、圖表、帳戶、借貸頁、投資頁、預算、週期、管理、設定、同步頁。
+   assets/js/07-views.js（7/11）— 各頁面畫面：行事曆、明細、圖表、帳戶、信用頁、投資頁、預算、週期、管理、設定、同步頁。
    載入順序就是檔名編號順序，不要調換；全部檔案共用全域變數。
    ============================================================ */
 /* ---------------- calendar view ---------------- */
@@ -624,13 +624,13 @@ function viewAccountDetail(acc){
   '<section class="card">'+(monthRows||'<div class="empty"><span class="big">🐠</span>這個帳戶還沒有紀錄</div>')+
     openingRow+"</section>";
 }
-/* ---------------- 借貸帳戶頁面（分人） ---------------- */
+/* ---------------- 信用帳戶頁面（分人） ---------------- */
 function loanPersonRow(acc,p){
   var cls=p.balance>0?"owed":p.balance<0?"owe":"";
   var amtCls=p.balance>0?"pos":p.balance<0?"neg":"muted";
   var sub=p.count+" 筆紀錄 · 最近 "+p.lastDate+(p.overdue?" · ⚠️ 有到期未結清":"");
   return '<button class="listrow" data-action="loan-person" data-v="'+esc(p.person)+
-    '" aria-label="查看與 '+esc(p.person)+' 的借貸紀錄，'+esc(loanBalanceLabel(p.balance,acc.currency))+'">'+
+    '" aria-label="查看與 '+esc(p.person)+' 的信用紀錄，'+esc(loanBalanceLabel(p.balance,acc.currency))+'">'+
     '<span class="person-ic '+cls+'" aria-hidden="true">'+esc(p.person.slice(0,1))+"</span>"+
     '<span class="grow"><b>'+esc(p.person)+'</b>'+
     '<span class="small muted" style="display:block">'+esc(sub)+"</span></span>"+
@@ -676,7 +676,7 @@ function viewLoanDetail(acc){
     '<span class="title-actions"><button class="btn ghost sm" data-action="edit-account" '+
       'data-id="'+esc(acc.id)+'">編輯帳戶</button></span></h1>';
   return title+
-  '<div class="sumcard hero acc-net"><div class="lab">借貸淨額（應收－應付）· '+
+  '<div class="sumcard hero acc-net"><div class="lab">信用淨額（應收－應付）· '+
     esc(acc.currency)+(acc.archived?" · 已封存":"")+
     (acc.includeInAssets===false?" · 不計入資產":"")+"</div>"+
     '<div class="val num">'+esc(fmtMoney(sum.net,acc.currency))+"</div></div>"+
@@ -698,7 +698,7 @@ function viewLoanDetail(acc){
   '<section class="card"><h2>分人看（'+sum.people.length+" 人）</h2>"+
     (sum.people.length
       ?sum.people.map(function(p){return loanPersonRow(acc,p)}).join("")
-      :'<div class="empty"><span class="big">🧾</span>還沒有借貸對象。點上面「我欠別人」或「借給別人」記第一筆，'+
+      :'<div class="empty"><span class="big">🧾</span>還沒有登記對象。點上面「我欠別人」或「借給別人」記第一筆，'+
        "打名字就好，之後同一個人不用重打。</div>")+
   "</section>";
 }
@@ -753,7 +753,7 @@ function viewLoanPerson(acc,person){
   var heroCls=bal<0?"neg":bal>0?"pos":"";
   return '<h1 class="viewtitle">'+
     '<button class="btn ghost sm" data-action="loan-person-back" style="margin-left:0" '+
-      'aria-label="回到借貸分人名單">‹ 借貸</button>'+
+      'aria-label="回到信用分人名單">‹ 信用</button>'+
     '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
       esc(person)+"</span>"+
     '<span class="title-actions"><button class="btn ghost sm" data-action="loan-person-rename">改名</button></span></h1>'+
@@ -805,7 +805,7 @@ function viewLoanPlanDetail(acc,plan){
   }).join("");
   return '<h1 class="viewtitle">'+
     '<button class="btn ghost sm" data-action="loan-plan-back" style="margin-left:0" '+
-      'aria-label="回到借貸">‹ 借貸</button>'+
+      'aria-label="回到信用">‹ 信用</button>'+
     '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
       esc(plan.name||"分期計畫")+" · "+esc(plan.person)+"</span>"+
     '<span class="title-actions"><button class="btn ghost sm" data-action="loan-plan-edit" '+
@@ -826,6 +826,8 @@ function viewLoanPlanDetail(acc,plan){
     ((+plan.gracePeriods>0)?" · 寬限期 "+plan.gracePeriods+" 期只繳息":"")+
     " · 首期 "+esc(plan.firstDueDate)+
     (cash?" · "+(owe?"扣款":"入帳")+"帳戶 "+esc(cash.name):"")+
+    " · "+(loanPlanAdvanceDays(plan)>0
+      ?"提前 "+loanPlanAdvanceDays(plan)+" 天自動補齊":"到期當天自動補齊")+
     (plan.note?" · "+esc(plan.note):"")+"</p>"+
   (st.done
     ?'<section class="card"><div class="empty"><span class="big">🎉</span>這個計畫已全部繳完，剩餘本金歸零。</div></section>'
@@ -854,7 +856,7 @@ function viewAccounts(){
   myAccounts.forEach(function(a){
     if(a.archived||a.includeInAssets===false)return;
     if(a.type==="loan"){
-      /* 借貸拆開看：應收算資產、應付算負債，淨資產仍是兩者相抵 */
+      /* 信用拆開看：應收算資產、應付算負債，淨資產仍是兩者相抵 */
       var ls=loanSummary(a);
       pos+=convert(ls.receivable,a.currency,base);
       negSum-=convert(ls.payable,a.currency,base);
@@ -870,7 +872,7 @@ function viewAccounts(){
     var bal=accountBalance(a);
     var conv=a.currency!==base?'<span class="tiny muted" style="display:block">≈ '+esc(fmtMoney(convert(bal,a.currency,base),base))+"</span>":"";
     var main='<button class="listrow" data-action="'+(edit?"edit-account":"account-detail")+'" data-id="'+esc(a.id)+'" '+
-      'aria-label="'+(edit?"編輯帳戶 ":a.type==="loan"?"查看借貸分人 ":"查看帳戶每月結餘 ")+esc(a.name)+'">'+
+      'aria-label="'+(edit?"編輯帳戶 ":a.type==="loan"?"查看信用分人 ":"查看帳戶每月結餘 ")+esc(a.name)+'">'+
       '<span class="ic" style="background:'+esc(a.color||"#0e7c86")+'26">'+esc(accountIcon(a))+"</span>"+
       '<span class="grow"><b>'+esc(a.name)+'</b><span class="small muted" style="display:block">'+
         esc(a.currency)+(a.includeInAssets===false?" · 不計入資產":"")+
@@ -1019,10 +1021,9 @@ function viewInvestment(){
               esc(fmtMoney(h.dividendFees,acc3.currency))+"</small>":"")+"</b></span>"+
           "</div>"+
           '<div class="inv-price-row"><div class="field" style="flex:1;margin:0">'+
-            '<label for="invCurrentPrice">更新現價（'+esc(acc3.currency)+'）'+
-            " · 目前是"+esc(priceSourceLabel(h))+
-            (h.priceSource==="auto"?"價（排程自動更新，手動改也可以，下一個收盤價會再覆蓋）":"")+
-            "</label>"+
+            fieldHead("invCurrentPrice","更新現價（"+esc(acc3.currency)+"）",
+              "目前是"+priceSourceLabel(h)+"價。"+
+              (h.priceSource==="auto"?"排程自動更新，手動改也可以，下一個收盤價會再覆蓋。":"手動填的現價會用來計算市值與未實現損益。"))+
             '<input id="invCurrentPrice" type="number" step="any" min="0" value="'+
               esc(h.currentPrice||"")+'" inputmode="decimal" aria-label="更新現價"></div>'+
             '<button class="btn" data-action="inv-price-save">更新市值</button></div>'+
@@ -1155,10 +1156,11 @@ function openStockTradeEditor(kind,accountId,symbol,tradeId){
     kind==="dividend"?"股息":"分割股票");
   var head="<h2>"+esc(title)+" · "+esc(acc.name)+
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">✕</button></h2>';
-  var symField='<div class="grid2"><div class="field"><label for="invSymbol">股票代號</label>'+
+  var symField='<div class="grid2"><div class="field">'+fieldHead("invSymbol","股票代號",
+      "例如台股 2330、美股 AAPL。台股代號會自動對到收盤價排程。")+
     '<input id="invSymbol" value="'+esc(t?t.symbol:(symbol||""))+
     '" placeholder="例如：2330" autocomplete="off" style="text-transform:uppercase"></div>'+
-    '<div class="field"><label for="invName">股票名稱（選填）</label>'+
+    '<div class="field">'+fieldHead("invName","股票名稱（選填）","例如：台積電。")+
     '<input id="invName" value="'+esc(t?t.name||"":holdingNameOf(acc,symbol))+
     '" placeholder="例如：台積電"></div></div>';
   var noteField='<div class="field"><label for="invNote">備註（選填）</label>'+
@@ -1171,31 +1173,32 @@ function openStockTradeEditor(kind,accountId,symbol,tradeId){
     html+=symField+
     '<div class="grid2"><div class="field"><label for="invTradeDate">成交日</label>'+
       '<input id="invTradeDate" type="date" value="'+esc(tradeDate)+'"></div>'+
-      '<div class="field"><label for="invSettleDate">交割日（成交日 +2 營業日）</label>'+
+      '<div class="field">'+fieldHead("invSettleDate","交割日",
+        "成交日 +2 個營業日，自動跳過週六日與「設定 → 投資設定」的假日清單；遇到國定假日也可以直接改交割日。交割那天才從交割帳戶扣款／入帳。")+
       '<input id="invSettleDate" type="date" value="'+
         esc(t?t.settleDate:settlementDateOf(tradeDate))+'"></div></div>'+
-    '<p class="small muted" style="margin:-4px 0 10px">交割日自動跳過週六日與「設定 → 投資設定」的假日清單；'+
-      "遇到國定假日也可以直接改交割日。</p>"+
-    '<div class="grid2"><div class="field"><label for="invShares">股數</label>'+
+    '<div class="grid2"><div class="field">'+fieldHead("invShares","股數","例如：1000 股。零股也可以填小數。")+
       '<input id="invShares" type="number" step="any" min="0" inputmode="decimal" value="'+
         esc(t?t.shares:"")+'" placeholder="例如：1000"></div>'+
-      '<div class="field"><label for="invPrice">價格（'+esc(acc.currency)+'）</label>'+
+      '<div class="field">'+fieldHead("invPrice","價格（"+esc(acc.currency)+"）","每股成交價。")+
       '<input id="invPrice" type="number" step="any" min="0" inputmode="decimal" value="'+
         esc(t?t.price:"")+'" placeholder="每股成交價"></div></div>'+
-    '<div class="grid2"><div class="field"><label for="invFee">手續費（依帳戶設定自動計算）</label>'+
+    '<div class="grid2"><div class="field">'+fieldHead("invFee","手續費",
+        "依帳戶設定自動計算（成交金額 × 費率 × 折扣倍率），也可以手動改成實際金額。")+
       '<input id="invFee" type="number" step="any" min="0" inputmode="decimal" value="'+
         esc(t?t.fee:"")+'"></div>'+
       (kind==="sell"
-        ?'<div class="field"><label for="invTax">證交稅（自動計算）</label>'+
+        ?'<div class="field">'+fieldHead("invTax","證交稅","賣出才有，依設定自動計算，也可以手動改。")+
           '<input id="invTax" type="number" step="any" min="0" inputmode="decimal" value="'+
             esc(t?t.tax:"")+'"></div>'
         :'<div class="field"><label>手續費運算</label>'+
-          '<button class="btn ghost" style="width:100%" data-action="inv-recalc-fee">依設定重新計算</button></div>')+
+          '<button class="btn ghost" style="width:100%;height:46px" data-action="inv-recalc-fee">依設定重新計算</button></div>')+
       "</div>"+
     (kind==="sell"
-      ?'<p class="small muted" style="margin:-4px 0 10px"><button class="btn ghost sm" '+
+      ?'<p style="margin:-4px 0 10px"><button class="btn ghost sm" '+
         'data-action="inv-recalc-fee">依設定重新計算手續費與證交稅</button></p>':"")+
-    '<div class="field"><label for="invSettlement">交割帳戶（銀行）</label>'+
+    '<div class="field">'+fieldHead("invSettlement","交割帳戶（銀行）",
+      "交割日扣款／入帳的銀行帳戶。未設定就用投資帳戶裡的現金，不自動扣款。")+
       '<select id="invSettlement">'+
         settlementOptions(acc,t?t.settlementAccountId:acc.settlementAccountId)+"</select></div>"+
     '<p class="small" id="invSummary" style="margin:0 0 10px;line-height:1.7"></p>'+
@@ -1204,24 +1207,24 @@ function openStockTradeEditor(kind,accountId,symbol,tradeId){
     html+=symField+
     '<div class="field"><label for="invTradeDate">股息發放日</label>'+
       '<input id="invTradeDate" type="date" value="'+esc(t?t.tradeDate:today)+'"></div>'+
-    '<div class="grid2"><div class="field"><label for="invCashDividend">現金股利總額（'+
-        esc(acc.currency)+'）</label>'+
+    '<div class="grid2"><div class="field">'+fieldHead("invCashDividend",
+        "現金股利總額（"+esc(acc.currency)+"）",
+        "沒有就留空。實收淨額（股利－手續費）會記一筆股息收入到入帳帳戶，並從這檔股票的總成本扣除，平均成本跟著降低。")+
       '<input id="invCashDividend" type="number" step="any" min="0" inputmode="decimal" value="'+
         esc(t?t.cashAmount||"":"")+'" placeholder="沒有就留空"></div>'+
-      '<div class="field"><label for="invStockDividend">股票股利股數</label>'+
+      '<div class="field">'+fieldHead("invStockDividend","股票股利股數",
+        "沒有就留空。股票股利只增加股數，總成本不變、平均成本降低。")+
       '<input id="invStockDividend" type="number" step="any" min="0" inputmode="decimal" value="'+
         esc(t?t.stockShares||"":"")+'" placeholder="沒有就留空"></div></div>'+
-    '<div class="field"><label for="invDividendFee">股息手續費（匯費等，從現金股利扣除，'+
-        esc(acc.currency)+'）</label>'+
+    '<div class="field">'+fieldHead("invDividendFee","股息手續費（"+esc(acc.currency)+"）",
+        "匯費等，從現金股利扣除。沒有就留空，例如：10。")+
       '<input id="invDividendFee" type="number" step="any" min="0" inputmode="decimal" value="'+
         esc(t&&+t.fee?+t.fee:"")+'" placeholder="沒有就留空，例如：10"></div>'+
-    '<div class="field"><label for="invSettlement">現金股利入帳帳戶（銀行）</label>'+
+    '<div class="field">'+fieldHead("invSettlement","現金股利入帳帳戶（銀行）",
+      "現金股利實收淨額入帳到這個銀行帳戶，並記一筆股息收入。")+
       '<select id="invSettlement">'+
         settlementOptions(acc,t?t.settlementAccountId:acc.settlementAccountId)+"</select></div>"+
     '<p class="small" id="invSummary" style="margin:0 0 10px;line-height:1.7"></p>'+
-    '<p class="small muted" style="margin:0 0 10px">現金股利實收淨額（股利－手續費）會記一筆股息收入到入帳帳戶，'+
-      "並從這檔股票的總成本扣除，平均成本跟著降低；"+
-      "股票股利只增加股數，總成本不變、平均成本也會降低。</p>"+
     noteField+actions;
   }else if(kind==="split"){
     var mode=t?(+t.splitFactor>=1?"split":"merge"):"split";
@@ -1229,17 +1232,18 @@ function openStockTradeEditor(kind,accountId,symbol,tradeId){
     html+=symField+
     '<div class="field"><label for="invTradeDate">生效日</label>'+
       '<input id="invTradeDate" type="date" value="'+esc(t?t.tradeDate:today)+'"></div>'+
-    '<div class="grid2"><div class="field"><label for="invSplitMode">方式</label>'+
+    '<div class="grid2"><div class="field">'+fieldHead("invSplitMode","方式",
+      "分割：1 股變多股。合併：多股變 1 股。分割／合併只調整股數，總成本不變。")+
       '<select id="invSplitMode">'+
       '<option value="split"'+(mode==="split"?" selected":"")+">股票分割（1 股變多股）</option>"+
       '<option value="merge"'+(mode==="merge"?" selected":"")+">股票合併（多股變 1 股）</option>"+
       "</select></div>"+
-      '<div class="field"><label for="invSplitRatio" id="invSplitRatioLabel">'+
+      '<div class="field"><div class="field-head"><label for="invSplitRatio" id="invSplitRatioLabel">'+
         (mode==="split"?"每 1 股變幾股":"每幾股合併為 1 股")+"</label>"+
+        hintBtn("例如 1 股分割成 2 股就填 2；10 股合併成 1 股就填 10。","比例")+"</div>"+
       '<input id="invSplitRatio" type="number" step="any" min="0" inputmode="decimal" value="'+
         esc(ratio)+'" placeholder="例如：2"></div></div>'+
     '<p class="small" id="invSummary" style="margin:0 0 10px;line-height:1.7"></p>'+
-    '<p class="small muted" style="margin:0 0 10px">分割／合併只調整股數，總成本不變。</p>'+
     noteField+actions;
   }
   openModal(html);
@@ -1429,24 +1433,31 @@ function deleteStockTrade(tradeId){
 function feeFieldsHtml(prefix,cfg){
   function sideHtml(sideKey,title,side,withTax){
     var p=prefix+sideKey;
-    return '<h3 class="muted muted-title" style="margin:14px 0 8px">'+title+"</h3>"+
+    return '<h3 class="muted muted-title" style="margin:14px 0 8px">'+title+
+      hintBtn(title+"：手續費＝成交金額 × 費率 × 折扣倍率，再依小數處理取整數，不低於最低手續費。"+
+        (withTax?"賣出另外加證交稅（成交金額 × 證交稅率）。":""),title)+"</h3>"+
     '<div class="grid2">'+
-    '<div class="field"><label for="'+p+'Rate">手續費率（%）</label>'+
+    '<div class="field">'+fieldHead(p+"Rate","手續費率（%）",
+      "台股一般手續費率 0.1425%，就填 0.1425。")+
       '<input id="'+p+'Rate" type="number" step="any" min="0" inputmode="decimal" aria-label="'+title+'手續費率百分比" value="'+
         esc(side.ratePct)+'"></div>'+
-    '<div class="field"><label for="'+p+'Discount">折扣倍率（e.g.0.6＝六折）</label>'+
+    '<div class="field">'+fieldHead(p+"Discount","折扣倍率",
+      "券商折扣，例如六折填 0.6、28 折填 0.28、沒有折扣填 1。")+
       '<input id="'+p+'Discount" type="number" step="any" min="0" inputmode="decimal" aria-label="'+title+'折扣倍率" value="'+
         esc(side.discount)+'"></div>'+
-    '<div class="field"><label for="'+p+'MinFee">最低手續費</label>'+
+    '<div class="field">'+fieldHead(p+"MinFee","最低手續費",
+      "算出來比這個低就收這個金額。例如台股常見最低 20 元、零股 1 元。")+
       '<input id="'+p+'MinFee" type="number" step="any" min="0" inputmode="decimal" aria-label="'+title+'最低手續費" value="'+
         esc(side.minFee)+'"></div>'+
-    '<div class="field"><label for="'+p+'Rounding">小數處理</label>'+
+    '<div class="field">'+fieldHead(p+"Rounding","小數處理",
+      "手續費算出小數時怎麼取整數：無條件捨去、四捨五入或無條件進位，照你的券商規則選。")+
       '<select id="'+p+'Rounding" aria-label="'+title+'小數處理">'+
       [["floor","無條件捨去"],["round","四捨五入"],["ceil","無條件進位"]].map(function(o){
         return '<option value="'+o[0]+'"'+(side.rounding===o[0]?" selected":"")+">"+o[1]+"</option>";
       }).join("")+"</select></div>"+
     (withTax
-      ?'<div class="field"><label for="'+p+'TaxRate">證交稅率（%）</label>'+
+      ?'<div class="field">'+fieldHead(p+"TaxRate","證交稅率（%）",
+          "台股一般 0.3% 就填 0.3，ETF 是 0.1%。")+
         '<input id="'+p+'TaxRate" type="number" step="any" min="0" inputmode="decimal" aria-label="賣出證交稅率百分比" value="'+
           esc(side.taxRatePct)+'"></div>'
       :"")+
@@ -1484,34 +1495,64 @@ function viewBudgets(){
   var dailyAvg=tot.expense/elapsed;
   var projected=dailyAvg*dim;
   var list=state.budgets.filter(function(b){return b.ledgerId===ledger.id});
-  var rows=list.map(function(b){
+  var bRange=periodRange(ym);
+  var periodTx=ledgerTx(ledger.id).filter(function(tx){
+    return tx.type==="expense"&&tx.date>=bRange.start&&tx.date<=bRange.end});
+  function spentOf(catId){
     var spent=0;
-    var bRange=periodRange(ym);
-    ledgerTx(ledger.id).forEach(function(t){
-      if(t.type!=="expense"||t.date<bRange.start||t.date>bRange.end)return;
-      if(b.categoryId&&!categoryInScope(t.categoryId,b.categoryId))return;
-      spent+=t.baseAmount;
+    periodTx.forEach(function(tx){
+      if(catId&&!categoryInScope(tx.categoryId,catId))return;
+      spent+=tx.baseAmount;
     });
-    var pct=b.amount>0?spent/b.amount*100:0;
-    var cat=b.categoryId?categoryById(b.categoryId):null;
+    return round2(spent);
+  }
+  function budgetRow(cat,budget){
+    var catId=cat?cat.id:null;
+    var spent=spentOf(catId);
     var title=cat?(cat.icon+" "+categoryPathLabel(cat)):"🎯 每月總預算";
-    return '<div style="padding:12px 2px;border-bottom:1px solid var(--line)">'+
-      '<div class="row"><b class="grow">'+esc(title)+'</b>'+
-      '<span class="num small"><b>'+esc(fmtMoney(spent,base))+"</b> / "+esc(fmtMoney(b.amount,base))+"</span>"+
-      '<button class="iconbtn" data-action="edit-budget" data-id="'+esc(b.id)+'" aria-label="編輯預算">✏️</button></div>'+
-      '<div class="progress'+(pct>100?" over":pct>=80?" warn":"")+'" style="margin-top:9px"><i style="width:'+Math.min(100,pct)+'%"></i></div>'+
-      '<p class="small '+(pct>100?"neg":"muted")+'" style="margin:7px 0 0">'+
-      (pct>100?"已超支 "+esc(fmtMoney(spent-b.amount,base)):"還剩 "+esc(fmtMoney(b.amount-spent,base)))+
-      " · 已用 "+Math.round(pct)+"%</p></div>";
-  }).join("");
+    var head='<span class="budget-row-head"><b class="grow">'+esc(title)+"</b>"+
+      (budget
+        ?'<span class="num small"><b>'+esc(fmtMoney(spent,base))+"</b> / "+esc(fmtMoney(budget.amount,base))+"</span>"
+        :'<span class="budget-unset">未設定</span>')+
+      '<span aria-hidden="true" style="color:var(--muted)">✏️</span></span>';
+    var body;
+    if(budget){
+      var pct=budget.amount>0?spent/budget.amount*100:0;
+      body='<span class="progress'+(pct>100?" over":pct>=80?" warn":"")+'" style="margin-top:9px;display:block"><i style="width:'+Math.min(100,pct)+'%"></i></span>'+
+        '<span class="small '+(pct>100?"neg":"muted")+'" style="margin:7px 0 0;display:block">'+
+        (pct>100?"已超支 "+esc(fmtMoney(spent-budget.amount,base)):"還剩 "+esc(fmtMoney(budget.amount-spent,base)))+
+        " · 已用 "+Math.round(pct)+"%</span>";
+    }else{
+      body='<span class="small muted" style="margin:7px 0 0;display:block">本期已花 '+
+        esc(fmtMoney(spent,base))+"，點一下設定上限</span>";
+    }
+    return '<button class="budget-row" data-action="edit-budget"'+
+      (budget?' data-id="'+esc(budget.id)+'"':' data-cat="'+esc(catId||"")+'"')+
+      ' aria-label="'+(budget?"編輯":"新增")+"預算："+esc(cat?cat.name:"每月總預算")+'">'+
+      head+body+"</button>";
+  }
+  /* 每月總預算＋全部支出大類別都列出來，沒設定的顯示「未設定」，
+     點任一列直接編輯／新增該範圍的預算。
+     已設定在小類別或已封存大類別的舊預算也補列在後面，不會不見。 */
+  var shownCatIds={};
+  var rows=budgetRow(null,list.filter(function(b){return !b.categoryId})[0]||null);
+  parentCategories("expense").filter(function(c){return !c.archived}).forEach(function(cat){
+    shownCatIds[cat.id]=true;
+    rows+=budgetRow(cat,list.filter(function(b){return b.categoryId===cat.id})[0]||null);
+  });
+  list.forEach(function(b){
+    if(!b.categoryId||shownCatIds[b.categoryId])return;
+    var cat=categoryById(b.categoryId);
+    if(cat)rows+=budgetRow(cat,b);
+  });
   return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>預算<button class="btn sm" data-action="edit-budget">＋ 新增預算</button></h1>'+
   '<div class="summary sum3">'+
     '<div class="sumcard"><div class="lab">本月已支出</div><div class="val num neg">'+esc(fmtMoney(tot.expense,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">每日平均</div><div class="val num">'+esc(fmtMoney(dailyAvg,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">月底預估</div><div class="val num">'+esc(fmtMoney(projected,base))+"</div></div></div>"+
-  '<section class="card"><h2>'+esc(ledger.name)+" · 每月預算</h2>"+
-  '<p class="small muted">預算每月自動套用（本期：'+esc(periodLabel(ym))+'）；可以設總預算，也可以幫大類別（涵蓋全部小類別）或單一小類別設上限。</p>'+
-  (rows||'<div class="empty"><span class="big">🎯</span>還沒有預算，點右上角新增</div>')+"</section>";
+  '<section class="card"><h2>'+esc(ledger.name)+" · 每月預算"+
+  hintBtn("預算每月自動套用，本期是 "+periodLabel(ym)+"。全部大類別都列在下面，還沒設定的顯示「未設定」，點任一列就能設定或編輯；大類別預算涵蓋它全部的小類別，想幫單一小類別設上限用右上角「＋ 新增預算」。","每月預算")+"</h2>"+
+  rows+"</section>";
 }
 
 /* ---------------- recurring view ---------------- */
@@ -1520,20 +1561,50 @@ function viewRecurring(){
   var ledger=activeLedger();
   var list=state.recurring.filter(function(r){return r.ledgerId===ledger.id});
   var rows=list.map(function(r){
-    var cat=categoryById(r.categoryId),acc=accountById(r.accountId);
-    var title=r.type==="transfer"?"🔁 轉帳":((cat?cat.icon+" "+categoryPathLabel(cat):"")+(r.note?" · "+r.note:""));
-    return '<div class="listrow" '+(r.active?"":'style="opacity:.45"')+">"+
-      '<span class="ic">'+(r.type==="transfer"?"🔁":esc(cat?cat.icon:"🧺"))+"</span>"+
-      '<span class="grow"><b>'+esc(title)+'</b><span class="small muted" style="display:block">'+
-        esc(FREQ_LABEL[r.frequency]||r.frequency)+(r.interval>1?"（每 "+r.interval+" 次）":"")+
-        " · 下次 "+esc(r.nextDate.slice(5))+(acc?" · "+esc(acc.name):"")+(r.endDate?" · 至 "+esc(r.endDate.slice(5)):"")+"</span></span>"+
-      '<b class="num '+(r.type==="expense"?"neg":r.type==="income"?"pos":"")+'">'+
-        (r.type==="expense"?"-":r.type==="income"?"+":"")+esc(fmtMoney(r.amount,r.currency))+"</b>"+
-      '<label class="switch" aria-label="啟用週期收支"><input type="checkbox" data-change="rec-toggle" data-id="'+esc(r.id)+'"'+(r.active?" checked":"")+'><i></i></label>'+
-      '<button class="iconbtn" data-action="edit-recurring" data-id="'+esc(r.id)+'" aria-label="編輯">✏️</button></div>';
+    var cat=categoryById(r.categoryId),acc=accountById(r.accountId),
+        toAcc=accountById(r.toAccountId);
+    var title=r.type==="transfer"?"轉帳":(cat?categoryPathLabel(cat):"週期收支");
+    var dueDate=adjustHolidayDate(r.nextDate,r.holidayAdjust);
+    var meta=[];
+    meta.push(esc(FREQ_LABEL[r.frequency]||r.frequency)+
+      (r.interval>1?"（每 "+r.interval+" 次）":""));
+    meta.push("下次 "+esc(dueDate.slice(5))+
+      (dueDate!==r.nextDate?"（原定 "+esc(r.nextDate.slice(5))+"）":""));
+    if(acc)meta.push(esc(acc.name)+(r.type==="transfer"&&toAcc?" → "+esc(toAcc.name):""));
+    var meta2=[];
+    if(r.byPeriods){
+      var done=Math.max(+r.donePeriods||0,
+        state.transactions.filter(function(x){return x.recurringId===r.id}).length);
+      var remain=Math.max(0,(+r.totalPeriods||0)-done);
+      meta2.push(done>=(+r.totalPeriods||0)
+        ?"已記滿 "+esc(r.totalPeriods)+" 期"
+        :"第 "+(done+1)+" / "+esc(r.totalPeriods)+" 期 · 還剩 "+remain+" 期");
+    }else if(r.endDate)meta2.push("至 "+esc(r.endDate));
+    if(r.holidayAdjust&&r.holidayAdjust!=="none")
+      meta2.push(esc(HOLIDAY_ADJUST_LABEL[r.holidayAdjust]||""));
+    if(recurringAdvanceDays(r)>0)
+      meta2.push("提前 "+recurringAdvanceDays(r)+" 天自動記");
+    if(!r.active&&!(r.byPeriods&&(+r.donePeriods||0)>=(+r.totalPeriods||0)))
+      meta2.push("已暫停");
+    if(r.note)meta2.push(esc(r.note));
+    return '<div class="rec-row'+(r.active?"":" off")+'">'+
+      '<div class="rec-top">'+
+        '<span class="ic">'+(r.type==="transfer"?"🔁":esc(cat?cat.icon:"🧺"))+"</span>"+
+        '<b class="rec-title">'+esc(title)+"</b>"+
+        '<b class="num rec-amt '+(r.type==="expense"?"neg":r.type==="income"?"pos":"")+'">'+
+          (r.type==="expense"?"-":r.type==="income"?"+":"")+esc(fmtMoney(r.amount,r.currency))+"</b>"+
+      "</div>"+
+      '<div class="rec-bottom">'+
+        '<span class="rec-meta"><span>'+meta.join(" · ")+"</span>"+
+        (meta2.length?'<span>'+meta2.join(" · ")+"</span>":"")+"</span>"+
+        '<label class="switch" aria-label="啟用週期收支「'+esc(title)+'」"><input type="checkbox" data-change="rec-toggle" data-id="'+esc(r.id)+'"'+(r.active?" checked":"")+'><i></i></label>'+
+        '<button class="iconbtn" data-action="edit-recurring" data-id="'+esc(r.id)+'" aria-label="編輯週期收支「'+esc(title)+'」">✏️</button>'+
+      "</div></div>";
   }).join("");
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>週期收支<button class="btn sm" data-action="edit-recurring">＋ 新增</button></h1>'+
-  '<section class="card"><p class="small muted" style="margin-top:0">薪水、房租、訂閱費這類固定收支設好後，到期打開程式就會自動記帳（離線幾天也會補齊）。</p>'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>週期收支'+
+  hintBtn("薪水、房租、訂閱費這類固定收支設好後，到期打開程式就會自動記帳（離線幾天也會補齊，紀錄日期是原本到期那天）；可以設定按期數結束、假日提前／順延、提前幾天自動記。列表右邊開關可以先暫停某個週期，不用刪除。","週期收支")+
+  '<button class="btn sm" data-action="edit-recurring">＋ 新增</button></h1>'+
+  '<section class="card">'+
   (rows||'<div class="empty"><span class="big">🔁</span>還沒有週期收支</div>')+"</section>"+
   '<button class="btn ghost" data-action="rec-check">立即檢查到期項目</button>';
 }
@@ -1573,16 +1644,17 @@ function viewManage(){
       '" aria-label="1 '+esc(c.code)+' 兌新台幣匯率"></div>';
   }).join("");
   return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>帳本與分類</h1>'+
-  '<section class="card"><div class="row"><h2 class="grow">📚 帳本</h2><button class="btn sm" data-action="edit-ledger">＋ 新增帳本</button></div>'+
-    '<p class="small muted">日常一本、出國旅行一本，各自有基準幣別（例如日本行用 JPY），帳戶也是各自獨立的：切換帳本只會看到該帳本的帳戶與淨資產。新增帳本會先建立現金／銀行／信用卡／電子錢包／借貸，之後可自行增刪；舊帳戶已依使用紀錄歸到最常使用的帳本，想調整到編輯帳戶改「所屬帳本」。</p>'+ledgerRows+"</section>"+
-  '<section class="card"><div class="row"><h2 class="grow">🏷️ 分類</h2>'+
-    '<button class="btn sm" data-action="edit-category">＋ 新增大類別</button></div>'+
-    '<p class="small muted">分兩層：大類別（例如「必要」「飲食」）底下放小類別（例如「電話網路」「午餐」）。記帳選小類別，圖表可以依大類別看花費；點小類別可以編輯或搬到別的大類別。沒有大類別的分類會放在「未分類」底下，不會自己變成大類別。</p>'+
+  '<section class="card"><div class="row"><h2 class="grow">📚 帳本'+
+    hintBtn("日常一本、出國旅行一本，各自有基準幣別（例如日本行用 JPY），帳戶也是各自獨立的：切換帳本只會看到該帳本的帳戶與淨資產。新增帳本會先建立現金／銀行／信用卡／電子錢包／信用，之後可自行增刪；舊帳戶已依使用紀錄歸到最常使用的帳本，想調整到編輯帳戶改「所屬帳本」。","帳本")+
+    '</h2><button class="btn sm" data-action="edit-ledger">＋ 新增帳本</button></div>'+ledgerRows+"</section>"+
+  '<section class="card"><div class="row"><h2 class="grow">🏷️ 分類'+
+    hintBtn("分兩層：大類別（例如「必要」「飲食」）底下放小類別（例如「電話網路」「午餐」）。記帳選小類別，圖表可以依大類別看花費；點小類別可以編輯或搬到別的大類別。沒有大類別的分類會放在「未分類」底下，不會自己變成大類別。","分類")+
+    '</h2><button class="btn sm" data-action="edit-category">＋ 新增大類別</button></div>'+
     '<h3 class="muted">支出大類別</h3>'+catGroups("expense")+
     '<h3 class="muted" style="margin-top:18px">收入大類別</h3>'+catGroups("income")+"</section>"+
-  '<section class="card"><div class="row"><h2 class="grow">💱 匯率（1 單位 = ? 新台幣）</h2>'+
-    '<button class="btn ghost sm" data-action="rates-online">🌐 線上更新</button></div>'+
-    '<p class="small muted">記外幣時用這裡的匯率換算成帳本基準幣別；也可以在記帳畫面單筆改成實際換匯匯率。改完按下方儲存。</p>'+
+  '<section class="card"><div class="row"><h2 class="grow">💱 匯率（1 單位 = ? 新台幣）'+
+    hintBtn("記外幣時用這裡的匯率換算成帳本基準幣別；也可以在記帳畫面單筆改成實際換匯匯率。改完按下方「儲存匯率」。","匯率")+
+    '</h2><button class="btn ghost sm" data-action="rates-online">🌐 線上更新</button></div>'+
     rateRows+'<button class="btn" style="margin-top:14px" data-action="rates-save">儲存匯率</button></section>';
 }
 
@@ -1720,42 +1792,34 @@ function viewMore(){
     "</div>"+
     '<section class="card theme-card" style="margin-top:14px;" aria-label="日期設定"><h2>📅 日期設定</h2>'+
     '<div class="date-setting-row"><span class="dsl"><b>月開始日</b>'+
-      '<span>每月的期別從這天開始，影響行事曆、明細、圖表、預算與帳戶每月結餘。選 1–28 日，每個月都有這一天。</span></span>'+
+      hintBtn("每月的期別從這天開始，影響行事曆、明細、圖表、預算與帳戶每月結餘。選 1–28 日，每個月都有這一天。例如發薪日是 5 號，可以設每月 5 日為一期。","月開始日")+"</span>"+
       '<select data-change="date-setting" data-key="monthStartDay" aria-label="月開始日">'+monthStartOpts+"</select></div>"+
     '<div class="date-setting-row"><span class="dsl"><b>週開始日</b>'+
-      '<span>行事曆每週第一欄是星期幾。</span></span>'+
+      hintBtn("行事曆每週第一欄是星期幾。","週開始日")+"</span>"+
       '<select data-change="date-setting" data-key="weekStartDay" aria-label="週開始日">'+weekStartOpts+"</select></div>"+
     '<div class="date-setting-row"><span class="dsl"><b>月開始日遇週末</b>'+
-      '<span>不調整：照原日期。提前：起始日遇週六日，改到前面最後一個週五。往後：改到後面第一個週一。</span></span>'+
+      hintBtn("不調整：照原日期。提前：起始日遇週六日，改到前面最後一個週五。往後：改到後面第一個週一。","月開始日遇週末")+"</span>"+
       '<select data-change="date-setting" data-key="monthStartAdjust" aria-label="月開始日遇週末調整">'+adjustOpts+"</select></div>"+
     '<p class="small muted" style="margin:10px 2px 0">目前這一期是 <b>'+esc(periodLabel(curPk))+"</b>"+
       (isCalendarMonthPeriod()?"（"+periodRangeLabel(curPk)+"）":"")+"。</p></section>"+
 
-    '<section class="card" aria-label="股價自動更新"><h2>🤖 股價自動更新（GitHub 排程）</h2>'+
+    '<section class="card" aria-label="股價自動更新"><h2>🤖 股價自動更新（GitHub 排程）'+
+    hintBtn("排程檔要放在倉庫的 .github/workflows/update-stock-prices.yml；放好後到倉庫 Actions 頁可以手動 Run workflow 先跑一次確認。美股等非台股，把代號加進倉庫 assets/stock-symbols.json 的 symbols 清單，排程會另外抓。","股價自動更新")+"</h2>"+
     '<div class="date-setting-row"><span class="dsl"><b>開啟時自動套用收盤價</b>'+
-      '<span>每個交易日台北時間 15:10、17:10，倉庫排程抓證交所＋櫃買中心全市場收盤價'+
-      '寫入 assets/prices.json，記帳本開啟時自動套用到持股。抓的是全市場，'+
-      '持股代號不會出現在倉庫裡，新買的台股也自動涵蓋。手動更新的現價比收盤價新時，'+
-      '不會被舊收盤價覆蓋。</span></span>'+
+      hintBtn("每個交易日台北時間 15:10、17:10，倉庫排程抓證交所＋櫃買中心全市場收盤價寫入 assets/prices.json，記帳本開啟時自動套用到持股。抓的是全市場，持股代號不會出現在倉庫裡，新買的台股也自動涵蓋。手動更新的現價比收盤價新時，不會被舊收盤價覆蓋。","開啟時自動套用收盤價")+"</span>"+
       '<label class="switch" aria-label="開啟時自動套用收盤價">'+
       '<input type="checkbox" data-change="auto-prices-toggle"'+
       (autoPricesEnabled()?' checked':'')+'><i></i></label></div>'+
     '<p class="small muted" style="margin:10px 2px">'+esc(autoPriceStatusText())+'</p>'+
-    '<p class="small muted" style="margin:0 2px 10px">排程檔要放在倉庫的 '+
-      '<code>.github/workflows/update-stock-prices.yml</code>；放好後到倉庫 Actions 頁'+
-      '可以手動 Run workflow 先跑一次確認。美股等非台股，把代號加進倉庫 '+
-      '<code>assets/stock-symbols.json</code> 的 symbols 清單，排程會另外抓。</p>'+
     '<div class="row wrap">'+
     '<button class="btn ghost sm" data-action="inv-prices-refresh">🔄 立即讀取最新股價</button>'+
     '<button class="btn ghost sm" data-action="inv-download-workflow">⬇ 下載排程檔</button>'+
     '<button class="btn ghost sm" data-action="inv-download-symbols">⬇ 下載 stock-symbols.json</button>'+
     '</div></section>'+
-    '<section class="card" aria-label="顯示與主畫面"><h2>📱 顯示與主畫面</h2>'+
-    '<p class="small muted" style="margin:4px 0 10px">'+
-    (isStandaloneApp()
+    '<section class="card" aria-label="顯示與主畫面"><h2>📱 顯示與主畫面'+
+    hintBtn(isStandaloneApp()
       ?"目前是從主畫面開啟的 App 模式，已經沒有瀏覽器工具列囉。"
-      :"加入主畫面後，可以像 App 一樣從桌面圖示開啟，沒有瀏覽器工具列，小屋畫面更大。")+
-    "</p>"+
+      :"加入主畫面後，可以像 App 一樣從桌面圖示開啟，沒有瀏覽器工具列，小屋畫面更大。第一次開啟會把程式快取到裝置，之後沒網路也能打開記帳。","顯示與主畫面")+"</h2>"+
     '<p class="small muted" id="offlineCacheStatus" style="margin:0 2px 10px">'+
     esc(offlineCacheStatusText())+"</p>"+
     '<div class="row wrap">'+
@@ -1788,39 +1852,34 @@ function viewTheme(){
     return '<button class="'+(on?"on-theme":"")+'" data-action="app-theme-mode" data-mode="'+m[0]+
       '" aria-pressed="'+on+'">'+m[1]+"</button>";
   }).join("");
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>🎨 主題顏色</h1>'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>🎨 主題顏色'+
+  hintBtn("設定並套用記帳畫面的顏色，設定會跟著雲端同步到其他裝置。小屋 3D 不受主題影響。","主題顏色")+"</h1>"+
   '<div class="card theme-card" aria-label="主題顏色" style="margin-top:14px">'+
-    '<p class="small muted" style="margin:4px 0 0">設定並套用記帳畫面的顏色，'+
-    "設定會跟著雲端同步到其他裝置。</p>"+
     '<div class="theme-grid" role="group" aria-label="預設主題">'+opts+"</div>"+
     '<div class="theme-custom'+(info.id==="custom"?" on":"")+'" id="themeCustomRow">'+
       '<input type="color" id="appThemeColor" value="'+esc(info.color)+
         '" aria-label="自訂主色，點按開啟選色器">'+
-      '<span class="grow"><b>自訂主色</b>'+
-      '<span class="small">挑一個喜歡的顏色，整體自動配成一套；太亮會自動壓暗，確保文字看得清楚。</span></span>'+
+      '<span class="grow"><span class="tc-title"><b>自訂主色</b>'+
+      hintBtn("挑一個喜歡的顏色，整體自動配成一套；太亮會自動壓暗，確保文字看得清楚。","自訂主色")+"</span></span>"+
       '<span class="hex" id="appThemeColorHex">'+esc(info.color)+"</span></div>"+
-    '<p class="theme-mode-label">深淺模式</p>'+
+    '<p class="theme-mode-label">深淺模式'+
+    hintBtn("跟隨系統：依手機的淺色／深色設定。也可以固定淺色或深色。"+
+      (info.id==="night"?"「夜晚深色」本身就是深色主題，切換深淺模式不會變亮；想用淺色請先選其他主題。":""),"深淺模式")+"</p>"+
     '<div class="seg" role="group" aria-label="深淺模式">'+modes+"</div>"+
-    (info.id==="night"
-      ?'<p class="small muted" style="margin:8px 2px 0">「夜晚深色」本身就是深色主題，'+
-       "切換深淺模式不會變亮；想用淺色請先選其他主題。</p>":"")+
     "</div>";
 }
 
 /* --------- investment fee view ------------- */
 function viewInvestmentFee(){
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>📈 投資手續費設定</h1>'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>📈 投資手續費設定'+
+    hintBtn("買入／賣出手續費的基本計算方式：手續費＝成交金額 × 費率 × 折扣倍率，再依小數處理取整數，不低於最低手續費；賣出需再加上證交稅（成交金額 × 證交稅率）。台股一般手續費率 0.1425%、證交稅 0.3%（ETF 0.1%）。每個投資帳戶也可以在編輯帳戶時改成自訂運算方式。","投資手續費設定")+"</h1>"+
     '<div class="card theme-card" aria-label="投資手續費設定" style="margin-top:14px">'+
-    '<p class="small muted" style="margin:4px 0 6px">買入／賣出手續費的基本計算方式：'+
-      '手續費＝成交金額 × 費率 × 折扣倍率，再依小數處理取整數，不低於最低手續費；<br/>'+
-      '賣出需再加上證交稅（成交金額 × 證交稅率）。<br/>台股一般手續費率 0.1425%、證交稅 0.3%（ETF 0.1%）。'+
-      '每個投資帳戶也可以在編輯帳戶時可以改成自訂運算方式。</p>'+
     feeFieldsHtml("invSet",normalizeFeeConfig(state.settings.investmentFees))+
-    '<div class="field" style="margin-top:14px"><label for="invHolidays">交割假日清單（選填）</label>'+
+    '<div class="field" style="margin-top:14px">'+fieldHead("invHolidays","交割假日清單（選填）",
+      "一行一個日期，例如：2027-01-01、2027-02-16。交割日＝成交日＋2 個營業日，會自動跳過週六日與這份清單裡的國定假日往後順延。週期收支的假日調整也用這份清單。")+
       '<textarea id="invHolidays" placeholder="一行一個日期，例如：&#10;2027-01-01&#10;2027-02-16" '+
       'aria-label="交割假日清單，一行一個日期">'+
       esc((state.settings.settlementHolidays||[]).join("\n"))+"</textarea></div>"+
-    '<p class="small muted" style="margin:0 0 10px">交割日＝成交日＋2 個營業日，會自動跳過週六日與這份清單裡的國定假日往後順延。</p>'+
     '<button class="btn" data-action="inv-settings-save">儲存投資設定</button></div>';
 }
 
@@ -1837,9 +1896,9 @@ function viewSealAccount(){
       '<button class="btn ghost sm" data-action="unarchive-account" data-id="'+esc(a.id)+
         '" aria-label="把 '+esc(a.name)+' 移出封存">移出封存</button></div>';
   }).join("");
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>🗄️ 已封存帳戶</h1>'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>🗄️ 已封存帳戶'+
+    hintBtn("這裡是目前帳本「"+activeLedger().name+"」的封存帳戶（切換帳本可管理其他帳本的）。封存的帳戶不會出現在記帳／帳戶頁面，舊紀錄保留；要恢復使用就移出封存。","已封存帳戶")+"</h1>"+
     '<div class="card" aria-label="已封存帳戶清單" style="margin-top:14px">'+
-    '<p class="small muted" style="margin:4px 0 6px">這裡是目前帳本「'+esc(activeLedger().name)+'」的封存帳戶（切換帳本可管理其他帳本的）。封存的帳戶不會出現在記帳／帳戶頁面，舊紀錄保留；要恢復使用就移出封存。</p>'+
     (archivedRows||'<p class="small muted" style="margin:0 2px">這個帳本目前沒有已封存帳戶。</p>')+
     '</div>';
 }
@@ -1869,11 +1928,12 @@ function viewSync(){
     ?(s.dirty?"已連接 Google Drive，有變更等待儲存":"已連接 Google Drive"+(s.lastSyncAt?"，上次儲存 "+fmtTime(s.lastSyncAt):""))
     :"尚未連接 Google Drive，目前資料只存在這台裝置的瀏覽器裡";
   var modeCard=function(val,title,desc,extra){
-    return '<label class="radio-card"><input type="radio" name="syncMode" value="'+val+'" aria-label="'+title+'"'+(s.syncMode===val?" checked":"")+'>'+
-      "<span><b>"+title+"</b><span>"+desc+"</span>"+(extra||"")+"</span></label>";
+    return '<div class="radio-card"><label class="rc-main"><input type="radio" name="syncMode" value="'+val+'" aria-label="'+title+'"'+(s.syncMode===val?" checked":"")+'>'+
+      "<b>"+title+"</b></label>"+(extra||"")+hintBtn(desc,title)+"</div>";
   };
   return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">‹ 設定</button>☁️ Google 雲端同步</h1>'+
-  '<section class="card"><h2>同步狀態</h2>'+
+  '<section class="card"><h2>同步狀態'+
+    hintBtn("帳本資料會存成你 Google Drive 裡的一個檔案（"+DRIVE_FILE_NAME+"），權限只限這個程式自己建立的檔案，看不到你雲端裡的其他內容。程式放在公開 GitHub 也沒關係，別人打開只會連到他自己的雲端。","同步狀態")+"</h2>"+
     '<p style="margin:6px 0 4px"><b>'+esc(status)+"</b></p>"+
     (syncError?'<p class="neg small">⚠️ '+esc(syncError)+"</p>":"")+
     '<p class="small '+(localSaveError||storageWritable===false?"neg":"muted")+'">本機儲存：'+
@@ -1881,25 +1941,23 @@ function viewSync(){
       :storageWritable===false?"這個環境不允許保存，重新整理後資料會消失，請用 GitHub Pages 網址開啟。"
       :storageProtect?"舊資料讀取失敗，已保留不覆寫；連接 Drive 或匯入備份可還原。"
       :"正常（本機快取＋備份資料庫雙份，重新整理不會消失）")+"</p>"+
-    '<p class="small muted">帳本資料會存成你 Google Drive 裡的一個檔案（'+esc(DRIVE_FILE_NAME)+
-    '），權限只限這個程式自己建立的檔案，看不到你雲端裡的其他內容。程式放在公開 GitHub 也沒關係，別人打開只會連到他自己的雲端。</p>'+
-    '<div class="row wrap" style="margin-top:10px">'+
+        '<div class="row wrap" style="margin-top:10px">'+
     (accessToken
       ?'<button class="btn" data-action="sync-now">⬆ 立即儲存到雲端</button>'+
        '<button class="btn ghost" data-action="sync-download">⬇ 從雲端下載</button>'+
        '<button class="btn danger" data-action="sync-disconnect">中斷連接</button>'
       :'<button class="btn coral" data-action="sync-connect">連接 Google Drive</button>')+
     "</div></section>"+
-  '<section class="card"><h2>儲存方式</h2>'+
+  '<section class="card"><h2>儲存方式'+
+    hintBtn("不論哪種方式，每次動作都會先存一份在本機，離線記帳不會遺失，連上網路後自動補傳。若雲端檔案被其他裝置改過，會先停下來讓你選保留哪一份，不會默默覆蓋。選好後按「套用儲存方式」。","儲存方式")+"</h2>"+
     modeCard("auto","每次動作自動儲存（建議）","新增／修改／刪除後約 1.5 秒自動上傳，連續操作會合併成一次。")+
-    modeCard("interval","定時儲存","每隔一段時間檢查，有變更才上傳。",
-      '<span class="row" style="margin-top:8px">每 <input id="intervalMin" type="number" min="1" max="60" value="'+esc(s.intervalMin)+
-      '" style="width:76px;border:1.5px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 9px" aria-label="定時儲存分鐘數"> 分鐘</span>')+
+    modeCard("interval","定時儲存","每隔一段時間檢查，有變更才上傳。例如每 5 分鐘。",
+      '<span class="rc-extra">每 <input id="intervalMin" type="number" min="1" max="60" value="'+esc(s.intervalMin)+
+      '" style="width:70px;height:42px;border:1.5px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 9px;text-align:center" aria-label="定時儲存分鐘數"> 分鐘</span>')+
     modeCard("manual","手動儲存","只在按「立即儲存到雲端」時上傳。")+
-    '<button class="btn" data-action="sync-mode-save">套用儲存方式</button>'+
-    '<p class="small muted">不論哪種方式，每次動作都會先存一份在本機，離線記帳不會遺失，連上網路後自動補傳。若雲端檔案被其他裝置改過，會先停下來讓你選保留哪一份，不會默默覆蓋。</p></section>'+
-  '<section class="card"><h2>第一次設定：Google OAuth Client ID</h2>'+
-    '<p class="small muted" style="margin-top:0">Google 要求每個程式有自己的 Client ID 才能連 Drive，免費申請一次約 5 分鐘。Client ID 不是密碼，放在公開倉庫沒關係。</p>'+
+    '<button class="btn" data-action="sync-mode-save">套用儲存方式</button></section>'+
+  '<section class="card"><h2>第一次設定：Google OAuth Client ID'+
+    hintBtn("Google 要求每個程式有自己的 Client ID 才能連 Drive，免費申請一次約 5 分鐘。Client ID 不是密碼，放在公開倉庫沒關係。","Google OAuth Client ID")+"</h2>"+
     '<ol class="steps">'+
     '<li>到 <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a> 建立一個專案（例如 fish-money-book）。</li>'+
     "<li>「API 和服務 → 程式庫」搜尋並啟用 <b>Google Drive API</b>。</li>"+
@@ -1907,11 +1965,12 @@ function viewSync(){
     "<li>「憑證 → 建立憑證 → OAuth 用戶端 ID」，類型選<b>網頁應用程式</b>。</li>"+
     "<li>「已授權的 JavaScript 來源」填你的網站來源（只要網域、不要路徑）。放在 GitHub Pages 的話填 <code>https://sweetsea115.github.io</code>；在本機測試可再加 <code>http://localhost</code>。</li>"+
     "<li>把產生的 Client ID 貼到下方儲存，再按「連接 Google Drive」。</li></ol>"+
-    '<div class="field"><label for="clientIdInput">OAuth Client ID</label>'+
+    '<div class="field">'+fieldHead("clientIdInput","OAuth Client ID",
+      "格式像 xxxxxxxx.apps.googleusercontent.com，照上面步驟在 Google Cloud Console 產生後貼到這裡。小技巧：把 Client ID 填進 index.html 最上方 DEFAULT_GOOGLE_CLIENT_ID 那一行並推上 GitHub，之後換手機打開就能直接連，不必再貼一次。")+
     '<input id="clientIdInput" type="text" placeholder="xxxxxxxx.apps.googleusercontent.com" value="'+esc(s.clientId)+'" autocomplete="off"></div>'+
-    '<button class="btn" data-action="clientid-save">儲存 Client ID</button>'+
-    '<p class="small muted">小技巧：把 Client ID 填進 index.html 最上方 <code>DEFAULT_GOOGLE_CLIENT_ID</code> 那一行並推上 GitHub，之後換手機打開就能直接連，不必再貼一次。</p></section>'+
-  '<section class="card"><h2>備份與搬移</h2>'+
+    '<button class="btn" data-action="clientid-save">儲存 Client ID</button></section>'+
+  '<section class="card"><h2>備份與搬移'+
+    hintBtn("天天記帳有兩種匯出檔，都可以直接匯入：收支檔（日期、類別、大類別、金額、貨幣、帳戶、成員、標籤、備註、收支區分…）和轉帳檔（日期、轉出帳戶、轉出金額、轉出幣別、轉入帳戶、轉入金額、轉入幣別、標籤、備註…），程式會自動辨識。先預覽筆數與帳戶對應，確認才寫入；同一個 UUID 重複匯入會自動略過，不會變成兩筆。轉帳的房貸這類紀錄匯入後會正確扣轉出帳戶、加轉入帳戶，不會被算成支出。部署到 GitHub Pages：把 index.html、sw.js（離線快取，必須在根目錄）和整個 assets 資料夾放到倉庫根目錄，倉庫 Settings → Pages 選 main 分支根目錄，網址會是 https://sweetsea115.github.io/fish-money-book/。","備份與搬移")+"</h2>"+
     '<div class="row wrap">'+
     '<button class="btn ghost" data-action="export-json">⬇ 匯出 JSON 備份</button>'+
     '<button class="btn ghost" data-action="import-json">⬆ 匯入 JSON</button>'+
@@ -1919,7 +1978,6 @@ function viewSync(){
     '<button class="btn ghost" data-action="export-csv">⬇ 匯出 CSV</button>'+
     '<button class="btn ghost" data-action="import-csv">⬆ 匯入天天記帳 CSV</button>'+
     '<button class="btn danger" data-action="reset-all">清除全部資料</button></div>'+
-    '<p class="small muted">天天記帳有兩種匯出檔，都可以直接匯入：收支檔（日期、類別、大類別、金額、貨幣、帳戶、成員、標籤、備註、收支區分…）和轉帳檔（日期、轉出帳戶、轉出金額、轉出幣別、轉入帳戶、轉入金額、轉入幣別、標籤、備註…），程式會自動辨識。先預覽筆數與帳戶對應，確認才寫入；同一個 UUID 重複匯入會自動略過，不會變成兩筆。轉帳的房貸這類紀錄匯入後會正確扣轉出帳戶、加轉入帳戶，不會被算成支出。</p>'+
-    '<p class="small muted">部署到 GitHub Pages：把 index.html、sw.js（離線快取，必須在根目錄）和整個 assets 資料夾放到倉庫根目錄，倉庫 Settings → Pages 選 main 分支根目錄，網址會是 <code>https://sweetsea115.github.io/fish-money-book/</code>。</p></section>';
+    '</section>';
 }
 

@@ -287,6 +287,11 @@ function room3dAvailable(){
   }catch(e){return false}
 }
 function disposeRoom3D(){
+  /* 整段保護：拆 3D 出錯也不能擋住切頁（render 第一件事就是拆它），
+     不管發生什麼事最後都把 R3 清掉，下一頁照常畫。 */
+  try{disposeRoom3DInner()}catch(e){R3=null;GRAIN3={};GLOWTEX3=null;BLOB3=null}
+}
+function disposeRoom3DInner(){
   if(!R3)return;
   /* 先記住鏡頭：擺放／編輯完家具、切換分頁回來重繪時還原同一個視角，
      只有按 ⌂ 才回到正面全貌 */
@@ -330,13 +335,13 @@ function startRoom(){
         try{host.innerHTML="";initRoom3D(host);return}
         catch(e){disposeRoom3D();if(window.console)console.warn("3D 小屋啟動失敗，改用 2D",e)}
       }
-      host.innerHTML=roomSvg(ui.gameRoom);
-      startCatLoop();positionRadialMenu();
+      try{host.innerHTML=roomSvg(ui.gameRoom);
+      startCatLoop();positionRadialMenu()}catch(e){if(window.console)console.warn(e)}
       return;
     }
     if(++tries>50){
-      host.innerHTML=roomSvg(ui.gameRoom);
-      startCatLoop();positionRadialMenu();
+      try{host.innerHTML=roomSvg(ui.gameRoom);
+      startCatLoop();positionRadialMenu()}catch(e){if(window.console)console.warn(e)}
       return;
     }
     setTimeout(attempt,100);
@@ -2926,6 +2931,141 @@ function wallSlotWorld(wall,slot){
   if(wall===0)return {x:-2.7+slot*1.8,y:2.32,z:-3.9,ry:0};
   return {x:-3.9,y:2.32,z:-2.7+slot*1.8,ry:Math.PI/2};
 }
+/* 門上掛飾 3D：掛在門的正面（door group 本地座標，中心在掛點） */
+function buildDoorDecor3D(it){
+  var c=it.colors,v=it.variant,g=new THREE.Group();
+  if(v===0||v===1){ /* 花圈 */
+    var ring=mesh3(new THREE.TorusGeometry(0.24,0.075,12,30),
+      texMat(c[0],"fabric",0.95));
+    g.add(ring);
+    for(var i=0;i<10;i++){
+      var a=i/10*Math.PI*2;
+      put(g,sph3(0.045,i%2?c[2]:"#f9d976"),
+        Math.cos(a)*0.24,Math.sin(a)*0.24,0.07).castShadow=false;
+    }
+    [-0.06,0.06].forEach(function(x){
+      var bow=put(g,cone3(0.055,0.11,c[2],10),x,-0.27,0.05,0,0,x>0?-1.2:1.2);
+      bow.castShadow=false;
+    });
+  }else if(v===2){ /* 鈴鐺 */
+    put(g,cyl3(0.012,0.012,0.18,c[3],8),0,0.3,0);
+    var bell=put(g,sph3(0.17,c[0]),0,0.02,0.02);
+    bell.material=m3(c[0],0.28,{metalness:0.75});bell.scale.y=1.08;
+    put(g,cyl3(0.19,0.21,0.05,shade(c[0],-16),24),0,-0.14,0.02)
+      .material=m3(shade(c[0],-16),0.3,{metalness:0.7});
+    put(g,sph3(0.05,shade(c[0],-28)),0,-0.22,0.02);
+    [-0.07,0.07].forEach(function(x){
+      put(g,cone3(0.05,0.1,c[2],10),x,0.24,0.04,0,0,x>0?-1.2:1.2).castShadow=false;
+    });
+  }else if(v===3){ /* 木牌 */
+    put(g,cyl3(0.01,0.01,0.34,c[3],8),-0.16,0.32,0,0,0,0.5);
+    put(g,cyl3(0.01,0.01,0.34,c[3],8),0.16,0.32,0,0,0,-0.5);
+    put(g,tbox3(0.52,0.44,0.05,c[0],"wood",0.03,0.75),0,0,0.02);
+    var heart=mesh3(new THREE.SphereGeometry(0.09,18,14),m3(c[2],0.6));
+    put(g,heart,0,0.03,0.07);heart.scale.set(1.15,1.05,0.45);
+    put(g,cone3(0.085,0.14,c[2],18),0,-0.09,0.07,Math.PI).scale.z=0.45;
+  }else if(v===4){ /* 星星燈串 */
+    [-0.05,0.14].forEach(function(y0,row){
+      for(var i=0;i<7;i++){
+        var x=-0.36+i*0.12,y=y0-Math.sin(i/6*Math.PI)*0.07;
+        var st=put(g,sph3(0.042,i%3===1?c[2]:c[0]),x,y,0.05);
+        st.material=glowMat(i%3===1?c[2]:c[0],1.5);st.castShadow=false;
+        if(R3)R3.anims.push({kind:"bulb",mat:st.material,phase:i*0.7+row*2});
+      }
+    });
+  }else if(v===5){ /* 星星 */
+    put(g,cyl3(0.01,0.01,0.2,c[3],8),0,0.34,0);
+    var shape=new THREE.Shape();
+    for(var i2=0;i2<10;i2++){
+      var a2=-Math.PI/2+i2*Math.PI/5,r2=i2%2?0.13:0.3;
+      var px=Math.cos(a2)*r2,py=Math.sin(a2)*r2;
+      if(i2)shape.lineTo(px,py);else shape.moveTo(px,py);
+    }
+    shape.closePath();
+    var star=mesh3(new THREE.ExtrudeGeometry(shape,{depth:0.06,bevelEnabled:true,
+      bevelThickness:0.02,bevelSize:0.02,bevelSegments:2}),texMat(c[0],"fabric",0.85));
+    put(g,star,0,0,0);
+    put(g,sph3(0.028,"#33254d"),-0.07,0.03,0.1).castShadow=false;
+    put(g,sph3(0.028,"#33254d"),0.07,0.03,0.1).castShadow=false;
+    put(g,sph3(0.04,"#ffd9e4"),-0.14,-0.04,0.1).scale.z=0.4;
+    put(g,sph3(0.04,"#ffd9e4"),0.14,-0.04,0.1).scale.z=0.4;
+  }else if(v===6){ /* 蝴蝶結 */
+    [-1,1].forEach(function(sd){
+      var loop=put(g,sph3(0.17,sd<0?c[0]:shade(c[0],10)),sd*0.19,0.06,0.03);
+      loop.scale.set(1.25,0.72,0.42);loop.rotation.z=sd*0.35;
+      var tail=put(g,tbox3(0.13,0.3,0.04,shade(c[0],-8),"fabric",0.03,0.9),
+        sd*0.11,-0.24,0.02);
+      tail.rotation.z=sd*0.22;
+    });
+    put(g,sph3(0.085,c[2]),0,0.02,0.08).scale.z=0.7;
+  }else{ /* 燈籠 */
+    put(g,cyl3(0.01,0.01,0.2,c[3],8),0,0.36,0);
+    var body=put(g,sph3(0.21,c[0]),0,0.02,0.05);
+    body.material=texMat(c[0],"weave",0.9,{emissive:new THREE.Color(c[0]),
+      emissiveIntensity:0.35});
+    body.scale.y=1.12;
+    put(g,cyl3(0.1,0.1,0.05,c[3],18),0,0.27,0.05);
+    put(g,cyl3(0.1,0.1,0.05,c[3],18),0,-0.23,0.05);
+    put(g,cyl3(0.012,0.012,0.16,c[2],8),0,-0.33,0.05);
+    glowSprite(g,0,0.02,0.2,0.85,"#ffd9a0",0.45);
+    addPointLight(g,0,0.02,0.35,"#ffd9a0",2.4,3);
+  }
+  return g;
+}
+/* 窗光光斑：依目前房間擺了幾扇窗戶家具生成（沒有窗就沒有陽光/月光斑）。
+   白天是陽光、黃昏暖橘、夜晚是淡淡月光，顏色與強度由 applyDaylight3D 控制。
+   窗戶移動/換牆時 refreshPlacedVisual 會呼叫這裡重排光斑。 */
+function updateWindowLight3D(){
+  if(!R3||!R3.scene)return;
+  if(R3.windowPatchGroup){
+    R3.scene.remove(R3.windowPatchGroup);
+    R3.windowPatchGroup=null;
+  }
+  if(R3.daylight)R3.daylight.patches=
+    R3.daylight.patches.filter(function(p){return !p.window});
+  if(R3.roomId==="garden")return; /* 庭院本來就在戶外 */
+  var wins=placedInRoom(R3.roomId).filter(function(p){
+    var it=gameItem(p.id);return it&&it.arch==="window";
+  });
+  if(!wins.length)return;
+  var grp=new THREE.Group();R3.scene.add(grp);
+  R3.windowPatchGroup=grp;
+  var sunTex=canvasTex(256,256,function(ctx){
+    var gr=ctx.createLinearGradient(0,0,0,256);
+    gr.addColorStop(0,"rgba(255,255,255,.95)");
+    gr.addColorStop(0.7,"rgba(255,255,255,.45)");
+    gr.addColorStop(1,"rgba(255,255,255,0)");
+    ctx.fillStyle=gr;ctx.fillRect(0,0,256,256);
+    ctx.globalCompositeOperation="destination-out";
+    ctx.fillStyle="rgba(0,0,0,.55)";
+    ctx.fillRect(122,0,12,256);
+    ctx.fillRect(0,84,256,10);
+    ctx.fillRect(0,168,256,10);
+    var side=ctx.createLinearGradient(0,0,256,0);
+    side.addColorStop(0,"rgba(0,0,0,1)");side.addColorStop(0.18,"rgba(0,0,0,0)");
+    side.addColorStop(0.82,"rgba(0,0,0,0)");side.addColorStop(1,"rgba(0,0,0,1)");
+    ctx.fillStyle=side;ctx.fillRect(0,0,256,256);
+  });
+  wins.forEach(function(p){
+    var s=wallSlotWorld(p.wall||0,p.slot||0);
+    var patch=mesh3(new THREE.PlaneGeometry(2.3,3.4),
+      new THREE.MeshBasicMaterial({map:sunTex,transparent:true,opacity:0.33,
+        depthWrite:false,blending:THREE.AdditiveBlending}));
+    patch.rotation.x=-Math.PI/2;
+    if(p.wall){
+      patch.position.set(-2.05,0.032,s.z*0.88);
+      patch.rotation.z=Math.PI/2+0.16;
+    }else{
+      patch.position.set(s.x*0.88,0.032,-2.05);
+      patch.rotation.z=0.16;
+    }
+    patch.castShadow=false;patch.receiveShadow=false;patch.renderOrder=1;
+    grp.add(patch);
+    if(R3.daylight)R3.daylight.patches.push(
+      {mat:patch.material,base:0.33,window:true});
+  });
+  if(R3.daylightInfo)applyDaylight3D();
+}
 function buildRoomShell(roomId){
   var g=new THREE.Group();
   var garden=roomId==="garden",attic=roomId==="attic";
@@ -3107,14 +3247,17 @@ function buildRoomShell(roomId){
   leftMat.envMapIntensity=0.45;
   var left=mesh3(new THREE.BoxGeometry(0.24,wallH,8.55),leftMat,-4.27,wallH/2,0);
   left.castShadow=false;g.add(left);
-  /* 腰板（鼠尾草綠護牆板）+ 木質椅軌 + 踢腳板 + 頂線 */
-  var wainscot=attic?"#b39a7d":"#a9c0a0";
-  var wainsBack=put(g,tbox3(8.55,0.78,0.07,wainscot,"panel",0.02,0.85),0,0.39,-4.12);
-  wainsBack.castShadow=false;
-  var wainsLeft=put(g,tbox3(0.07,0.78,8.55,wainscot,"panel",0.02,0.85),-4.12,0.39,0);
-  wainsLeft.castShadow=false;
-  put(g,tbox3(8.55,0.09,0.12,"#c99a68","wood",0.02,0.7),0,0.82,-4.1).castShadow=false;
-  put(g,tbox3(0.12,0.09,8.55,"#c99a68","wood",0.02,0.7),-4.1,0.82,0).castShadow=false;
+  /* 腰板（護牆板）：壁紙貼滿整面牆，腰板只是蓋在下半部，
+     可在牆紙選擇器拿掉（整面壁紙）或換顏色。木質椅軌跟著腰板一起顯示。 */
+  var wainscot=wainscotColor(roomId);
+  if(wainscot){
+    var wainsBack=put(g,tbox3(8.55,0.78,0.07,wainscot,"panel",0.02,0.85),0,0.39,-4.12);
+    wainsBack.castShadow=false;
+    var wainsLeft=put(g,tbox3(0.07,0.78,8.55,wainscot,"panel",0.02,0.85),-4.12,0.39,0);
+    wainsLeft.castShadow=false;
+    put(g,tbox3(8.55,0.09,0.12,"#c99a68","wood",0.02,0.7),0,0.82,-4.1).castShadow=false;
+    put(g,tbox3(0.12,0.09,8.55,"#c99a68","wood",0.02,0.7),-4.1,0.82,0).castShadow=false;
+  }
   put(g,tbox3(8.55,0.14,0.09,"#fff3dd","wood",0.02,0.8),0,0.07,-4.11).castShadow=false;
   put(g,tbox3(0.09,0.14,8.55,"#fff3dd","wood",0.02,0.8),-4.11,0.07,0).castShadow=false;
   put(g,tbox3(8.62,0.17,0.36,"#d9b57e","wood",0.03,0.72),0,wallH+0.02,-4.27).castShadow=false;
@@ -3163,94 +3306,12 @@ function buildRoomShell(roomId){
       var beam=put(g,tbox3(3.1,0.16,0.16,"#7a5a44","wood",0.03,0.85),-2.9,3.85,z);
       beam.rotation.z=0.62;
     });
-    var winG=new THREE.Group();winG.position.set(2.55,2.25,-4.1);g.add(winG);
-    var glass=mesh3(new THREE.CircleGeometry(0.52,32),
-      new THREE.MeshStandardMaterial({map:skyTexture(),emissive:0xffffff,
-        emissiveIntensity:0.42,roughness:0.3}));
-    glass.material.emissiveMap=glass.material.map;glass.castShadow=false;
-    winG.add(glass);
-    var ring=mesh3(new THREE.TorusGeometry(0.54,0.06,12,40),
-      texMat("#fff3dd","wood",0.65));
-    winG.add(ring);
-    put(winG,box3(0.05,1.04,0.04,"#fff3dd"),0,0,0.03);
-    put(winG,box3(1.04,0.05,0.04,"#fff3dd"),0,0,0.03);
-    tinyPlant3(winG,-0.3,-0.62,0.12,"#c47b4a",0.8);
+    /* 圓窗已改成窗戶家具（舊存檔自動轉成已擺放的拱窗），
+       陽光/月光光斑由 updateWindowLight3D 依窗戶家具生成 */
     stringLights(2.98,-3.96,true);
-    /* 圓窗灑下的光斑 */
-    var patchTex=canvasTex(128,128,function(ctx){
-      var gr=ctx.createRadialGradient(64,64,4,64,64,62);
-      gr.addColorStop(0,"rgba(255,222,160,.95)");
-      gr.addColorStop(1,"rgba(255,222,160,0)");
-      ctx.fillStyle=gr;ctx.fillRect(0,0,128,128);
-    });
-    var patch=mesh3(new THREE.PlaneGeometry(2.6,2.6),
-      new THREE.MeshBasicMaterial({map:patchTex,transparent:true,opacity:0.4,
-        depthWrite:false,blending:THREE.AdditiveBlending}),1.7,0.03,-2.2);
-    patch.rotation.x=-Math.PI/2;patch.castShadow=false;patch.receiveShadow=false;
-    patch.renderOrder=1;g.add(patch);
-    if(R3&&R3.daylight)R3.daylight.patches.push({mat:patch.material,base:0.4});
   }else{
-    /* 拱窗（後牆右側）+ 紗簾 + 木門（左牆）+ 藤編吊燈 */
-    var win=new THREE.Group();win.position.set(2.75,2.05,-4.12);g.add(win);
-    var glass2=mesh3(new THREE.PlaneGeometry(1.3,1.72),
-      new THREE.MeshStandardMaterial({map:skyTexture(),emissive:0xffffff,
-        emissiveIntensity:0.4,roughness:0.3}));
-    glass2.material.emissiveMap=glass2.material.map;glass2.castShadow=false;
-    put(win,glass2,0,0,0.02);
-    var archTop=mesh3(new THREE.CircleGeometry(0.65,30,0,Math.PI),glass2.material);
-    archTop.castShadow=false;
-    put(win,archTop,0,0.86,0.02);
-    put(win,tbox3(1.52,0.12,0.16,"#fff8ee","wood",0.04,0.65),0,-0.93,0.06);
-    put(win,tbox3(0.12,1.86,0.12,"#fff8ee","wood",0.04,0.65),-0.71,0,0.04);
-    put(win,tbox3(0.12,1.86,0.12,"#fff8ee","wood",0.04,0.65),0.71,0,0.04);
-    var archFrame=mesh3(new THREE.TorusGeometry(0.71,0.065,10,32,Math.PI),
-      texMat("#fff8ee","wood",0.65));
-    put(win,archFrame,0,0.86,0.04);
-    put(win,box3(0.06,1.72,0.06,"#fff8ee"),0,0,0.05);
-    put(win,box3(1.3,0.06,0.06,"#fff8ee"),0,0.18,0.05);
-    put(win,box3(1.3,0.05,0.05,"#fff8ee"),0,-0.42,0.05);
-    [-0.94,0.94].forEach(function(x){
-      var sheer=curtainMesh(0.42,2.24,"#fffaf0",0.92);
-      put(win,sheer,x,0.08,0.18);
-      var drape=curtainMesh(0.3,2.24,"#a9c0a0",1);
-      put(win,drape,x*1.14,0.08,0.13);
-      var tie=mesh3(new THREE.TorusGeometry(0.11,0.03,8,20),
-        texMat("#c99a68","fabric",0.9));
-      put(win,tie,x,-0.3,0.2,Math.PI/2-0.35);
-      tie.scale.set(1,1,1.5);tie.castShadow=false;
-    });
-    put(win,cyl3(0.032,0.032,2.5,"#b98a5a",12),0,1.28,0.18,0,0,Math.PI/2)
-      .material=m3("#b98a5a",0.35,{metalness:0.5});
-    [-1.3,1.3].forEach(function(x){
-      put(win,sph3(0.06,"#c99a68"),x,1.28,0.18)
-        .material=m3("#c99a68",0.3,{metalness:0.6});
-    });
-    tinyPlant3(win,-0.42,-0.87,0.1,"#c47b4a",0.85);
-    bookStack3(win,0.44,-0.87,0.08,["#a8c3a0","#c96a5a"],2);
-    /* 窗邊陽光灑在地板上（帶窗框影） */
-    var sunTex=canvasTex(256,256,function(ctx){
-      var gr=ctx.createLinearGradient(0,0,0,256);
-      gr.addColorStop(0,"rgba(255,224,168,.95)");
-      gr.addColorStop(0.7,"rgba(255,214,150,.45)");
-      gr.addColorStop(1,"rgba(255,214,150,0)");
-      ctx.fillStyle=gr;ctx.fillRect(0,0,256,256);
-      ctx.globalCompositeOperation="destination-out";
-      ctx.fillStyle="rgba(0,0,0,.55)";
-      ctx.fillRect(122,0,12,256);
-      ctx.fillRect(0,84,256,10);
-      ctx.fillRect(0,168,256,10);
-      var side=ctx.createLinearGradient(0,0,256,0);
-      side.addColorStop(0,"rgba(0,0,0,1)");side.addColorStop(0.18,"rgba(0,0,0,0)");
-      side.addColorStop(0.82,"rgba(0,0,0,0)");side.addColorStop(1,"rgba(0,0,0,1)");
-      ctx.fillStyle=side;ctx.fillRect(0,0,256,256);
-    });
-    var sunPatch=mesh3(new THREE.PlaneGeometry(2.5,3.6),
-      new THREE.MeshBasicMaterial({map:sunTex,transparent:true,opacity:0.33,
-        depthWrite:false,blending:THREE.AdditiveBlending}),2.35,0.032,-2.15);
-    sunPatch.rotation.x=-Math.PI/2;sunPatch.rotation.z=0.16;
-    sunPatch.castShadow=false;sunPatch.receiveShadow=false;sunPatch.renderOrder=1;
-    g.add(sunPatch);
-    if(R3&&R3.daylight)R3.daylight.patches.push({mat:sunPatch.material,base:0.33});
+    /* 窗戶已改成家具（可收回/移動/換牆），陽光/月光光斑依窗戶生成；
+       木門（左牆）+ 藤編吊燈維持場景的一部分 */
     stringLights(3.32,-3.98,true);
     stringLights(3.32,-3.98,false);
     /* 木門 */
@@ -3266,18 +3327,13 @@ function buildRoomShell(roomId){
       .material=m3("#c9a86a",0.3,{metalness:0.7});
     put(door,sph3(0.062,"#f5b84c"),0.4,1.16,0.14)
       .material=m3("#f5b84c",0.28,{metalness:0.75});
-    var wreath=mesh3(new THREE.TorusGeometry(0.24,0.075,12,30),
-      texMat("#639e52","fabric",0.95));
-    put(door,wreath,0,1.82,0.13);
-    for(var wi=0;wi<9;wi++){
-      var wa=wi/9*Math.PI*2;
-      put(door,sph3(0.042,wi%2?"#ef6a8a":"#f9d976"),
-        Math.cos(wa)*0.24,1.82+Math.sin(wa)*0.24,0.2).castShadow=false;
+    /* 門上掛飾：商店買、隨時更換/收回（牆紙選擇器或物品彈窗操作） */
+    var ddIt=doorDecorItem();
+    if(ddIt){
+      var ddObj=buildDoorDecor3D(ddIt);
+      ddObj.position.set(0,1.82,0.14);
+      door.add(ddObj);
     }
-    [-0.06,0.06].forEach(function(x){
-      var bow=put(door,cone3(0.055,0.11,"#c94f7c",10),x,1.56,0.18,0,0,x>0?-1.2:1.2);
-      bow.castShadow=false;
-    });
     /* 門口地墊 */
     var mat=put(g,cyl3(0.52,0.52,0.03,"#c9a86a",28),-3.62,0.035,2.55);
     mat.material=texMat("#c9a86a","weave",0.95);
@@ -3680,6 +3736,9 @@ function initRoom3D(host){
   var wbObj=bowl3D(wb.x,wb.z,"#7fc4e8","#bfe6f7",false);wbObj.scale.setScalar(0.88);scene.add(wbObj);
   contactShadow(fbObj,0.85,0.85,0.3);
   contactShadow(wbObj,0.85,0.85,0.3);
+  /* 水盆/飼料盆不常駐：按餵飯/喝水才出現（syncCat3D 依 catState.bowl 切換） */
+  fbObj.visible=false;wbObj.visible=false;
+  R3.bowls={food:fbObj,water:wbObj};
   /* 家具 */
   placedInRoom(roomId).forEach(function(p){
     var it=gameItem(p.id);if(!it)return;
@@ -3738,6 +3797,7 @@ function initRoom3D(host){
   });
   /* 依現實時間套上日光 / 黃昏 / 夜晚光影（之後每 20 秒檢查一次，
      跨時段時會慢慢過渡，不用重新整理） */
+  updateWindowLight3D();
   applyDaylight3D();
   /* 尺寸 */
   function resize(){
@@ -3787,6 +3847,7 @@ function refreshPlacedVisual(entry){
   if(!R3||!entry||!R3.items[entry.uid])return false;
   var it=gameItem(entry.id);if(!it)return false;
   syncPlacedObj3D(R3.items[entry.uid],it,entry);
+  if(it.arch==="window")updateWindowLight3D(); /* 窗戶移動/換牆，光斑跟著走 */
   updateSelRing();
   positionRadialMenu();
   return true;
@@ -4100,6 +4161,11 @@ function syncCat3D(dt,ts){
   var t=ts/1000;
   var bobY=0,headRx=0,headRz=0,legSwing=0,armSwing=0;
   cat.yarn.visible=mode==="play";
+  if(R3.bowls){
+    var bowlOn=catState.bowl&&ts<(catState.bowlUntil||0);
+    R3.bowls.food.visible=!!(bowlOn&&catState.bowl==="food");
+    R3.bowls.water.visible=!!(bowlOn&&catState.bowl==="water");
+  }
   if(mode==="walk"){
     bobY=Math.abs(Math.sin(t*11))*0.055;
     legSwing=Math.sin(t*11)*0.75;
