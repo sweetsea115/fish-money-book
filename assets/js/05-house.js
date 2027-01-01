@@ -987,9 +987,12 @@ function dailyTasks(){
   var todayTx=state.transactions.filter(function(t){return t.date===today&&!t.imported});
   var todayExp=todayTx.filter(function(t){return t.type==="expense"});
   var drank=todayExp.some(function(t){
-    var c=categoryById(t.categoryId);
-    var name=(c?c.name:"")+" "+(t.note||"");
-    return /飲料|咖啡|手搖|奶茶|珍珠/.test(name);
+    var parts=[t.note||""];
+    txSplitRows(t).forEach(function(r){
+      var c=categoryById(r.categoryId);
+      parts.push(c?c.name:"");parts.push(r.note||"");
+    });
+    return /飲料|咖啡|手搖|奶茶|珍珠/.test(parts.join(" "));
   });
   var budget=state.budgets.filter(function(b){return b.ledgerId===ledger.id&&!b.categoryId})[0];
   var dayTarget=budget&&budget.amount>0?budget.amount/periodLength(ym):goalInBase(500);

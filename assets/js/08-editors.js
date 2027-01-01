@@ -6,19 +6,69 @@
 /* ---------------- modal helpers ---------------- */
 var confirmCallback=null;
 var modalReturnScrollY=null; /* 開啟編輯彈窗前的捲動位置，儲存後回到原處，不要跳到最上面 */
+/* 彈窗內捲動容器保存／還原：重繪（拆帳新增／刪除列）、計算機開關、
+   金額帶回都會換 DOM 或移動焦點，手機瀏覽器（尤其 iOS／三星）
+   常忽略 focus 的 preventScroll 而把捲動拉回最上面，所以每次都
+   明確保存 scrollTop，事後同步＋下一幀＋稍後再還原一次，
+   蓋掉瀏覽器延遲的 focus scroll。 */
+var MODAL_SCROLL_SELS=[".sheet",".split-list",".catpicker",".cat-detail-list"];
+function captureModalScroll(){
+  var keep={};
+  MODAL_SCROLL_SELS.forEach(function(sel){
+    var el=$("#modalRoot "+sel);
+    if(el)keep[sel]=el.scrollTop;
+  });
+  return keep;
+}
+function restoreModalScroll(keep){
+  if(!keep)return;
+  MODAL_SCROLL_SELS.forEach(function(sel){
+    if(keep[sel]==null)return;
+    var el=$("#modalRoot "+sel);
+    if(el&&el.scrollTop!==keep[sel])el.scrollTop=keep[sel];
+  });
+}
+function restoreModalScrollSoon(keep){
+  if(!keep||!Object.keys(keep).length)return;
+  restoreModalScroll(keep);
+  if(window.requestAnimationFrame)
+    requestAnimationFrame(function(){restoreModalScroll(keep)});
+  setTimeout(function(){restoreModalScroll(keep)},80);
+}
+/* 觸控裝置不要 autofocus：focus 唯讀金額欄或計算機 OK 鈕，
+   手機瀏覽器會自己捲動畫面（preventScroll 不一定有效）；
+   滑鼠／鍵盤裝置才把焦點還回去。 */
+function isCoarsePointer(){
+  return !!(window.matchMedia&&
+    window.matchMedia("(pointer:coarse)").matches);
+}
+/* 拆帳新增一列後捲到清單最下面；計算機已開著時同步更新它保存的
+   位置，關閉計算機還原時才不會被拉回舊位置。 */
+function scrollSplitListToBottom(){
+  var list=$(".split-list");
+  if(!list)return;
+  list.scrollTop=list.scrollHeight;
+  if(typeof calcCtx!=="undefined"&&calcCtx&&calcCtx.scrollKeep)
+    calcCtx.scrollKeep[".split-list"]=list.scrollTop;
+}
 function openModal(html,cls){
   closeHint();
   if(!$("#modalRoot").innerHTML)modalReturnScrollY=window.scrollY;
+  /* 同一彈窗重繪（例如拆帳新增／刪除一列）時保留捲動位置，
+     不然換上新的捲動容器會跳回最上面 */
+  var scrollKeep=captureModalScroll();
   document.documentElement.classList.add("modal-open"); /* 鎖定背景捲動 */
   $("#modalRoot").innerHTML='<div class="overlay" data-action="overlay"><div class="sheet '+(cls||"")+'" role="dialog" aria-modal="true">'+html+"</div></div>";
+  restoreModalScrollSoon(scrollKeep);
   $$("#modalRoot .field label[for]").forEach(function(lab){
     var target=document.getElementById(lab.getAttribute("for"));
     if(target&&!target.getAttribute("aria-label"))target.setAttribute("aria-label",lab.textContent.trim());
   });
   var first=$(".sheet input,.sheet select,.sheet textarea,.sheet button");
-  if(first&&window.innerWidth>=700)first.focus();
+  if(first&&window.innerWidth>=700)first.focus({preventScroll:true});
 }
 function closeModal(){
+  closeCalculator(false);
   closeHint();
   $("#modalRoot").innerHTML="";draft=null;
   document.documentElement.classList.remove("modal-open");
@@ -60,10 +110,8 @@ function ledgerOptions(selected){
 
 /* ---------------- transaction editor ---------------- */
 var draft=null;
-var keypadJustEvaluated=false; /* 剛按 = 算出結果：接著打數字是新金額，按運算子則接著算 */
 function openTxEditor(txId,preset){
   preset=preset||{};
-  keypadJustEvaluated=false;
   /* preset.copyFrom：左滑複製，帶入原紀錄內容開新的一筆（id 不帶，存檔就是新紀錄） */
   var t=txId?state.transactions.filter(function(x){return x.id===txId})[0]
     :preset.copyFrom?state.transactions.filter(function(x){return x.id===preset.copyFrom})[0]:null;
@@ -111,7 +159,14 @@ function openTxEditor(txId,preset){
     toAccountId:t?t.toAccountId:null,
     toAmount:t&&t.toAmount!=null?String(t.toAmount):"",
     toAmountEdited:!!t,
-    note:t?t.note||"":"",tags:t?(t.tags||[]).join(", "):"",showCats:false,showMore:false,showKeypad:true
+    note:t?t.note||"":"",tags:t?(t.tags||[]).join(", "):"",showCats:false,showMore:false,
+    /* 拆帳：split 開關＋splits 草稿列（金額先留字串，儲存時才換算）。
+       複製拆帳紀錄會整組帶入；轉帳不拆。 */
+    split:!!(t&&isSplitTx(t)),
+    splits:(t&&isSplitTx(t))?txSplits(t).map(function(r){
+      return {id:r.id||uid("split"),categoryId:r.categoryId,
+        accountId:r.accountId,amount:String(r.amount),note:r.note||""};
+    }):[]
   };
   if(draft.type==="transfer"&&!draft.toAccountId){
     var other=ledgerAccounts(draft.ledgerId).filter(function(a){return !a.archived&&a.type!=="loan"&&a.id!==draft.accountId})[0];
@@ -133,6 +188,58 @@ function collectDraft(){
   if((v=g("txNote"))!==null)draft.note=v;
   if((v=g("txTags"))!==null)draft.tags=v;
   if((v=g("txRate"))!==null&&v!=="")draft.rate=parseFloat(v);
+  /* 拆帳列：畫面上有列才收集（切去分類選擇頁時不覆蓋草稿） */
+  var splitEls=$$(".split-row[data-split-idx]");
+  if(splitEls.length){
+    draft.splits=splitEls.map(function(rowEl,i){
+      var old=(draft.splits||[])[i]||{};
+      var q=function(sel){var el=rowEl.querySelector(sel);return el?el.value:null};
+      return {id:old.id||uid("split"),
+        categoryId:q(".split-cat")||old.categoryId||null,
+        accountId:q(".split-acc")||old.accountId||null,
+        amount:q(".split-amt")!=null?q(".split-amt"):(old.amount||""),
+        note:q(".split-note-input")!=null?q(".split-note-input"):(old.note||"")};
+    });
+  }
+}
+/* 拆帳金額加總與差額（以分計算，避免浮點誤差） */
+function splitDraftTotals(){
+  var total=evalAmountExpr(draft.amount);
+  var totalCents=isFinite(total)?Math.round(total*100):NaN;
+  var sumCents=0,valid=true;
+  (draft.splits||[]).forEach(function(r){
+    var a=parseFloat(r.amount);
+    if(r.amount===""||r.amount==null||!isFinite(a))valid=false;
+    else sumCents+=Math.round(a*100);
+  });
+  return {total:total,totalCents:totalCents,sumCents:sumCents,
+    diffCents:isFinite(totalCents)?totalCents-sumCents:NaN,valid:valid};
+}
+function splitSummaryHtml(){
+  var st=splitDraftTotals();
+  var cur=draft.currency;
+  var diffText,ok=false;
+  if(!isFinite(st.totalCents))diffText="先輸入總金額";
+  else if(st.diffCents===0){diffText="金額剛好對齊";ok=true}
+  else if(st.diffCents>0)diffText="還差 "+fmtMoney(st.diffCents/100,cur);
+  else diffText="超出 "+fmtMoney(-st.diffCents/100,cur);
+  var last=(draft.splits||[])[(draft.splits||[]).length-1];
+  var lastAmt=last?parseFloat(last.amount):NaN;
+  var fillTarget=(isFinite(st.diffCents)&&st.diffCents!==0)
+    ?(isFinite(lastAmt)?lastAmt:0)+st.diffCents/100:NaN;
+  var canFill=isFinite(fillTarget)&&fillTarget>=0&&st.diffCents!==0;
+  return '<span>已拆 <b class="num">'+esc(fmtNum(st.sumCents/100,cur))+"</b>"+
+    (isFinite(st.totalCents)?" / <b class=\"num\">"+esc(fmtNum(st.totalCents/100,cur))+"</b> "+esc(cur):"")+
+    '</span><span class="ss-diff">'+esc(diffText)+"</span>"+
+    '<button class="btn ghost sm split-fill" data-action="tx-split-fill"'+
+    (canFill?"":" disabled")+' aria-label="把剩餘金額自動填入最後一列">填入最後一列</button>';
+}
+function updateSplitSummary(){
+  var el=$("#splitSummary");
+  if(!el||!draft)return;
+  collectDraft();
+  el.innerHTML=splitSummaryHtml();
+  el.className="split-summary"+(splitDraftTotals().diffCents===0?" ok":"");
 }
 function evalAmountExpr(expr){
   /* 安全的四則運算（不用 eval）：支援 + - × ÷ 與小數 */
@@ -163,6 +270,214 @@ function evalAmountExpr(expr){
   for(i=0;i<ops.length;i++)result=ops[i]==="+"?result+nums[i+1]:result-nums[i+1];
   return result;
 }
+/* ---------------- 計算機上層小視窗 ----------------
+   所有金額欄位都是 readonly + inputmode="none" + data-calc：
+   點欄位（或計算機圖示）跳出這個浮在最上層的小視窗輸入，
+   永遠不叫出手機內建鍵盤。按 OK 把算好的結果帶回原欄位，
+   並派發 input/change，讓各編輯器原本的即時更新照常運作；
+   取消／×／點外面則不改原值。 */
+var calcCtx=null;
+function calcFormatResult(res){
+  return String(Math.round(res*10000)/10000);
+}
+function calcPreviewText(){
+  if(!calcCtx)return "";
+  var expr=calcCtx.value.replace(/[÷×\-+]$/,"");
+  if(!expr||expr==="-")return "輸入後按 OK 帶回金額";
+  if(!/[÷×+]/.test(expr)&&!/\d-/.test(expr))return "";
+  var res=evalAmountExpr(expr);
+  if(!isFinite(res))return /÷0(?![\d.])/.test(expr)?"不能除以 0 喔":"算式還沒完成";
+  return "= "+calcFormatResult(res).replace(/\B(?=(\d{3})+(?!\d))/g,",");
+}
+function updateCalculatorDisplay(){
+  if(!calcCtx)return;
+  var valEl=document.getElementById("calcValue");
+  var prevEl=document.getElementById("calcPreview");
+  if(valEl){
+    valEl.textContent=calcCtx.value||"0";
+    valEl.className="calc-value"+(calcCtx.value?"":" is-empty");
+    var len=calcCtx.value.length;
+    valEl.style.fontSize=len>26?"1.05rem":len>18?"1.35rem":len>12?"1.7rem":"";
+  }
+  if(prevEl)prevEl.textContent=calcPreviewText();
+}
+function openCalculator(target,selectValue){
+  if(!target)return;
+  closeHint();
+  closeCalculator(false);
+  /* 開計算機前先記下彈窗捲動位置：開啟／關閉／OK 帶回金額後
+     都還原到這裡，拆帳清單不會跳回最上面 */
+  var scrollKeep=captureModalScroll();
+  var title=target.getAttribute("data-calc-title")||
+    (target.getAttribute("aria-label")||"金額").replace(/（.*）$/,"");
+  calcCtx={target:target,title:title,scrollKeep:scrollKeep,
+    value:String(target.value==null?"":target.value),
+    allowNegative:target.getAttribute("data-calc-negative")==="1",
+    /* selectValue：像全選一樣，接著打數字直接換新金額（拆帳新增列用） */
+    justEvaluated:!!(selectValue&&target.value)};
+  /* 0 與 . 互換（. 在左、0 在右），C 清除、= 快速算出結果 */
+  var keys=["7","8","9","÷","4","5","6","×","1","2","3","-",".","0","⌫","+","C","="];
+  var root=document.createElement("div");
+  root.id="calcRoot";
+  root.innerHTML='<div class="calc-overlay"><div class="calc-sheet" role="dialog" aria-modal="true" aria-label="計算機：'+esc(title)+'">'+
+    '<div class="calc-head"><h2>'+icon("calculator")+esc(title)+'</h2>'+
+    '<button type="button" class="iconbtn x" data-calc-close aria-label="取消並關閉計算機">'+icon("x")+"</button></div>"+
+    '<div class="calc-display" aria-live="polite"><div class="calc-value" id="calcValue">0</div>'+
+    '<div class="calc-preview" id="calcPreview"></div></div>'+
+    '<div class="keypad" aria-label="計算鍵盤">'+keys.map(function(k){
+      var op="÷×-+⌫".indexOf(k)>=0;
+      var lab=k==="="?"等於，計算結果":k==="⌫"?"刪除一字":k==="C"?"清除全部":
+        k==="."?"小數點":"鍵盤 "+k;
+      return '<button type="button" class="'+(k==="="?"eq":k==="C"?"clear":op?"op":"")+
+        '" data-calc-key="'+k+'" aria-label="'+lab+'">'+k+"</button>";
+    }).join("")+"</div>"+
+    '<div class="calc-actions"><button type="button" class="btn ghost" data-calc-close>取消</button>'+
+    '<button type="button" class="btn" data-calc-ok>OK</button></div>'+
+    "</div></div>";
+  document.body.appendChild(root);
+  updateCalculatorDisplay();
+  /* 觸控裝置不 autofocus OK 鈕，避免手機瀏覽器為焦點捲動畫面 */
+  var okBtn=root.querySelector("[data-calc-ok]");
+  if(okBtn&&!isCoarsePointer())okBtn.focus({preventScroll:true});
+  restoreModalScrollSoon(scrollKeep);
+}
+function closeCalculator(restoreFocus){
+  var root=document.getElementById("calcRoot");
+  if(root&&root.parentNode)root.parentNode.removeChild(root);
+  var target=calcCtx?calcCtx.target:null;
+  var scrollKeep=calcCtx?calcCtx.scrollKeep:null;
+  calcCtx=null;
+  if(restoreFocus&&target&&document.contains(target)&&!isCoarsePointer())
+    target.focus({preventScroll:true});
+  restoreModalScrollSoon(scrollKeep);
+}
+function commitCalculator(){
+  if(!calcCtx)return;
+  var expr=calcCtx.value.replace(/[÷×\-+]$/,"");
+  var value="";
+  if(expr){
+    if(expr==="-"){toast("算式還沒完成，先輸入完整的金額再按 OK");return}
+    var res=evalAmountExpr(expr);
+    if(isNaN(res)){toast("算式還沒完成，先輸入完整的金額再按 OK");return}
+    if(!isFinite(res)){toast("不能除以 0 喔");return}
+    if(res<0&&!calcCtx.allowNegative){toast("金額不能小於 0");return}
+    /* 純數字原樣帶回（保留自己打的小數位數），算式則帶回計算結果 */
+    value=(/[÷×+]/.test(expr)||/\d-/.test(expr))
+      ?calcFormatResult(res):expr.replace(/\.$/,"");
+    if(value==="-0")value="0";
+  }
+  var target=calcCtx.target;
+  var scrollKeep=calcCtx.scrollKeep;
+  closeCalculator(false);
+  if(!document.contains(target))return;
+  target.value=value;
+  target.dispatchEvent(new Event("input",{bubbles:true}));
+  target.dispatchEvent(new Event("change",{bubbles:true}));
+  /* 金額帶回可能觸發編輯器更新（拆帳差額等）；觸控裝置不把焦點
+     放回唯讀金額欄，免得手機瀏覽器捲動／跳頂，最後再還原捲動 */
+  if(document.contains(target)&&!isCoarsePointer())
+    target.focus({preventScroll:true});
+  restoreModalScrollSoon(scrollKeep);
+}
+function pressCalculatorKey(k){
+  if(!calcCtx)return;
+  var v=calcCtx.value;
+  if(k==="C"){
+    v="";calcCtx.justEvaluated=false;
+  }else if(k==="="){
+    /* 快速計算：把算式換成結果（結尾多打的運算子先拿掉） */
+    var expr=v.replace(/[÷×\-+]$/,"");
+    var res=evalAmountExpr(expr);
+    if(!expr||expr==="-"||isNaN(res)){
+      toast("算式還沒完成，先輸入完整的金額再按 =");return}
+    if(!isFinite(res)){toast("不能除以 0 喔");return}
+    v=calcFormatResult(res);
+    calcCtx.justEvaluated=true;
+  }else if(k==="⌫"){
+    v=v.slice(0,-1);calcCtx.justEvaluated=false;
+  }else if("÷×-+".indexOf(k)>=0){
+    if(!v&&k!=="-")return;
+    if(/[÷×\-+]$/.test(v))v=v.slice(0,-1)+k;else v+=k;
+    calcCtx.justEvaluated=false; /* 結果後接運算子：拿結果接著算 */
+  }else if(k==="."){
+    if(calcCtx.justEvaluated)v="0.";
+    else{
+      var seg=v.split(/[÷×\-+]/).pop();
+      if(seg.indexOf(".")>=0)return;
+      v+=seg===""?"0.":".";
+    }
+    calcCtx.justEvaluated=false;
+  }else{
+    /* 結果後直接打數字：視為新金額，不接在結果後面 */
+    v=calcCtx.justEvaluated?k:v+k;
+    calcCtx.justEvaluated=false;
+  }
+  calcCtx.value=v;
+  updateCalculatorDisplay();
+}
+document.addEventListener("click",function(ev){
+  var t=ev.target;
+  if(!t||!t.closest)return;
+  if(calcCtx){
+    if(t.closest("[data-calc-ok]"))commitCalculator();
+    else if(t.closest("[data-calc-close]"))closeCalculator(true);
+    else{
+      var keyBtn=t.closest("[data-calc-key]");
+      if(keyBtn)pressCalculatorKey(keyBtn.getAttribute("data-calc-key"));
+      else if(t.classList&&t.classList.contains("calc-overlay"))closeCalculator(true);
+    }
+    return;
+  }
+  var openBtn=t.closest("[data-calc-target]");
+  if(openBtn){
+    var target=document.getElementById(openBtn.getAttribute("data-calc-target"));
+    if(target)openCalculator(target);
+    return;
+  }
+  var input=t.closest("input[data-calc]");
+  if(input)openCalculator(input);
+});
+document.addEventListener("keydown",function(ev){
+  if(calcCtx){
+    var k=ev.key;
+    if(k==="Escape"){
+      ev.preventDefault();ev.stopImmediatePropagation();
+      closeCalculator(true);return;
+    }
+    if(k==="Enter"){
+      /* 焦點在取消／按鍵上時讓按鈕自己觸發，不要攔成 OK */
+      var ae=document.activeElement;
+      if(ae&&ae.closest&&ae.closest(".calc-sheet button")&&
+         !ae.closest("[data-calc-ok]"))return;
+      ev.preventDefault();commitCalculator();return;
+    }
+    if(k==="Tab"){
+      var focusables=$$(".calc-sheet button");
+      if(focusables.length){
+        var idx=focusables.indexOf(document.activeElement);
+        var next=ev.shiftKey
+          ?focusables[idx<=0?focusables.length-1:idx-1]
+          :focusables[idx===focusables.length-1?0:idx+1];
+        ev.preventDefault();next.focus({preventScroll:true});
+      }
+      return;
+    }
+    var map={"*":"×","/":"÷","x":"×","X":"×"};
+    if(/^[0-9.]$/.test(k)||k==="+"||k==="-"||k==="="||map[k]||
+       k==="Backspace"||k==="Delete"){
+      ev.preventDefault();
+      pressCalculatorKey(k==="Backspace"||k==="Delete"?"⌫":(map[k]||k));
+    }else if(k==="c"||k==="C"){
+      ev.preventDefault();pressCalculatorKey("C");
+    }
+    return;
+  }
+  if((ev.key==="Enter"||ev.key===" "||ev.key==="Spacebar")&&
+     ev.target&&ev.target.closest){
+    var input=ev.target.closest("input[data-calc]");
+    if(input){ev.preventDefault();openCalculator(input)}
+  }
+});
 function draftRate(){
   var ledger=ledgerById(draft.ledgerId);
   if(draft.currency===ledger.baseCurrency)return 1;
@@ -183,7 +498,9 @@ function convertNoteText(){
       parts.push("約 "+fmtMoney(convert(amt,draft.currency,toAcc.currency),toAcc.currency)+" 入帳（可在更多選項改金額）");
     else if(draft.currency!==base)
       parts.push("≈ "+fmtMoney(amt*draftRate(),base)+"（帳本基準幣別）");
-    if(draft.type!=="transfer"&&fromAcc&&fromAcc.currency!==draft.currency)
+    if(draft.split&&draft.type!=="transfer")
+      parts.push("拆帳各列依自己的帳戶"+(draft.type==="expense"?"扣款":"入帳"));
+    else if(draft.type!=="transfer"&&fromAcc&&fromAcc.currency!==draft.currency)
       parts.push("帳戶"+(draft.type==="expense"?"扣款":"入帳")+"約 "+
         fmtMoney(convert(amt,draft.currency,fromAcc.currency),fromAcc.currency));
   }
@@ -192,8 +509,24 @@ function convertNoteText(){
 function renderTxEditor(){
   var ledger=ledgerById(draft.ledgerId),base=ledger.baseCurrency;
   var isTr=draft.type==="transfer";
+  var splitOn=!!draft.split&&!isTr;
   var cats=pickableCategories(draft.type==="income"?"income":"expense",draft.categoryId);
   if(!isTr&&!cats.some(function(c){return c.id===draft.categoryId}))draft.categoryId=cats[0]?cats[0].id:null;
+  if(splitOn){
+    /* 拆帳列的分類要跟支出／收入對應、帳戶要在這個帳本裡；
+       切換類型或帳本後不合的列自動換成第一個可選的。 */
+    var firstAcc=ledgerAccounts(draft.ledgerId)
+      .filter(function(a){return !a.archived&&a.type!=="loan"})[0];
+    (draft.splits||[]).forEach(function(r){
+      var rc=categoryById(r.categoryId);
+      if(!rc||rc.type!==draft.type)r.categoryId=draft.categoryId;
+      var ra=accountById(r.accountId);
+      if(!ra||ra.type==="loan"||ra.ledgerId!==draft.ledgerId)
+        r.accountId=(accountById(draft.accountId)&&
+          accountById(draft.accountId).ledgerId===draft.ledgerId)
+          ?draft.accountId:(firstAcc?firstAcc.id:null);
+    });
+  }
   var fromAcc=accountById(draft.accountId),toAcc=accountById(draft.toAccountId);
   if(isTr&&fromAcc)draft.currency=fromAcc.currency;
   var selCat=categoryById(draft.categoryId);
@@ -204,8 +537,8 @@ function renderTxEditor(){
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>'+
     '<div class="seg" id="txSeg" role="tablist" aria-label="支出、收入、轉帳（可左右滑動切換）">'+
     segBtn("expense","支出","on-exp")+segBtn("income","收入","on-inc")+segBtn("transfer","轉帳","on-tr")+"</div>"+
-    '<p class="swipe-hint">'+icon("arrowLeft")+' 左右滑動切換 '+icon("arrowRight")+'<span class="dots">'+
-    ["expense","income","transfer"].map(function(t){return '<span class="swipe-dot'+(draft.type===t?" on":"")+'"></span>'}).join("")+"</span></p>";
+    (splitOn?"":'<p class="swipe-hint">'+icon("arrowLeft")+' 左右滑動切換 '+icon("arrowRight")+'<span class="dots">'+
+    ["expense","income","transfer"].map(function(t){return '<span class="swipe-dot'+(draft.type===t?" on":"")+'"></span>'}).join("")+"</span></p>");
 
   /* 分類選擇頁：依大類別分組，點小類別選完自動回去 */
   if(draft.showCats&&!isTr){
@@ -234,20 +567,61 @@ function renderTxEditor(){
   }
 
   var convertNote=convertNoteText();
-  /* 0 與 . 互換（. 在左、0 在右），最下方整排 = 快速算出結果 */
-  var keys=["7","8","9","÷","4","5","6","×","1","2","3","-",".","0","⌫","+","="];
   var dateField='<div class="compact-field"><label for="txDate">日期</label>'+
     '<input id="txDate" type="date" aria-label="日期" value="'+esc(draft.date)+'"></div>';
+  /* 拆帳開關＋拆分列（支出／收入才有，轉帳不拆） */
+  var splitHtml="";
+  if(!isTr){
+    var splitToggleHtml='<div class="split-toggle"><span><span class="st-lab">'+icon("split")+"拆帳"+
+      hintBtn("一筆錢拆成多列：每列可以選不同分類、不同帳戶，例如超市一筆拆飲食＋日用品，或現金付一部分、信用卡付一部分。各列金額加總要等於總金額，圖表與預算依分類拆分計算，帳戶餘額依各列帳戶扣款。","拆帳")+
+      '</span><span class="st-sub">多類別／多帳戶一起拆</span></span>'+
+      '<button class="split-switch'+(splitOn?" on":"")+'" data-action="tx-split-toggle" '+
+      'role="switch" aria-checked="'+splitOn+'" aria-label="拆帳開關"><i></i></button></div>';
+    /* 拆帳時日期與開關同一排，把高度留給拆分列 */
+    splitHtml=splitOn?'<div class="split-top">'+dateField+splitToggleHtml+"</div>"
+      :splitToggleHtml;
+    if(splitOn){
+      var rowsHtml=(draft.splits||[]).map(function(r,i){
+        return '<div class="split-row" data-split-idx="'+i+'">'+
+          '<div class="split-row-head"><b>第 '+(i+1)+' 列</b>'+
+          ((draft.splits||[]).length>2
+            ?'<button class="split-del" data-action="tx-split-del" data-idx="'+i+
+              '" aria-label="刪除第 '+(i+1)+' 列拆帳">'+icon("trash")+"刪除</button>":"")+
+          "</div>"+
+          '<div class="split-grid">'+
+          '<div class="compact-field"><label>分類</label>'+
+          '<select class="split-cat" aria-label="第 '+(i+1)+' 列分類">'+
+          groupedCategoryOptions(draft.type,r.categoryId,false)+"</select></div>"+
+          '<div class="compact-field"><label>'+(draft.type==="expense"?"付款帳戶":"入帳帳戶")+"</label>"+
+          '<select class="split-acc" aria-label="第 '+(i+1)+' 列帳戶">'+
+          accountOptions(r.accountId,null,draft.ledgerId)+"</select></div>"+
+          '<div class="compact-field split-amount"><label for="splitAmt'+i+'">金額（'+esc(draft.currency)+'）</label>'+
+          '<input class="split-amt" id="splitAmt'+i+'" type="text" inputmode="none" readonly data-calc '+
+          'data-calc-title="第 '+(i+1)+' 列金額" placeholder="0" '+
+          'aria-label="第 '+(i+1)+' 列金額（點按用計算機輸入）" value="'+esc(r.amount)+'"></div>'+
+          '<div class="compact-field"><label>備註（選填）</label>'+
+          '<input class="split-note-input" type="text" placeholder="例如：食材" '+
+          'aria-label="第 '+(i+1)+' 列備註" value="'+esc(r.note||"")+'"></div>'+
+          "</div></div>";
+      }).join("");
+      splitHtml+='<div class="split-list" aria-label="拆帳各列">'+rowsHtml+
+        '<button class="split-add" data-action="tx-split-add">'+icon("plus")+" 新增一列</button></div>"+
+        '<div class="split-summary'+(splitDraftTotals().diffCents===0?" ok":"")+
+        '" id="splitSummary" aria-live="polite">'+splitSummaryHtml()+"</div>";
+    }
+  }
   openModal(head+
-    '<div class="amountbox"><span class="muted small">'+(isTr?"轉出":"金額")+'</span>'+
-      '<input id="txAmount" type="text" inputmode="none" placeholder="0" value="'+esc(draft.amount)+'" aria-label="金額（點按顯示計算機）">'+
+    '<div class="amountbox"><span class="muted small">'+(isTr?"轉出":splitOn?"總金額":"金額")+'</span>'+
+      '<input id="txAmount" type="text" inputmode="none" readonly data-calc '+
+        'data-calc-title="'+(isTr?"轉出金額":splitOn?"總金額":"金額")+'" placeholder="0" value="'+esc(draft.amount)+
+        '" aria-label="'+(isTr?"轉出金額":splitOn?"總金額":"金額")+'（點按用計算機輸入）">'+
       (isTr
         ?'<span class="chip" style="cursor:default;min-height:36px;padding:5px 12px">'+esc(draft.currency)+"</span>"
         :'<select id="txCurrency" aria-label="幣別">'+currencyOptions(draft.currency,true)+"</select>")+
-      '<button class="iconbtn" data-action="keypad-toggle" aria-label="顯示或隱藏計算機" aria-pressed="'+draft.showKeypad+'">'+icon("calculator")+'</button>'+
+      '<button type="button" class="iconbtn" data-calc-target="txAmount" aria-label="開啟計算機輸入'+(isTr?"轉出金額":splitOn?"總金額":"金額")+'">'+icon("calculator")+'</button>'+
     "</div>"+
     '<p class="convert-note" id="convertNote">'+esc(convertNote)+"</p>"+
-    (!isTr
+    (!isTr&&!splitOn
       ?'<button class="pickrow" data-action="tx-cat-open" aria-label="分類，點按切換">'+
         '<span class="pic" style="background:'+esc(selCat?selCat.color+"26":"var(--surface2)")+'">'+esc(selCat?selCat.icon:"🧺")+"</span>"+
         '<span><span class="plab">分類（點進去切換）</span><span class="pval">'+esc(selCat?categoryPathLabel(selCat):"選擇分類")+"</span></span>"+
@@ -260,15 +634,21 @@ function renderTxEditor(){
         '<div class="compact-grid">'+dateField+
         '<div class="compact-field"><div class="compact-head"><label for="txToAmount">收到金額（'+esc(toAcc?toAcc.currency:"")+'）</label>'+
         hintBtn("轉入帳戶實際收到的金額。空白會依匯率自動換算；跨幣別轉帳有實際入帳金額時填這裡。","收到金額")+"</div>"+
-        '<input id="txToAmount" type="number" aria-label="轉入帳戶收到金額" step="any" min="0" placeholder="自動換算" value="'+esc(draft.toAmount)+'"></div></div>'
-      :'<div class="compact-grid">'+
+        '<input id="txToAmount" type="text" inputmode="none" readonly data-calc data-calc-title="收到金額" '+
+        'aria-label="轉入帳戶收到金額（點按用計算機輸入）" placeholder="自動換算" value="'+esc(draft.toAmount)+'"></div></div>'
+      :splitOn
+        ?""
+        :'<div class="compact-grid">'+
         '<div class="compact-field"><label for="txAccount">'+(draft.type==="expense"?"付款帳戶":"入帳帳戶")+'</label>'+
         '<select id="txAccount" aria-label="帳戶">'+accountOptions(draft.accountId,null,draft.ledgerId)+"</select></div>"+dateField+"</div>")+
+    splitHtml+
+    (splitOn?'<div class="split-note-more">':"")+
     '<div class="note-row"><span aria-hidden="true">'+icon("note")+'</span>'+
       '<input id="txNote" type="text" aria-label="備註" placeholder="備註（例如：一蘭拉麵）" value="'+esc(draft.note)+'">'+
       hintBtn("例如：一蘭拉麵、福岡旅費。備註可以在明細搜尋。","備註")+"</div>"+
     '<button class="more-toggle" data-action="tx-more" aria-expanded="'+draft.showMore+'">'+
       (draft.showMore?"收起更多選項 "+icon("chevronUp"):"帳本・標籤"+(!isTr&&draft.currency!==base?"・匯率":"")+" "+icon("chevronDown"))+"</button>"+
+    (splitOn?"</div>":"")+
     (draft.showMore
       ?'<div class="compact-grid">'+
         '<div class="compact-field"><label for="txLedger">帳本</label><select id="txLedger" aria-label="帳本">'+ledgerOptions(draft.ledgerId)+"</select></div>"+
@@ -281,14 +661,7 @@ function renderTxEditor(){
            '<input id="txRate" type="number" step="any" min="0" value="'+esc(Math.round(draftRate()*10000)/10000)+'"></div></div>'
           :"")
       :"")+
-    (draft.showKeypad
-      ?'<div class="keypad" aria-label="計算鍵盤">'+keys.map(function(k){
-          var op="÷×-+⌫".indexOf(k)>=0;
-          var lab=k==="="?"等於，計算結果":k==="⌫"?"刪除一字":k==="."?"小數點":"鍵盤 "+k;
-          return '<button class="'+(k==="="?"eq":op?"op":"")+'" data-action="key" data-key="'+k+
-            '" aria-label="'+lab+'">'+k+"</button>";
-        }).join("")+"</div>"
-      :'<div style="flex:1"></div>')+
+    (splitOn?"":'<div class="tx-spacer"></div>')+
     '<div class="actions">'+
       (draft.id?'<button class="btn danger" data-action="tx-delete" style="flex:0 0 auto">刪除</button>':"")+
       '<button class="btn ghost" data-action="close-modal" style="flex:0 0 92px">取消</button>'+
@@ -298,7 +671,13 @@ function renderTxEditor(){
 }
 function setTxType(type){
   if(!draft||draft.type===type)return;
-  collectDraft();draft.type=type;draft.showCats=false;
+  collectDraft();
+  /* 拆帳中切換類型：整筆欄位先同步第一列，轉帳／關拆帳時才有帳戶可用 */
+  if(draft.split&&(draft.splits||[]).length){
+    draft.categoryId=draft.splits[0].categoryId;
+    draft.accountId=draft.splits[0].accountId;
+  }
+  draft.type=type;draft.showCats=false;
   if(type==="transfer"){
     var a=accountById(draft.accountId);
     if(a)draft.currency=a.currency;
@@ -316,7 +695,7 @@ function bindTxEditorEvents(){
     var sx=0,sy=0,skip=false;
     sheet.addEventListener("touchstart",function(ev){
       var t=ev.touches[0];sx=t.clientX;sy=t.clientY;
-      skip=!!ev.target.closest("input,select,textarea,.keypad,.catpicker");
+      skip=!!ev.target.closest("input,select,textarea,.catpicker,.split-list,.split-toggle");
     },{passive:true});
     sheet.addEventListener("touchend",function(ev){
       if(skip||!draft)return;
@@ -328,12 +707,16 @@ function bindTxEditorEvents(){
     },{passive:true});
   }
   var amt=$("#txAmount");
-  if(amt)amt.addEventListener("focus",function(){
-    if(draft&&!draft.showKeypad){collectDraft();draft.showKeypad=true;renderTxEditor();
-      var a2=$("#txAmount");if(a2)a2.focus();}
-  });
   if(amt)amt.addEventListener("input",function(){
-    keypadJustEvaluated=false;draft.amount=amt.value;updateConvertNote()});
+    draft.amount=amt.value;updateConvertNote();
+    if(draft.split)updateSplitSummary();});
+  /* 拆帳列輸入即時更新差額（不重繪，游標與捲動不跳） */
+  $$(".split-row .split-amt,.split-row .split-note-input").forEach(function(el){
+    el.addEventListener("input",function(){updateSplitSummary()});
+  });
+  $$(".split-row .split-cat,.split-row .split-acc").forEach(function(el){
+    el.addEventListener("change",function(){collectDraft()});
+  });
   var cur=$("#txCurrency");
   if(cur)cur.addEventListener("change",function(){collectDraft();draft.currency=cur.value;draft.rate=null;renderTxEditor()});
   var rate=$("#txRate");
@@ -383,6 +766,32 @@ function saveTx(){
   collectDraft();
   var amount=evalAmountExpr(draft.amount);
   if(isNaN(amount)||amount<0){toast("請輸入 0 或大於 0 的金額");return}
+  amount=round2(amount);
+  var splitOn=!!draft.split&&draft.type!=="transfer";
+  var splitRows=null;
+  if(splitOn){
+    var rows=draft.splits||[];
+    if(rows.length<2){toast("拆帳至少要有兩列");return}
+    for(var i=0;i<rows.length;i++){
+      var r=rows[i],rc=categoryById(r.categoryId),ra=accountById(r.accountId);
+      var raAmt=parseFloat(r.amount);
+      if(!rc||rc.type!==draft.type){toast("第 "+(i+1)+" 列還沒選分類");return}
+      if(!ra||ra.type==="loan"){toast("第 "+(i+1)+" 列還沒選帳戶");return}
+      if(r.amount===""||!isFinite(raAmt)||raAmt<0||(amount>0&&raAmt===0)){
+        toast("第 "+(i+1)+" 列金額要大於 0");return}
+    }
+    var st=splitDraftTotals();
+    if(st.diffCents!==0){
+      toast(st.diffCents>0
+        ?"拆帳金額還差 "+fmtMoney(st.diffCents/100,draft.currency)+"，加總要等於總金額才能儲存"
+        :"拆帳金額超出 "+fmtMoney(-st.diffCents/100,draft.currency)+"，加總要等於總金額才能儲存");
+      updateSplitSummary();
+      return;
+    }
+    splitRows=rows;
+    draft.categoryId=rows[0].categoryId;
+    draft.accountId=rows[0].accountId;
+  }
   if(!draft.accountId){toast("這個帳本還沒有帳戶，請先到「記帳 → 帳戶」新增");return}
   if(!draft.date){toast("請選擇日期");return}
   var ledger=ledgerById(draft.ledgerId),base=ledger.baseCurrency;
@@ -406,6 +815,23 @@ function saveTx(){
     tx.toAmount=round2((toAmt>0)?toAmt:convert(amount,tx.currency,toAcc.currency));
     tx.baseAmount=round2(convert(amount,tx.currency,base));
     tx.accountAmount=round2(amount);
+  }else if(splitRows){
+    /* 每列各自換算基準幣別與帳戶幣別；基準金額尾差併入最後一列，
+       各列加總才會跟整筆 baseAmount 完全一致。 */
+    var rate=draftRate(),baseTotal=round2(amount*rate),baseSum=0;
+    tx.splits=splitRows.map(function(r,i){
+      var rAmt=round2(parseFloat(r.amount));
+      var rAcc=accountById(r.accountId);
+      var rBase=i===splitRows.length-1?round2(baseTotal-baseSum)
+        :round2(rAmt*rate);
+      baseSum=round2(baseSum+rBase);
+      return {id:r.id||uid("split"),categoryId:r.categoryId,
+        accountId:r.accountId,amount:rAmt,baseAmount:rBase,
+        accountAmount:round2(convert(rAmt,draft.currency,rAcc.currency)),
+        note:(r.note||"").trim()};
+    });
+    tx.baseAmount=baseTotal;
+    tx.accountAmount=tx.splits[0].accountAmount;
   }else{
     tx.baseAmount=round2(amount*draftRate());
     tx.accountAmount=round2(convert(amount,draft.currency,fromAcc.currency));
@@ -467,7 +893,8 @@ function openAccountEditor(id,preset){
     '<div class="field"><label for="fCurrency">幣別</label><select id="fCurrency">'+currencyOptions(a?a.currency:"TWD")+"</select></div></div>"+
     '<div class="field">'+fieldHead("fOpening","期初餘額",
       "開始記帳前帳戶裡已有的錢，目前餘額＝期初餘額＋所有紀錄自動計算。投資帳戶的期初餘額視為還沒買股票的現金，買進後餘額以股票市值＋未投資現金計算。信用帳戶的期初餘額是還沒分人的淨額（應收為正、應付為負），通常填 0，之後在帳戶裡分人登記。")+
-    '<input id="fOpening" type="number" step="any" value="'+esc(a?a.opening:0)+'"></div>'+
+    '<input id="fOpening" type="text" inputmode="none" readonly data-calc data-calc-negative="1" '+
+    'data-calc-title="期初餘額" aria-label="期初餘額（點按用計算機輸入）" value="'+esc(a?a.opening:0)+'"></div>'+
     invFields+
     (a?'<p class="small muted">目前餘額 '+esc(fmtMoney(accountBalance(a),a.currency))+"（期初餘額＋所有紀錄自動計算）</p>":"")+
     '<div class="radio-card"><label class="rc-main"><input type="checkbox" id="fInclude" aria-label="計入總資產"'+(!a||a.includeInAssets!==false?" checked":"")+'><b>計入總資產</b></label>'+
@@ -591,7 +1018,8 @@ function renderLoanEditor(){
     '<div class="field">'+fieldHead("loanAmount","金額（"+esc(acc.currency)+"）",
       plan?"本期應繳總額（本金＋利息）。多繳的部分算進本金，提前還本。"
           :"例如：3000。"+LOAN_KIND_HELP[d.kind])+
-      '<input id="loanAmount" type="number" step="any" min="0" inputmode="decimal" value="'+
+      '<input id="loanAmount" type="text" inputmode="none" readonly data-calc data-calc-title="金額" '+
+      'aria-label="金額（點按用計算機輸入）" value="'+
       esc(d.amount)+'" placeholder="例如：3000"></div></div>'+
     (fullBtn||(d.person&&bal?'<p class="small muted" style="margin:-4px 2px 12px">目前'+
       esc(loanBalanceLabel(bal,acc.currency))+"</p>":""))+
@@ -793,7 +1221,8 @@ function renderLoanPlanEditor(){
       (owe?"例如：房貸、信貸":"例如：借出分期")+'"></div></div>'+
     '<div class="grid2"><div class="field">'+fieldHead("lpPrincipal","本金（"+esc(acc.currency)+"）",
       "借的總金額，不含利息。例如房貸 6000000。")+
-      '<input id="lpPrincipal" type="number" step="any" min="0" inputmode="decimal" value="'+
+      '<input id="lpPrincipal" type="text" inputmode="none" readonly data-calc data-calc-title="本金" '+
+      'aria-label="本金（點按用計算機輸入）" value="'+
       esc(d.principal)+'" placeholder="例如：6000000"></div>'+
     '<div class="field">'+fieldHead("lpRate","年利率 %",
       "例如房貸 2.1 就填 2.1。無息分期填 0，算法選「無息」。")+
@@ -1001,7 +1430,8 @@ function openBudgetEditor(id,presetCategoryId){
     '<select id="fCategory">'+catOpts+"</select></div>"+
     '<div class="field">'+fieldHead("fAmount","每月上限（"+esc(ledger.baseCurrency)+"）",
       "每個月這個範圍最多花多少。例如：30000。")+
-    '<input id="fAmount" type="number" step="any" min="0" value="'+esc(b?b.amount:"")+'" placeholder="例如：30000"></div>'+
+    '<input id="fAmount" type="text" inputmode="none" readonly data-calc data-calc-title="每月上限" '+
+    'aria-label="每月上限（點按用計算機輸入）" value="'+esc(b?b.amount:"")+'" placeholder="例如：30000"></div>'+
     '<div class="actions">'+(b?'<button class="btn danger" data-action="form-delete">刪除</button>':"")+
     '<button class="btn ghost" data-action="close-modal">取消</button><button class="btn" data-action="form-save">儲存</button></div>');
 }
@@ -1026,7 +1456,8 @@ function openRecurringEditor(id){
     '<div class="field" id="fCategoryWrap"'+(type==="transfer"?' style="display:none"':"")+'><label for="fCategory">分類</label><select id="fCategory">'+catOpts+"</select></div></div>"+
     '<div class="grid2"><div class="field">'+fieldHead("fAmount","金額",
       "每次自動記多少錢。之後漲價直接編輯改金額，之後的紀錄用新金額，已記過的不受影響。")+
-    '<input id="fAmount" type="number" step="any" min="0" value="'+esc(r?r.amount:"")+'"></div>'+
+    '<input id="fAmount" type="text" inputmode="none" readonly data-calc data-calc-title="金額" '+
+    'aria-label="金額（點按用計算機輸入）" value="'+esc(r?r.amount:"")+'" placeholder="點按用計算機輸入"></div>'+
     '<div class="field"><label for="fCurrency">幣別</label><select id="fCurrency">'+currencyOptions(r?r.currency:ledger.baseCurrency)+"</select></div></div>"+
     '<div class="grid2"><div class="field" id="fAccountWrap"'+(type==="transfer"?"":' style="grid-column:span 2"')+'><label for="fAccount">'+(type==="transfer"?"轉出帳戶":"帳戶")+'</label><select id="fAccount">'+accountOptions(r?r.accountId:((ledgerAccounts(ledger.id).filter(function(a){return !a.archived&&a.type!=="loan"})[0]||{}).id),null,ledger.id)+"</select></div>"+
     '<div class="field" id="fToAccountWrap"'+(type==="transfer"?"":' style="display:none"')+">"+
@@ -1078,7 +1509,7 @@ function saveForm(){
     if(id&&accType!=="loan"&&loanEntries(id).length){
       toast("這個信用帳戶已有分人紀錄，不能改成其他類型；先刪除信用紀錄");return}
     if(id&&accType==="loan"&&accountById(id).type!=="loan"&&
-       state.transactions.some(function(t){return t.accountId===id||t.toAccountId===id})){
+       state.transactions.some(function(t){return txUsesAccount(t,id)})){
       toast("這個帳戶已有一般紀錄，不能改成信用；請另外新增一個信用帳戶");return}
     var accLedgerId=formVal("fLedger")||activeLedger().id;
     if(!state.ledgers.some(function(l){return l.id===accLedgerId}))
@@ -1110,7 +1541,16 @@ function saveForm(){
       var l=ledgerById(id),oldBase=l.baseCurrency;
       l.name=lname;l.icon=formVal("fIcon").trim()||"🐟";l.baseCurrency=base;
       if(oldBase!==base)state.transactions.forEach(function(t){
-        if(t.ledgerId===id)t.baseAmount=round2(convert(t.amount,t.currency,base));
+        if(t.ledgerId!==id)return;
+        t.baseAmount=round2(convert(t.amount,t.currency,base));
+        if(isSplitTx(t)){
+          var rows=txSplits(t),sum=0;
+          rows.forEach(function(r,i){
+            r.baseAmount=i===rows.length-1?round2(t.baseAmount-sum)
+              :round2(convert(r.amount,t.currency,base));
+            sum=round2(sum+r.baseAmount);
+          });
+        }
       });
     }else{
       var nl={id:uid("ledger"),name:lname,baseCurrency:base,icon:formVal("fIcon").trim()||"🐟",
@@ -1205,7 +1645,7 @@ function deleteForm(){
       if(loanEntries(id).length||loanPlansOf(id).length){
         toast("這個信用帳戶已有分人紀錄或還款計畫，請改用封存，或先刪除紀錄");return;
       }
-      if(state.transactions.some(function(t){return t.accountId===id||t.toAccountId===id})){
+      if(state.transactions.some(function(t){return txUsesAccount(t,id)})){
         toast("這個帳戶已有紀錄，請改用封存");return;
       }
       state.accounts.forEach(function(a){
@@ -1224,7 +1664,7 @@ function deleteForm(){
       state.accounts=state.accounts.filter(function(a){
         if(a.ledgerId!==id)return true;
         var usedElsewhere=state.transactions.some(function(t){
-              return t.accountId===a.id||t.toAccountId===a.id})||
+              return txUsesAccount(t,a.id)})||
           state.recurring.some(function(r){
               return r.accountId===a.id||r.toAccountId===a.id})||
           (state.investments||[]).some(function(t){
@@ -1253,7 +1693,7 @@ function deleteForm(){
       if(childCategories(id).length){
         toast("這個大類別底下還有小類別，請先搬走或刪除小類別");return;
       }
-      if(state.transactions.some(function(t){return t.categoryId===id})){
+      if(state.transactions.some(function(t){return txUsesCategory(t,id)})){
         toast("這個分類已有紀錄，請改用封存");return;
       }
       state.categories=state.categories.filter(function(c){return c.id!==id});

@@ -90,18 +90,39 @@ function exportCSV(){
   var ledger=activeLedger();
   var filtered=ui.view==="list"&&(ui.search.trim()||ui.listMonth!=="all"||ui.listType!=="all");
   var list=filtered?filteredListTx(ledger):sortedTx(ledgerTx(ledger.id));
-  var head=["日期","類型","大類別","分類","金額","幣別","基準金額("+ledger.baseCurrency+")","帳戶","轉入帳戶","備註","標籤"];
+  var head=["日期","類型","大類別","分類","金額","幣別","基準金額("+ledger.baseCurrency+")","帳戶","轉入帳戶","備註","標籤","拆帳","拆帳群組ID"];
   var lines=[head.join(",")];
+  var rowCount=0;
   list.forEach(function(t){
+    /* 拆帳展開成多列：每列自己的分類／帳戶／金額，並標記拆帳群組，
+       加總各列就是整筆總額。 */
+    if(isSplitTx(t)){
+      txSplits(t).forEach(function(r,i){
+        var topCat=topCategoryOf(r.categoryId);
+        var cat=categoryById(r.categoryId);
+        var row=[t.date,{expense:"支出",income:"收入"}[t.type],
+          topCat?topCat.name:"",cat?cat.name:"未分類",r.amount,t.currency,
+          txRowBaseAmount(t,r),
+          (accountById(r.accountId)||{}).name||"","",
+          r.note||t.note||"",(t.tags||[]).join(" "),
+          "拆帳 "+(i+1)+"/"+txSplits(t).length+"（整筆 "+t.amount+" "+t.currency+"）",t.id];
+        lines.push(row.map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(","));
+        rowCount++;
+      });
+      return;
+    }
     var topCat=t.type==="transfer"?null:topCategoryOf(t.categoryId);
     var row=[t.date,{expense:"支出",income:"收入",transfer:"轉帳"}[t.type],
-      topCat?topCat.name:"",t.type==="transfer"?"":txTitle(t),t.amount,t.currency,t.baseAmount,
+      topCat?topCat.name:"",t.type==="transfer"?"":txTitle(t),t.amount,t.currency,txBaseTotal(t),
       (accountById(t.accountId)||{}).name||"",(accountById(t.toAccountId)||{}).name||"",
-      t.note||"",(t.tags||[]).join(" ")];
+      t.note||"",(t.tags||[]).join(" "),"",""];
     lines.push(row.map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(","));
+    rowCount++;
   });
   downloadFile("fish-money-book-"+ledger.name+(filtered?"-篩選":"")+"-"+todayStr()+".csv","﻿"+lines.join("\r\n"),"text/csv;charset=utf-8");
-  toast(filtered?"已匯出目前顯示的 "+list.length+" 筆 CSV":"CSV 已匯出（共 "+list.length+" 筆）");
+  var splitNote=rowCount!==list.length?"（拆帳展開為 "+rowCount+" 列）":"";
+  toast(filtered?"已匯出目前顯示的 "+list.length+" 筆 CSV"+splitNote
+    :"CSV 已匯出（共 "+list.length+" 筆）"+splitNote);
 }
 function exportJSON(){
   downloadFile("fish-money-book-backup-"+todayStr()+".json",JSON.stringify(state,null,2),"application/json");

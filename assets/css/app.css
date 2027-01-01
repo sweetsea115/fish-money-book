@@ -193,20 +193,30 @@ h1 .hint-btn,h2 .hint-btn,h3 .hint-btn{margin-left:2px}
 /* 明細左滑：露出複製／刪除（寬度與 JS 的 TX_ACT_W 一致） */
 .txwrap{position:relative;overflow:hidden;border-radius:14px}
 .txwrap>.tx{position:relative;z-index:1;background:var(--surface);touch-action:pan-y;
-  transition:transform .24s ease;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  /* 吸附動畫短而快（起步快）：滑開後按鈕馬上完整露出，
+     動畫太長時手指先點下去會點到還在移動的那一列，像沒按到 */
+  transition:transform .15s cubic-bezier(.22,.9,.3,1);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.txwrap>.tx *,.tx-act *{pointer-events:none;-webkit-user-drag:none}
 .txwrap>.tx:hover{background:var(--surface2)}
 .txwrap>.tx:focus-visible{outline-offset:-3px}
 .txwrap.open>.tx{transform:translateX(-136px)}
 .txwrap.swiping>.tx{transition:none}
 .tx-actions{position:absolute;top:0;right:0;bottom:0;width:136px;display:flex;
-  visibility:hidden;transition:visibility 0s linear .24s}
+  visibility:hidden;transition:visibility 0s linear .15s}
 .txwrap.open .tx-actions,.txwrap.swiping .tx-actions{visibility:visible;transition-delay:0s}
 .tx-act{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-  color:#fff;font-weight:900;font-size:.86rem;min-height:0;padding:4px 0}
+  color:#fff;font-weight:900;font-size:.86rem;min-height:0;padding:4px 0;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+  transition:filter .07s ease,box-shadow .07s ease}
 .tx-act span{font-size:1.05rem;line-height:1}
+.tx-act .ic-svg{transition:transform .07s ease}
 .tx-act.copy{background:var(--grad2)}
 .tx-act.del{background:#d64570}
-.tx-act:active{filter:brightness(.9)}
+/* 按下立刻明顯變暗＋圖示縮小（.pressed 由 pointerdown 加，見 11-events.js），
+   原本只有 brightness(.9)，在飽和底色上幾乎看不出來，像沒按到 */
+.tx-act:active,.tx-act.pressed{filter:brightness(.7) saturate(1.2);
+  box-shadow:inset 0 0 0 999px rgba(0,0,0,.1)}
+.tx-act:active .ic-svg,.tx-act.pressed .ic-svg{transform:scale(.85)}
 .swipe-tip{font-size:.74rem;color:var(--muted);font-weight:700}
 .tx .ic{width:44px;height:44px;flex:none;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:21px}
 .tx .tt{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -276,18 +286,55 @@ html.modal-open,html.modal-open body{overflow:hidden;overscroll-behavior:none}
 .amountbox{display:flex;align-items:center;gap:10px;background:var(--surface2);border:1.5px solid var(--line);border-radius:16px;padding:8px 8px 8px 16px;margin-bottom:6px}
 .amountbox input{flex:1;min-width:0;border:0;background:none;font-size:1.9rem;font-weight:800;text-align:right;font-family:"Baloo 2",sans-serif;padding:4px 2px}
 .amountbox select{border:1px solid var(--line);background:var(--surface);border-radius:11px;font-weight:900;padding:8px 6px;min-height:44px}
+/* 金額欄位一律唯讀、點開自製計算機，不叫出手機內建鍵盤 */
+input[data-calc]{cursor:pointer;caret-color:transparent;-webkit-tap-highlight-color:transparent}
+input[data-calc]:active{border-color:var(--teal)}
+.amountbox input[data-calc]:active{border-color:transparent}
 .convert-note{font-size:.8rem;color:var(--muted);text-align:right;margin:0 2px 12px;min-height:1.1em}
 .catgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:14px}
 @media(max-width:420px){.catgrid{grid-template-columns:repeat(4,1fr)}}
 .catbtn{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 2px;border-radius:15px;background:var(--surface2);border:2px solid transparent;font-size:.76rem;font-weight:700;min-height:66px}
 .catbtn .ci{font-size:23px;line-height:1.15}
 .catbtn.on{border-color:var(--teal);background:var(--teal-soft)}
-.keypad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
-.keypad button{background:var(--surface2);border:1px solid var(--line);border-radius:14px;font-size:1.25rem;font-weight:800;padding:13px 0;min-height:54px;font-family:"Baloo 2",sans-serif}
-.keypad button:active{background:var(--teal-soft)}
-.keypad .op{color:var(--teal)}
-.keypad .eq{grid-column:1/-1;background:var(--teal);border-color:var(--teal);color:#fff}
+/* ---------- 計算機上層小視窗 ----------
+   獨立浮在編輯彈窗上面，按鍵固定正常大小，不跟記一筆畫面搶高度；
+   螢幕很矮時小視窗自己捲動，不把按鍵壓扁。 */
+.calc-overlay{position:fixed;inset:0;z-index:90;background:rgba(15,12,24,.58);
+  display:flex;align-items:flex-end;justify-content:center;
+  overscroll-behavior:contain;touch-action:none}
+.calc-sheet{background:var(--surface);width:100%;max-width:430px;flex:none;
+  max-height:calc(100dvh - 12px);overflow-y:auto;overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;touch-action:pan-y;
+  border-radius:24px 24px 0 0;padding:16px 16px calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  box-shadow:var(--shadow);animation:calcUp .22s ease-out}
+@keyframes calcUp{from{transform:translateY(26px);opacity:.55}}
+@media(min-width:700px){
+  .calc-overlay{align-items:center;padding:22px}
+  .calc-sheet{border-radius:24px;max-height:calc(100dvh - 44px)}
+}
+.calc-head{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+.calc-head h2{margin:0;font-size:1.08rem;display:flex;align-items:center;gap:8px;min-width:0}
+.calc-head h2 .ic-svg{color:var(--teal-dark);flex:none}
+.calc-head .x{margin-left:auto}
+.calc-display{background:var(--surface2);border:1.5px solid var(--line);border-radius:16px;
+  padding:10px 16px 8px;margin-bottom:12px;text-align:right}
+.calc-value{font-family:"Baloo 2",sans-serif;font-size:2.15rem;font-weight:800;line-height:1.15;
+  min-height:1.15em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:ltr}
+.calc-value.is-empty{color:var(--muted)}
+.calc-preview{min-height:1.35em;font-size:.86rem;font-weight:800;color:var(--teal-dark);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.keypad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.keypad button{background:var(--surface2);border:1px solid var(--line);border-radius:14px;
+  font-size:1.3rem;font-weight:800;padding:0;min-height:56px;font-family:"Baloo 2",sans-serif;
+  -webkit-tap-highlight-color:transparent}
+.keypad button:active{background:var(--teal-soft);transform:translateY(1px)}
+.keypad .op{color:var(--teal-dark)}
+.keypad .clear{color:var(--coral)}
+.keypad .eq{grid-column:span 3;background:var(--teal);border-color:var(--teal);color:#fff;font-size:1.45rem}
 .keypad .eq:active{background:var(--teal-dark)}
+.calc-actions{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:12px}
+.calc-actions .btn{min-height:54px;font-size:1.05rem;border-radius:15px}
+@media(prefers-reduced-motion:reduce){.calc-sheet{animation:none}}
 .sheet .actions{display:flex;gap:10px;margin-top:16px}
 .sheet .actions .btn{flex:1}
 .radio-card{display:flex;gap:8px;align-items:center;border:1.5px solid var(--line);background:var(--surface2);border-radius:15px;padding:10px 12px;margin-bottom:10px;min-height:56px}
@@ -331,7 +378,7 @@ html.modal-open,html.modal-open body{overflow:hidden;overscroll-behavior:none}
 .switch input:checked+i::after{transform:translateX(20px)}
 .steps{margin:10px 0;padding-left:22px;line-height:1.75;font-size:.92rem}
 code{background:var(--surface2);border:1px solid var(--line);border-radius:7px;padding:1px 7px;font-size:.85em;word-break:break-all}
-.toast{position:fixed;left:50%;transform:translateX(-50%);z-index:80;background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:999px;font-weight:700;font-size:.9rem;box-shadow:var(--shadow);max-width:92vw;text-align:center;
+.toast{position:fixed;left:50%;transform:translateX(-50%);z-index:120;background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:999px;font-weight:700;font-size:.9rem;box-shadow:var(--shadow);max-width:92vw;text-align:center;pointer-events:none;
   bottom:calc(var(--bottombar) + var(--subbar) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 88px)}
 @media(min-width:900px){.toast{bottom:34px}}
 .searchbar{display:flex;gap:9px;margin-bottom:12px}
@@ -680,15 +727,72 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:7px;p
 .note-row{display:flex;align-items:center;gap:9px;background:var(--surface2);border:1.5px solid var(--line);border-radius:15px;padding:4px 13px;margin-bottom:8px}
 .note-row input{flex:1;min-width:0;border:0;background:none;min-height:38px;font-size:.95rem}
 .more-toggle{align-self:center;color:var(--teal-dark);font-weight:800;font-size:.8rem;padding:2px 14px;min-height:30px}
-.txsheet .keypad{flex:1;min-height:0;grid-template-rows:repeat(4,1fr) .82fr;margin:6px 0 4px;gap:7px}
-.txsheet .keypad button{padding:0;min-height:0;font-size:1.3rem;border-radius:13px}
-.txsheet .keypad .eq{font-size:1.45rem}
+/* 計算機已改成上層小視窗，記一筆畫面不再內嵌鍵盤；
+   空白由 spacer 吃掉，儲存按鈕固定在畫面下方 */
+.txsheet .tx-spacer{flex:1;min-height:10px}
 .txsheet .actions{margin-top:8px}
 .txsheet .actions .btn{min-height:50px;font-size:1.02rem;border-radius:15px}
 .catpicker{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:6px}
 .catpicker .catgrid{grid-template-columns:repeat(4,1fr);gap:9px}
 .catpicker .catbtn{min-height:74px;font-size:.82rem}
 @media(max-width:380px){.catpicker .catgrid{grid-template-columns:repeat(3,1fr)}}
+/* 拆帳：明細列標記＋記一筆的拆分列 */
+.split-badge{display:inline-flex;align-items:center;gap:3px;vertical-align:2px;margin-left:7px;
+  background:var(--teal-soft);color:var(--teal-dark);border-radius:99px;padding:1px 8px;
+  font-size:.68rem;font-weight:900;white-space:nowrap}
+.split-badge .ic-svg{width:12px;height:12px}
+.split-toggle{display:flex;align-items:center;gap:9px;background:var(--surface2);
+  border:1.5px solid var(--line);border-radius:15px;padding:7px 13px;margin-bottom:8px;min-height:50px}
+.split-toggle .st-lab{font-weight:900;display:flex;align-items:center;gap:7px}
+.split-toggle .st-lab .ic-svg{width:19px;height:19px;color:var(--teal-dark)}
+.split-toggle .st-sub{font-size:.72rem;color:var(--muted);font-weight:700;display:block}
+.split-toggle .switch{margin-left:auto}
+.split-switch{margin-left:auto;position:relative;width:52px;height:44px;flex:none;
+  display:flex;align-items:center;padding:0}
+.split-switch i{position:relative;display:block;width:52px;height:32px;
+  background:var(--line);border-radius:99px;transition:.2s}
+.split-switch i::after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;
+  border-radius:50%;background:#fff;box-shadow:var(--shadow-sm);transition:.2s}
+.split-switch.on i{background:var(--teal)}
+.split-switch.on i::after{transform:translateX(20px)}
+.split-top{display:grid;grid-template-columns:1fr 1.12fr;gap:8px;margin-bottom:8px}
+.split-top .split-toggle{margin-bottom:0;padding:5px 10px;min-height:0}
+.split-top .st-sub{display:none}
+.split-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  overflow-anchor:none;scroll-behavior:auto;
+  -webkit-overflow-scrolling:touch;padding:1px 1px 4px}
+.split-row{border:1.5px solid var(--line);background:var(--surface2);border-radius:15px;
+  padding:7px 10px 9px;margin-bottom:7px}
+.split-row-head{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.split-row-head b{font-size:.82rem}
+.split-row-head .split-del{margin-left:auto;color:var(--coral);font-weight:900;
+  font-size:.8rem;display:inline-flex;align-items:center;gap:4px;min-height:34px;padding:4px 8px}
+.split-row-head .split-del .ic-svg{width:15px;height:15px}
+.split-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.split-grid .compact-field{background:var(--surface);padding:3px 10px 4px;border-radius:13px}
+.split-grid .compact-field label{min-height:17px;font-size:.66rem}
+.split-grid .compact-field:not(:has(.compact-head))>label{min-height:17px}
+.split-grid .compact-field select,.split-grid .compact-field input{min-height:27px;font-size:.9rem}
+.split-grid .split-amount input{text-align:right;font-family:"Baloo 2",sans-serif;font-size:1.05rem}
+.split-note{margin-top:8px}
+.split-add{width:100%;border:1.5px dashed var(--teal);color:var(--teal-dark);
+  background:var(--teal-soft);border-radius:15px;font-weight:900;min-height:46px;
+  display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:2px}
+.split-summary{display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+  border:1.5px solid var(--line);border-radius:15px;padding:6px 10px;margin:2px 0 7px;
+  font-size:.8rem;font-weight:800;background:var(--surface)}
+.split-summary .ss-diff{color:var(--coral)}
+.split-summary.ok{border-color:var(--green)}
+.split-summary.ok .ss-diff{color:var(--green)}
+.split-summary .split-fill{margin-left:auto;flex:none}
+.split-note-more{display:flex;align-items:center;gap:6px}
+.split-note-more .note-row{flex:1;min-width:0;margin-bottom:0}
+.split-note-more .more-toggle{flex:none;padding:2px 4px}
+.split-summary .split-fill[disabled]{opacity:.45}
+@media(max-width:420px){
+  .split-grid{grid-template-columns:1fr 1fr;gap:7px}
+  .split-row{padding:8px 9px 10px}
+}
 
 /* ---------- 年度圖表 ---------- */
 .yeartable{width:100%}

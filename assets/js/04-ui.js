@@ -53,8 +53,8 @@ function monthTotals(ledgerId,ym){
   var inc=0,exp=0,r=periodRange(ym);
   ledgerTx(ledgerId).forEach(function(t){
     if(t.date<r.start||t.date>r.end)return;
-    if(t.type==="income")inc+=t.baseAmount;
-    else if(t.type==="expense")exp+=t.baseAmount;
+    if(t.type==="income")inc+=txBaseTotal(t);
+    else if(t.type==="expense")exp+=txBaseTotal(t);
   });
   return {income:round2(inc),expense:round2(exp),balance:round2(inc-exp)};
 }
@@ -62,10 +62,10 @@ function dayTotals(ledgerId,date){
   var inc=0,exp=0;
   ledgerTx(ledgerId).forEach(function(t){
     if(t.date!==date)return;
-    if(t.type==="income")inc+=t.baseAmount;
-    else if(t.type==="expense")exp+=t.baseAmount;
+    if(t.type==="income")inc+=txBaseTotal(t);
+    else if(t.type==="expense")exp+=txBaseTotal(t);
   });
-  return {income:inc,expense:exp};
+  return {income:round2(inc),expense:round2(exp)};
 }
 
 /* ---------------- 欄位說明「？」hint ----------------
@@ -174,6 +174,7 @@ var ICONS={
   inbox:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v8M8.5 7.5L12 11l3.5-3.5"/><path d="M3 13h5l2 3h4l2-3h5v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
   tag:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12.6 3.6l7.8 7.8a2 2 0 0 1 0 2.8l-6.2 6.2a2 2 0 0 1-2.8 0L3.6 12.6A2 2 0 0 1 3 11.2V5a2 2 0 0 1 2-2h6.2a2 2 0 0 1 1.4.6z"/><circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none"/></svg>',
   exchange:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h13M13.5 3.5L17 7l-3.5 3.5M20 17H7M10.5 13.5L7 17l3.5 3.5"/></svg>',
+  split:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 21v-6M12 15c0-3-5-2.6-5-6.5V5M12 15c0-3 5-2.6 5-6.5V5"/><path d="M4.6 7.4L7 5l2.4 2.4M14.6 7.4L17 5l2.4 2.4"/></svg>',
   globe:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg>',
   robot:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 9V5.5"/><circle cx="12" cy="4" r="1.4"/><rect x="5" y="9" width="14" height="10" rx="2.5"/><circle cx="9.5" cy="14" r="1.1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="14" r="1.1" fill="currentColor" stroke="none"/><path d="M9.5 17h5M5 13.5H3.5M20.5 13.5H19"/></svg>',
   hammer:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M13.5 3.5l7 7-3 3-7-7z"/><path d="M11.5 9.5L4.6 16.4a2.1 2.1 0 1 0 3 3l6.9-6.9"/></svg>',
@@ -370,8 +371,29 @@ function txTitle(t){
     var a=accountById(t.accountId),b=accountById(t.toAccountId);
     return (a?a.name:"帳戶")+" → "+(b?b.name:"帳戶");
   }
+  if(isSplitTx(t)){
+    var names=splitCategoryNames(t);
+    return names.length===1?names[0]:"拆帳";
+  }
   var c=categoryById(t.categoryId);
   return c?c.name:(t.type==="income"?"收入":"支出");
+}
+/* 拆帳各列出現過的分類名／帳戶名（去重、保持順序） */
+function splitCategoryNames(t){
+  var seen={},out=[];
+  txSplits(t).forEach(function(r){
+    var c=categoryById(r.categoryId),name=c?c.name:"未分類";
+    if(!seen[name]){seen[name]=true;out.push(name)}
+  });
+  return out;
+}
+function splitAccountNames(t){
+  var seen={},out=[];
+  txSplits(t).forEach(function(r){
+    var a=accountById(r.accountId),name=a?a.name:"帳戶";
+    if(!seen[name]){seen[name]=true;out.push(name)}
+  });
+  return out;
 }
 /* 明細列左滑露出複製／刪除；按鈕預設不可聚焦，滑開時才啟用（見 setTxWrapOpen） */
 function txSwipeWrap(t,inner){
@@ -382,29 +404,58 @@ function txSwipeWrap(t,inner){
       '" tabindex="-1" aria-label="刪除這筆紀錄">'+icon("trash")+'刪除</button>'+
     "</div>"+inner+"</div>";
 }
-function txRow(t){
+/* focusCategoryId：圖表小類別明細裡，拆帳只顯示該分類的拆分金額
+   （整筆總額寫在副標），合計才對得起來；一般明細顯示整筆總額。 */
+function txRow(t,focusCategoryId){
   var ledger=ledgerById(t.ledgerId);
   var cat=categoryById(t.categoryId);
   var acc=accountById(t.accountId);
-  var iconHtml=t.loanEntryId?icon("receipt"):(t.type==="transfer"?icon("repeat"):esc(cat?cat.icon:"🧺"));
-  var bg=t.loanEntryId?"var(--amber-soft)":(t.type==="transfer"?"var(--teal-soft)":(cat?cat.color+"26":"var(--surface2)"));
+  var split=isSplitTx(t);
+  var iconHtml=t.loanEntryId?icon("receipt")
+    :(t.type==="transfer"?icon("repeat"):split?icon("split"):esc(cat?cat.icon:"🧺"));
+  var bg=t.loanEntryId?"var(--amber-soft)"
+    :(t.type==="transfer"||split?"var(--teal-soft)":(cat?cat.color+"26":"var(--surface2)"));
   var sign=t.type==="expense"?"-":(t.type==="income"?"+":"");
   var cls=t.type==="expense"?"neg":(t.type==="income"?"pos":"");
   var sub=[];
-  var parentCat=categoryParent(cat);
-  if(parentCat)sub.push(parentCat.name);
-  if(acc)sub.push(acc.name);
+  var showAmount=t.amount,showBase=txBaseTotal(t);
+  if(split){
+    var catNames=splitCategoryNames(t),accNames=splitAccountNames(t);
+    if(catNames.length>1)sub.push(catNames.join("＋"));
+    else{
+      var pc=categoryParent(cat);
+      if(pc)sub.push(pc.name);
+    }
+    sub.push(accNames.join("＋"));
+    /* 注意 map(txRow) 會把 index 當第二參數傳進來，只認字串 id 或 null */
+    if(focusCategoryId===null||typeof focusCategoryId==="string"){
+      var part=0,partBase=0;
+      txSplits(t).forEach(function(r){
+        var match=focusCategoryId?r.categoryId===focusCategoryId
+          :!categoryById(r.categoryId);
+        if(match){part+=+r.amount||0;partBase+=txRowBaseAmount(t,r)}
+      });
+      showAmount=round2(part);showBase=round2(partBase);
+      sub.push("整筆 "+fmtMoney(t.amount,t.currency));
+    }
+  }else{
+    var parentCat=categoryParent(cat);
+    if(parentCat)sub.push(parentCat.name);
+    if(acc)sub.push(acc.name);
+  }
   if(t.note)sub.push(t.note);
   if(t.recurringId)sub.push("週期");
   var tags=(t.tags||[]).map(function(x){return '<span class="tag">#'+esc(x)+"</span>"}).join("");
+  var splitBadge=split?'<span class="split-badge">'+icon("split")+"拆帳 "+
+    txSplits(t).length+" 列</span>":"";
   var baseNote=(t.currency!==ledger.baseCurrency&&t.type!=="transfer")
-    ?"<span>≈ "+esc(fmtMoney(t.baseAmount,ledger.baseCurrency))+"</span>":"";
+    ?"<span>≈ "+esc(fmtMoney(showBase,ledger.baseCurrency))+"</span>":"";
   return txSwipeWrap(t,'<button class="tx" data-action="edit-tx" data-id="'+esc(t.id)+
-    '" aria-label="編輯 '+esc(txTitle(t))+'，左滑可複製或刪除">'+
+    '" aria-label="'+(split?"查看拆帳明細並編輯 ":"編輯 ")+esc(txTitle(t))+'，左滑可複製或刪除整筆">'+
     '<span class="ic" style="background:'+esc(bg)+'">'+iconHtml+"</span>"+
-    '<span class="grow"><span class="tt">'+esc(txTitle(t))+"</span>"+
+    '<span class="grow"><span class="tt">'+esc(txTitle(t))+splitBadge+"</span>"+
     '<span class="ts" style="display:block">'+esc(sub.join(" · "))+(tags?" "+tags:"")+"</span></span>"+
-    '<span class="ta"><b class="num '+cls+'">'+sign+esc(fmtMoney(t.amount,t.currency))+"</b>"+baseNote+"</span></button>");
+    '<span class="ta"><b class="num '+cls+'">'+sign+esc(fmtMoney(showAmount,t.currency))+"</b>"+baseNote+"</span></button>");
 }
 function sortedTx(list){
   return list.slice().sort(function(a,b){

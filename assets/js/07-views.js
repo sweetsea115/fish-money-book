@@ -71,7 +71,7 @@ function viewCalendar(){
     '<span class="small num"><span class="pos">+'+esc(fmtNum(selTot.income,base))+'</span> · <span class="neg">-'+esc(fmtNum(selTot.expense,base))+"</span></span>"+
     '<button class="btn coral sm" data-action="add-tx" data-date="'+ui.selectedDate+'" aria-label="在這天記一筆">'+icon("plus")+' 記一筆</button></div>'+
     '<div class="day-list">'+
-    (selTx.length?selTx.map(txRow).join("")
+    (selTx.length?selTx.map(function(t){return txRow(t)}).join("")
       :'<div class="empty"><span class="big">'+icon("fish")+'</span>這天還沒有紀錄，點上方「記一筆」新增</div>')+
     "</div></section></div>";
 }
@@ -86,8 +86,16 @@ function filteredListTx(ledger){
     if(!q)return true;
     var hay=[txTitle(t),categoryPathLabel(categoryById(t.categoryId)),t.note||"",String(t.amount),
       (t.tags||[]).join(" "),t.parentCategory||"",t.member||"",
-      (accountById(t.accountId)||{}).name||""].join(" ").toLowerCase();
-    return hay.indexOf(q)>=0;
+      (accountById(t.accountId)||{}).name||""];
+    if(isSplitTx(t)){
+      hay.push("拆帳");
+      txSplits(t).forEach(function(r){
+        hay.push(categoryPathLabel(categoryById(r.categoryId)));
+        hay.push((accountById(r.accountId)||{}).name||"");
+        hay.push(r.note||"");hay.push(String(r.amount));
+      });
+    }
+    return hay.join(" ").toLowerCase().indexOf(q)>=0;
   });
   return sortedTx(list);
 }
@@ -101,7 +109,7 @@ function listResultsHtml(ledger,base,list){
     var dt=dayTotals(ledger.id,date);
     return '<div class="daygroup"><div class="dg-head"><span>'+esc(date)+" 週"+weekdayName(date)+"</span>"+
       '<span class="sums num"><span class="pos">+'+esc(fmtNum(dt.income,base))+'</span> <span class="neg">-'+esc(fmtNum(dt.expense,base))+"</span></span></div>"+
-      groups[date].map(txRow).join("")+"</div>";
+      groups[date].map(function(t){return txRow(t)}).join("")+"</div>";
   }).join("");
   return '<section class="card">'+(body||'<div class="empty"><span class="big">'+icon("search")+'</span>找不到符合的紀錄</div>')+"</section>";
 }
@@ -233,23 +241,27 @@ function categorySlices(ledgerId,kind,filterFn,level){
   var byKey={},children={},total=0;
   ledgerTx(ledgerId).forEach(function(t){
     if(t.type!==kind||!filterFn(t))return;
-    var cat=categoryById(t.categoryId),top=topCategoryOf(t.categoryId);
-    var topKey=top?top.id:"none",childKey=cat?cat.id:"none";
-    var key=level==="parent"?topKey:childKey;
-    if(!byKey[key]){
-      var src=level==="parent"?top:cat;
-      byKey[key]={id:key,name:src?src.name:"未分類",icon:src?src.icon:"🧺",
-        color:src?src.color:"#999999",amount:0,parentId:topKey,
-        parentName:(level!=="parent"&&cat&&top&&top!==cat)?top.name:""};
-    }
-    byKey[key].amount+=t.baseAmount;total+=t.baseAmount;
-    children[topKey]=children[topKey]||{};
-    if(!children[topKey][childKey]){
-      children[topKey][childKey]={id:childKey,parentId:topKey,
-        name:cat?(cat===top?cat.name+"（大類別本身）":cat.name):"未分類",
-        icon:cat?cat.icon:"🧺",color:cat?cat.color:"#999999",amount:0};
-    }
-    children[topKey][childKey].amount+=t.baseAmount;
+    /* 拆帳依每列分類與拆分金額彙總，一般紀錄就是一列 */
+    txSplitRows(t).forEach(function(row){
+      var amt=txRowBaseAmount(t,row);
+      var cat=categoryById(row.categoryId),top=topCategoryOf(row.categoryId);
+      var topKey=top?top.id:"none",childKey=cat?cat.id:"none";
+      var key=level==="parent"?topKey:childKey;
+      if(!byKey[key]){
+        var src=level==="parent"?top:cat;
+        byKey[key]={id:key,name:src?src.name:"未分類",icon:src?src.icon:"🧺",
+          color:src?src.color:"#999999",amount:0,parentId:topKey,
+          parentName:(level!=="parent"&&cat&&top&&top!==cat)?top.name:""};
+      }
+      byKey[key].amount+=amt;total+=amt;
+      children[topKey]=children[topKey]||{};
+      if(!children[topKey][childKey]){
+        children[topKey][childKey]={id:childKey,parentId:topKey,
+          name:cat?(cat===top?cat.name+"（大類別本身）":cat.name):"未分類",
+          icon:cat?cat.icon:"🧺",color:cat?cat.color:"#999999",amount:0};
+      }
+      children[topKey][childKey].amount+=amt;
+    });
   });
   var slices=Object.keys(byKey).map(function(k){return byKey[k]})
     .sort(function(a,b){return b.amount-a.amount});
@@ -449,12 +461,23 @@ function openCategoryDetail(catId){
   var ledger=activeLedger(),base=ledger.baseCurrency;
   var kind=ui.chartKind,range=periodRange(ui.chartMonth);
   var cat=catId&&catId!=="none"?categoryById(catId):null;
+  /* 拆帳只要有任一列是這個分類就列出來，合計只算該分類的拆分金額 */
+  var partOf=function(t){
+    var sum=0;
+    txSplitRows(t).forEach(function(r){
+      var match=cat?r.categoryId===cat.id:!categoryById(r.categoryId);
+      if(match)sum+=txRowBaseAmount(t,r);
+    });
+    return sum;
+  };
   var list=sortedTx(ledgerTx(ledger.id).filter(function(t){
     if(t.type!==kind||t.date<range.start||t.date>range.end)return false;
-    return cat?t.categoryId===cat.id:!categoryById(t.categoryId);
+    return txSplitRows(t).some(function(r){
+      return cat?r.categoryId===cat.id:!categoryById(r.categoryId);
+    });
   }));
-  var total=0;
-  list.forEach(function(t){total+=t.baseAmount});
+  var total=0,hasSplit=false;
+  list.forEach(function(t){total+=partOf(t);if(isSplitTx(t))hasSplit=true});
   var title=cat?categoryPathLabel(cat):"未分類";
   var groups={},order=[];
   list.forEach(function(t){
@@ -463,16 +486,18 @@ function openCategoryDetail(catId){
   });
   var body=order.map(function(date){
     var daySum=0;
-    groups[date].forEach(function(t){daySum+=t.baseAmount});
+    groups[date].forEach(function(t){daySum+=partOf(t)});
     return '<div class="daygroup"><div class="dg-head"><span>'+esc(date)+" 週"+weekdayName(date)+"</span>"+
       '<span class="sums num">'+esc(fmtMoney(round2(daySum),base))+"</span></div>"+
-      groups[date].map(txRow).join("")+"</div>";
+      groups[date].map(function(t){return txRow(t,cat?cat.id:null)}).join("")+"</div>";
   }).join("");
   openModal("<h2>"+esc(cat?cat.icon:"🧺")+" "+esc(title)+
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>'+
     '<p class="small muted" style="margin-top:0">'+esc(periodLabel(ui.chartMonth))+" · "+
     (kind==="expense"?"支出":"收入")+"共 "+list.length+" 筆，合計 <b class=\"num\">"+
-    esc(fmtMoney(round2(total),base))+"</b>。點任一筆可以編輯，左滑可複製或刪除。</p>"+
+    esc(fmtMoney(round2(total),base))+"</b>。"+
+    (hasSplit?"拆帳只算這個分類的拆分金額（整筆總額寫在副標）。":"")+
+    "點任一筆可以編輯，左滑可複製或刪除整筆。</p>"+
     '<div class="cat-detail-list">'+
     (body||'<div class="empty"><span class="big">'+icon("search")+'</span>這個類別在這段期間沒有紀錄</div>')+"</div>"+
     '<div class="actions"><button class="btn ghost" data-action="close-modal">關閉</button></div>',"catsheet");
@@ -495,36 +520,45 @@ function groupedAccounts(list){
   });
   return groups;
 }
-/* 這筆紀錄對某帳戶造成的增減（帳戶幣別），與 accountBalance 同一套算法 */
-function accountTxDelta(t,acc){
-  var d=0;
-  if(t.type==="expense"&&t.accountId===acc.id)d-=(t.accountAmount!=null?t.accountAmount:convert(t.amount,t.currency,acc.currency));
-  else if(t.type==="income"&&t.accountId===acc.id)d+=(t.accountAmount!=null?t.accountAmount:convert(t.amount,t.currency,acc.currency));
-  else if(t.type==="transfer"){
-    if(t.accountId===acc.id)d-=(t.accountAmount!=null?t.accountAmount:t.amount);
-    if(t.toAccountId===acc.id)d+=(t.toAmount!=null?t.toAmount:convert(t.amount,t.currency,acc.currency));
-  }
-  return round2(d);
-}
+/* 這筆紀錄對某帳戶造成的增減（帳戶幣別），與 accountBalance 同一套算法；
+   拆帳只算用這個帳戶的列（同帳戶多列加總） */
+function accountTxDelta(t,acc){return txAccountDelta(t,acc)}
 function accountTxRow(t,acc,balAfter){
   var cat=categoryById(t.categoryId);
-  var iconHtml=t.loanEntryId?icon("receipt"):(t.type==="transfer"?icon("repeat"):esc(cat?cat.icon:"🧺"));
-  var bg=t.loanEntryId?"var(--amber-soft)":(t.type==="transfer"?"var(--teal-soft)":(cat?cat.color+"26":"var(--surface2)"));
+  var split=isSplitTx(t);
+  var iconHtml=t.loanEntryId?icon("receipt")
+    :(t.type==="transfer"?icon("repeat"):split?icon("split"):esc(cat?cat.icon:"🧺"));
+  var bg=t.loanEntryId?"var(--amber-soft)"
+    :(t.type==="transfer"||split?"var(--teal-soft)":(cat?cat.color+"26":"var(--surface2)"));
   var d=accountTxDelta(t,acc);
   var sub=[];
-  var parentCat=categoryParent(cat);
-  if(parentCat)sub.push(parentCat.name);
+  if(split){
+    var myCats=[],seenCat={};
+    txSplits(t).forEach(function(r){
+      if(r.accountId!==acc.id)return;
+      var c=categoryById(r.categoryId),name=c?c.name:"未分類";
+      if(!seenCat[name]){seenCat[name]=true;myCats.push(name)}
+    });
+    if(myCats.length)sub.push(myCats.join("＋"));
+    sub.push("整筆 "+fmtMoney(t.amount,t.currency));
+  }else{
+    var parentCat=categoryParent(cat);
+    if(parentCat)sub.push(parentCat.name);
+  }
   if(t.type==="transfer")sub.push(t.toAccountId===acc.id&&t.accountId!==acc.id?"轉入":"轉出");
   if(state.ledgers.length>1){var lg=ledgerById(t.ledgerId);if(lg)sub.push(lg.name)}
   if(t.note)sub.push(t.note);
   if(t.recurringId)sub.push("週期");
   var tags=(t.tags||[]).map(function(x){return '<span class="tag">#'+esc(x)+"</span>"}).join("");
-  var orig=t.currency!==acc.currency?"<span>"+esc(fmtMoney(t.amount,t.currency))+"</span>":"";
+  var splitBadge=split?'<span class="split-badge">'+icon("split")+"拆帳 "+
+    txSplits(t).length+" 列</span>":"";
+  var orig=(!split&&t.currency!==acc.currency)?"<span>"+esc(fmtMoney(t.amount,t.currency))+"</span>":"";
   var balNote=balAfter!=null?'<span class="bal num">餘額 '+esc(fmtMoney(balAfter,acc.currency))+"</span>":"";
-  return txSwipeWrap(t,'<button class="tx" data-action="edit-tx" data-id="'+esc(t.id)+'" aria-label="編輯 '+esc(txTitle(t))+
-    (balAfter!=null?"，此筆後餘額 "+esc(fmtMoney(balAfter,acc.currency)):"")+'，左滑可複製或刪除">'+
+  return txSwipeWrap(t,'<button class="tx" data-action="edit-tx" data-id="'+esc(t.id)+'" aria-label="'+
+    (split?"查看拆帳明細並編輯 ":"編輯 ")+esc(txTitle(t))+
+    (balAfter!=null?"，此筆後餘額 "+esc(fmtMoney(balAfter,acc.currency)):"")+'，左滑可複製或刪除整筆">'+
     '<span class="ic" style="background:'+esc(bg)+'">'+iconHtml+"</span>"+
-    '<span class="grow"><span class="tt">'+esc(txTitle(t))+"</span>"+
+    '<span class="grow"><span class="tt">'+esc(txTitle(t))+splitBadge+"</span>"+
     '<span class="ts" style="display:block">'+esc(sub.join(" · "))+(tags?" "+tags:"")+"</span></span>"+
     '<span class="ta"><b class="num '+(d>0?"pos":d<0?"neg":"")+'">'+(d>0?"+":d<0?"-":"")+
     esc(fmtMoney(Math.abs(d),acc.currency))+"</b>"+balNote+orig+"</span></button>");
@@ -533,7 +567,7 @@ function accountTxRow(t,acc,balAfter){
 function viewAccountDetail(acc){
   var bal=accountBalance(acc);
   var list=sortedTx(state.transactions.filter(function(t){
-    return t.accountId===acc.id||t.toAccountId===acc.id;
+    return txUsesAccount(t,acc.id);
   }));
   /* 每筆交易後的帳戶餘額：清單由新到舊，最新一筆就是目前餘額，往下逐筆扣回該筆增減 */
   var balAfter={},running=bal;
@@ -1024,8 +1058,9 @@ function viewInvestment(){
             fieldHead("invCurrentPrice","更新現價（"+esc(acc3.currency)+"）",
               "目前是"+priceSourceLabel(h)+"價。"+
               (h.priceSource==="auto"?"排程自動更新，手動改也可以，下一個收盤價會再覆蓋。":"手動填的現價會用來計算市值與未實現損益。"))+
-            '<input id="invCurrentPrice" type="number" step="any" min="0" value="'+
-              esc(h.currentPrice||"")+'" inputmode="decimal" aria-label="更新現價"></div>'+
+            '<input id="invCurrentPrice" type="text" inputmode="none" readonly data-calc '+
+              'data-calc-title="更新現價" value="'+
+              esc(h.currentPrice||"")+'" aria-label="更新現價（點按用計算機輸入）"></div>'+
             '<button class="btn" data-action="inv-price-save">更新市值</button></div>'+
           "</section>"+
         '<div class="inv-actions">'+
@@ -1181,15 +1216,18 @@ function openStockTradeEditor(kind,accountId,symbol,tradeId){
       '<input id="invShares" type="number" step="any" min="0" inputmode="decimal" value="'+
         esc(t?t.shares:"")+'" placeholder="例如：1000"></div>'+
       '<div class="field">'+fieldHead("invPrice","價格（"+esc(acc.currency)+"）","每股成交價。")+
-      '<input id="invPrice" type="number" step="any" min="0" inputmode="decimal" value="'+
+      '<input id="invPrice" type="text" inputmode="none" readonly data-calc data-calc-title="價格" '+
+        'aria-label="價格（點按用計算機輸入）" value="'+
         esc(t?t.price:"")+'" placeholder="每股成交價"></div></div>'+
     '<div class="grid2"><div class="field">'+fieldHead("invFee","手續費",
         "依帳戶設定自動計算（成交金額 × 費率 × 折扣倍率），也可以手動改成實際金額。")+
-      '<input id="invFee" type="number" step="any" min="0" inputmode="decimal" value="'+
+      '<input id="invFee" type="text" inputmode="none" readonly data-calc data-calc-title="手續費" '+
+        'aria-label="手續費（點按用計算機輸入）" value="'+
         esc(t?t.fee:"")+'"></div>'+
       (kind==="sell"
         ?'<div class="field">'+fieldHead("invTax","證交稅","賣出才有，依設定自動計算，也可以手動改。")+
-          '<input id="invTax" type="number" step="any" min="0" inputmode="decimal" value="'+
+          '<input id="invTax" type="text" inputmode="none" readonly data-calc data-calc-title="證交稅" '+
+            'aria-label="證交稅（點按用計算機輸入）" value="'+
             esc(t?t.tax:"")+'"></div>'
         :'<div class="field"><label>手續費運算</label>'+
           '<button class="btn ghost" style="width:100%;height:46px" data-action="inv-recalc-fee">依設定重新計算</button></div>')+
@@ -1210,7 +1248,8 @@ function openStockTradeEditor(kind,accountId,symbol,tradeId){
     '<div class="grid2"><div class="field">'+fieldHead("invCashDividend",
         "現金股利總額（"+esc(acc.currency)+"）",
         "沒有就留空。實收淨額（股利－手續費）會記一筆股息收入到入帳帳戶，並從這檔股票的總成本扣除，平均成本跟著降低。")+
-      '<input id="invCashDividend" type="number" step="any" min="0" inputmode="decimal" value="'+
+      '<input id="invCashDividend" type="text" inputmode="none" readonly data-calc '+
+        'data-calc-title="現金股利總額" aria-label="現金股利總額（點按用計算機輸入）" value="'+
         esc(t?t.cashAmount||"":"")+'" placeholder="沒有就留空"></div>'+
       '<div class="field">'+fieldHead("invStockDividend","股票股利股數",
         "沒有就留空。股票股利只增加股數，總成本不變、平均成本降低。")+
@@ -1218,7 +1257,8 @@ function openStockTradeEditor(kind,accountId,symbol,tradeId){
         esc(t?t.stockShares||"":"")+'" placeholder="沒有就留空"></div></div>'+
     '<div class="field">'+fieldHead("invDividendFee","股息手續費（"+esc(acc.currency)+"）",
         "匯費等，從現金股利扣除。沒有就留空，例如：10。")+
-      '<input id="invDividendFee" type="number" step="any" min="0" inputmode="decimal" value="'+
+      '<input id="invDividendFee" type="text" inputmode="none" readonly data-calc '+
+        'data-calc-title="股息手續費" aria-label="股息手續費（點按用計算機輸入）" value="'+
         esc(t&&+t.fee?+t.fee:"")+'" placeholder="沒有就留空，例如：10"></div>'+
     '<div class="field">'+fieldHead("invSettlement","現金股利入帳帳戶（銀行）",
       "現金股利實收淨額入帳到這個銀行帳戶，並記一筆股息收入。")+
@@ -1447,7 +1487,8 @@ function feeFieldsHtml(prefix,cfg){
         esc(side.discount)+'"></div>'+
     '<div class="field">'+fieldHead(p+"MinFee","最低手續費",
       "算出來比這個低就收這個金額。例如台股常見最低 20 元、零股 1 元。")+
-      '<input id="'+p+'MinFee" type="number" step="any" min="0" inputmode="decimal" aria-label="'+title+'最低手續費" value="'+
+      '<input id="'+p+'MinFee" type="text" inputmode="none" readonly data-calc '+
+        'data-calc-title="'+title+'最低手續費" aria-label="'+title+'最低手續費（點按用計算機輸入）" value="'+
         esc(side.minFee)+'"></div>'+
     '<div class="field">'+fieldHead(p+"Rounding","小數處理",
       "手續費算出小數時怎麼取整數：無條件捨去、四捨五入或無條件進位，照你的券商規則選。")+
@@ -1501,8 +1542,11 @@ function viewBudgets(){
   function spentOf(catId){
     var spent=0;
     periodTx.forEach(function(tx){
-      if(catId&&!categoryInScope(tx.categoryId,catId))return;
-      spent+=tx.baseAmount;
+      /* 拆帳依每列分類計算預算花費 */
+      txSplitRows(tx).forEach(function(row){
+        if(catId&&!categoryInScope(row.categoryId,catId))return;
+        spent+=txRowBaseAmount(tx,row);
+      });
     });
     return round2(spent);
   }

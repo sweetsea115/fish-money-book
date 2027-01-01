@@ -514,7 +514,9 @@ function migrateAccountLedgers(s){
     usage[accId][ledgerId]=(usage[accId][ledgerId]||0)+1;
   }
   (s.transactions||[]).forEach(function(t){
-    bump(t.accountId,t.ledgerId);bump(t.toAccountId,t.ledgerId)});
+    bump(t.accountId,t.ledgerId);bump(t.toAccountId,t.ledgerId);
+    (Array.isArray(t.splits)?t.splits:[]).forEach(function(r){
+      bump(r.accountId,t.ledgerId)});});
   (s.recurring||[]).forEach(function(r){
     bump(r.accountId,r.ledgerId);bump(r.toAccountId,r.ledgerId)});
   (s.investments||[]).forEach(function(t){
@@ -587,6 +589,7 @@ function parseStoredStateInner(raw){
   normalizeAppThemeSettings(s.settings);
   if(!s.settings.clientId&&DEFAULT_GOOGLE_CLIENT_ID)s.settings.clientId=DEFAULT_GOOGLE_CLIENT_ID;
   /* 修復步驟各自保護：任何一步出錯都不能讓整份資料被丟掉 */
+  try{normalizeTxSplits(s)}catch(e){}
   try{migrateCategories(s)}catch(e){}
   try{migrateAccountLedgers(s)}catch(e){}
   try{ensureGame(s)}catch(e){try{s.game=freshGame(s.transactions.length)}catch(e2){}}
@@ -899,7 +902,11 @@ function migrateCategories(s){
         return x.id!==c.id&&x.type===c.type&&x.name===c.name&&x.parentId===parent.id})[0];
       if(dup){
         /* 目標大類別底下已有同名小類別：紀錄改指過去，誤建的大類別移除 */
-        (s.transactions||[]).forEach(function(t){if(t.categoryId===c.id)t.categoryId=dup.id});
+        (s.transactions||[]).forEach(function(t){
+          if(t.categoryId===c.id)t.categoryId=dup.id;
+          (Array.isArray(t.splits)?t.splits:[]).forEach(function(r){
+            if(r.categoryId===c.id)r.categoryId=dup.id});
+        });
         (s.budgets||[]).forEach(function(b){if(b.categoryId===c.id)b.categoryId=dup.id});
         (s.recurring||[]).forEach(function(r){if(r.categoryId===c.id)r.categoryId=dup.id});
         var seenBud={},keptBud=[];
@@ -927,15 +934,105 @@ function convert(amount,from,to){
 function ledgerTx(ledgerId){
   return state.transactions.filter(function(t){return t.ledgerId===ledgerId});
 }
+/* ---- 拆帳（多類別＋多帳戶）----
+   一筆支出／收入可以帶 splits 陣列，每列 {id,categoryId,accountId,
+   amount,baseAmount,accountAmount,note}：amount 是整筆幣別的拆分金額，
+   baseAmount 是換算帳本基準幣別、accountAmount 是該列帳戶幣別的金額。
+   整筆的 amount／baseAmount 是總額，categoryId／accountId 留第一列
+   （舊版程式與匯出看不懂 splits 時至少看得到第一列）。
+   圖表／預算依每列 categoryId＋baseAmount 算，帳戶餘額依每列
+   accountId＋accountAmount 算；轉帳不拆。舊存檔沒有 splits，
+   txSplitRows 會把整筆當成一列，行為跟以前完全一樣。 */
+function txSplits(t){
+  if(!t||t.type==="transfer"||!Array.isArray(t.splits))return [];
+  return t.splits.filter(function(s){
+    return s&&typeof s==="object"&&isFinite(+s.amount);
+  });
+}
+function isSplitTx(t){return txSplits(t).length>=2}
+function txSplitRows(t){
+  var rows=txSplits(t);
+  if(rows.length)return rows;
+  return [{categoryId:t.categoryId||null,accountId:t.accountId||null,
+    amount:+t.amount||0,baseAmount:t.baseAmount,
+    accountAmount:t.accountAmount,note:t.note||""}];
+}
+function txRowBaseAmount(t,row){
+  if(row.baseAmount!=null&&isFinite(+row.baseAmount))return +row.baseAmount;
+  return convert(row.amount,t.currency,ledgerById(t.ledgerId).baseCurrency);
+}
+function txRowAccountAmount(t,row,acc){
+  if(row.accountAmount!=null&&isFinite(+row.accountAmount))return +row.accountAmount;
+  return convert(row.amount,t.currency,acc?acc.currency:t.currency);
+}
+function txBaseTotal(t){
+  if(isSplitTx(t)){
+    var sum=0;
+    txSplits(t).forEach(function(r){sum+=txRowBaseAmount(t,r)});
+    return round2(sum);
+  }
+  return t.baseAmount!=null?t.baseAmount
+    :convert(t.amount,t.currency,ledgerById(t.ledgerId).baseCurrency);
+}
+function txUsesAccount(t,accountId){
+  if(t.accountId===accountId||t.toAccountId===accountId)return true;
+  return txSplits(t).some(function(r){return r.accountId===accountId});
+}
+function txUsesCategory(t,categoryId){
+  if(t.categoryId===categoryId)return true;
+  return txSplits(t).some(function(r){return r.categoryId===categoryId});
+}
+/* 這筆紀錄對某帳戶造成的增減（帳戶幣別）；拆帳依各列帳戶分別扣／入 */
+function txAccountDelta(t,acc){
+  var d=0;
+  if(t.type==="transfer"){
+    if(t.accountId===acc.id)d-=(t.accountAmount!=null?t.accountAmount:t.amount);
+    if(t.toAccountId===acc.id)d+=(t.toAmount!=null?t.toAmount:convert(t.amount,t.currency,acc.currency));
+  }else if(t.type==="expense"||t.type==="income"){
+    var sign=t.type==="expense"?-1:1;
+    txSplitRows(t).forEach(function(r){
+      if(r.accountId===acc.id)d+=sign*txRowAccountAmount(t,r,acc);
+    });
+  }
+  return round2(d);
+}
 function accountTxBalance(acc){
   var bal=+acc.opening||0;
-  state.transactions.forEach(function(t){
-    if(t.type==="expense"&&t.accountId===acc.id)bal-=(t.accountAmount!=null?t.accountAmount:convert(t.amount,t.currency,acc.currency));
-    else if(t.type==="income"&&t.accountId===acc.id)bal+=(t.accountAmount!=null?t.accountAmount:convert(t.amount,t.currency,acc.currency));
-    else if(t.type==="transfer"){
-      if(t.accountId===acc.id)bal-=(t.accountAmount!=null?t.accountAmount:t.amount);
-      if(t.toAccountId===acc.id)bal+=(t.toAmount!=null?t.toAmount:convert(t.amount,t.currency,acc.currency));
+  state.transactions.forEach(function(t){bal+=txAccountDelta(t,acc)});
+  return round2(bal);
+}
+/* 載入存檔時整理 splits：形狀壞掉的列丟掉、只剩一列就併回整筆、
+   總額與第一列同步回整筆欄位。舊存檔沒有 splits 不受影響。 */
+function normalizeTxSplits(s){
+  (s.transactions||[]).forEach(function(t){
+    if(!t||!Array.isArray(t.splits))return;
+    if(t.type==="transfer"){delete t.splits;return}
+    var rows=t.splits.filter(function(r){
+      return r&&typeof r==="object"&&isFinite(+r.amount)&&+r.amount>=0;
+    }).map(function(r){
+      return {id:r.id||uid("split"),categoryId:r.categoryId||null,
+        accountId:r.accountId||null,amount:round2(+r.amount),
+        baseAmount:(r.baseAmount!=null&&isFinite(+r.baseAmount))?round2(+r.baseAmount):null,
+        accountAmount:(r.accountAmount!=null&&isFinite(+r.accountAmount))?round2(+r.accountAmount):null,
+        note:String(r.note||"")};
+    });
+    if(rows.length>=2){
+      t.splits=rows;
+      t.categoryId=rows[0].categoryId;
+      t.accountId=rows[0].accountId;
+      t.amount=round2(rows.reduce(function(sum,r){return sum+r.amount},0));
+      if(rows.every(function(r){return r.baseAmount!=null}))
+        t.baseAmount=round2(rows.reduce(function(sum,r){return sum+r.baseAmount},0));
+      if(rows[0].accountAmount!=null)t.accountAmount=rows[0].accountAmount;
+    }else{
+      if(rows.length===1){
+        t.categoryId=rows[0].categoryId;
+        t.accountId=rows[0].accountId;
+        t.amount=rows[0].amount;
+        if(rows[0].baseAmount!=null)t.baseAmount=rows[0].baseAmount;
+        if(rows[0].accountAmount!=null)t.accountAmount=rows[0].accountAmount;
+      }
+      delete t.splits;
     }
   });
-  return round2(bal);
 }

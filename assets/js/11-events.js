@@ -5,8 +5,10 @@
    ============================================================ */
 /* ---------------- 明細左滑（複製／刪除） ---------------- */
 var TX_ACT_W=136; /* 與 CSS .tx-actions 寬度一致 */
+var txWrapOpenedAt=0;
 function setTxWrapOpen(wrap,open){
   if(!wrap)return;
+  if(open)txWrapOpenedAt=Date.now();
   wrap.classList.toggle("open",!!open);
   var acts=wrap.querySelector(".tx-actions");
   if(acts){
@@ -22,8 +24,99 @@ function closeAllTxWraps(except){
   });
 }
 var txSwipe=null,txSwipeSuppressUntil=0;
+/* 複製／刪除改在 pointerup 直接觸發，不等 click：
+   真機上第一下 click 常被吃掉——按下時按鈕取得焦點引發頁面捲動，
+   捲動處理把滑開的列收合、那一列滑回來蓋住按鈕，click 就落在
+   列上（或共同祖先）而不是按鈕上；滑開動畫還沒結束就點下去，
+   也會打到還在移動的那一列。兩種都是「第一下沒反應、第二下才行」。
+   pointerup 觸發後記下時間，緊接著的 click 視為同一下、不要重複執行；
+   鍵盤 Enter 沒有 pointer 事件，仍走 click 路徑。 */
+var txActPress=null,txActFiredAt=0,txActFiredKey="",txActSwallowClick=false;
+/* pointerup 先開了彈窗，同一一下接著來的 click 會以新彈窗為落點：
+   落在遮罩上會把確認窗關掉（看起來像沒按到），落在「刪除／儲存」
+   按鈕上更會直接執行。所以觸發後的第一個 click 整個吞掉（capture
+   階段攔，連其他 click 處理器都收不到）；400ms 後的 click 是新的
+   一下，照常放行。 */
+document.addEventListener("click",function(ev){
+  if(!txActSwallowClick)return;
+  txActSwallowClick=false;
+  if(Date.now()-txActFiredAt<400){
+    ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
+  }
+},true);
+function doTxCopy(id){
+  var copyTx=state.transactions.filter(function(x){return x.id===id})[0];
+  closeAllTxWraps();
+  if(!copyTx)return;
+  if(copyTx.investmentTradeId){
+    toast("股票交割紀錄不能直接複製，請到「記帳 → 投資」新增交易");return}
+  if(copyTx.loanEntryId){
+    toast("信用同步紀錄不能直接複製，請到信用帳戶新增紀錄");return}
+  openTxEditor(null,{copyFrom:copyTx.id});
+}
+function doTxDeleteRow(id){
+  var delTx=state.transactions.filter(function(x){return x.id===id})[0];
+  closeAllTxWraps();
+  if(!delTx)return;
+  if(delTx.investmentTradeId){
+    toast("股票交割紀錄請到「記帳 → 投資」刪除那筆股票交易");return}
+  if(delTx.loanEntryId){
+    toast("信用同步紀錄請到信用帳戶刪除那筆信用紀錄");return}
+  var delId=delTx.id;
+  var delSign=delTx.type==="expense"?"-":delTx.type==="income"?"+":"";
+  confirmModal("刪除這筆紀錄？",
+    "「"+txTitle(delTx)+(isSplitTx(delTx)?"（拆帳 "+txSplits(delTx).length+" 列）":"")+
+    " "+delSign+fmtMoney(delTx.amount,delTx.currency)+
+    "」（"+delTx.date+"）整筆一起刪除，刪除後會同步到雲端，無法復原。",
+    "刪除",function(){
+      state.transactions=state.transactions.filter(function(t){return t.id!==delId});
+      commit({keepScroll:true});toast("已刪除");
+    },true);
+}
+function fireTxAct(action,id){
+  txActFiredAt=Date.now();txActFiredKey=action+":"+id;txActSwallowClick=true;
+  /* 動畫中點下去時 pointerdown 打到的是列，後續 click 也會落在列上，
+     不擋的話會在複製／刪除彈窗上再開編輯；這段時間列的 click 不算點按 */
+  txSwipeSuppressUntil=Date.now()+500;
+  try{
+    if(action==="tx-copy")doTxCopy(id);
+    else if(action==="tx-delete-row")doTxDeleteRow(id);
+  }catch(e){
+    if(window.console)console.warn(e);
+    try{toast("剛才那個操作失敗了 😿 "+String(e&&e.message||e))}catch(e2){}
+  }
+}
 document.addEventListener("pointerdown",function(ev){
   if(ev.button>0)return;
+  /* 點已滑開的複製／刪除鈕時不要先收合，也不要讓按鈕取得焦點：
+     焦點引發的捲動會觸發下方 scroll 收合，把按鈕滑走吃掉這一下。
+     preventDefault 只擋焦點與相容滑鼠事件，click 照常（會被去重）。
+     按下當下先給明顯回饋（變暗＋輕震動），不用等放開才知道有按到 */
+  var actBtn=ev.target.closest?ev.target.closest(".tx-act"):null;
+  if(!actBtn&&ev.target.closest){
+    /* 滑開動畫還沒結束就點：那一列還蓋著複製鈕左半邊，hit test 打到列。
+       已滑開的列，右側按鈕區內的點按依位置認成對應按鈕，不算點列 */
+    var openRow=ev.target.closest(".txwrap.open>.tx");
+    if(openRow){
+      var wrapRect=openRow.parentElement.getBoundingClientRect();
+      var relX=ev.clientX-wrapRect.left;
+      if(relX>=wrapRect.width-TX_ACT_W){
+        var btns=openRow.parentElement.querySelectorAll(".tx-act");
+        actBtn=btns[relX>=wrapRect.width-TX_ACT_W/2?1:0]||null;
+      }
+    }
+  }
+  if(actBtn){
+    ev.preventDefault();
+    actBtn.classList.add("pressed");
+    txActPress={pointerId:ev.pointerId,btn:actBtn,
+      action:actBtn.getAttribute("data-action"),
+      id:actBtn.getAttribute("data-id"),
+      startX:ev.clientX,startY:ev.clientY};
+    if(navigator.vibrate)try{navigator.vibrate(10)}catch(e){}
+    return;
+  }
+  if(ev.target.closest&&ev.target.closest(".tx-actions"))return;
   var row=ev.target.closest?ev.target.closest(".txwrap>.tx"):null;
   if(!row){closeAllTxWraps();return}
   var wrap=row.parentElement;
@@ -35,12 +128,20 @@ document.addEventListener("pointerdown",function(ev){
     decided:false};
 });
 document.addEventListener("pointermove",function(ev){
+  /* 按著複製／刪除鈕滑開一段距離＝取消這一下，放開不觸發 */
+  if(txActPress&&ev.pointerId===txActPress.pointerId&&
+     Math.hypot(ev.clientX-txActPress.startX,ev.clientY-txActPress.startY)>24){
+    txActPress.btn.classList.remove("pressed");txActPress=null;
+  }
   var s=txSwipe;
   if(!s||ev.pointerId!==s.pointerId)return;
   var dx=ev.clientX-s.startX,dy=ev.clientY-s.startY;
   if(!s.decided){
     if(Math.abs(dx)<8&&Math.abs(dy)<8)return;
-    if(Math.abs(dy)>Math.abs(dx)){txSwipe=null;return} /* 垂直捲動，讓頁面捲 */
+    /* 手指左滑常帶一點斜度：明顯垂直（dy 大很多）才放棄給頁面捲，
+       斜滑先等一下、橫向夠了就接手，不要一開始就取消手勢 */
+    if(Math.abs(dy)>18&&Math.abs(dy)>Math.abs(dx)*1.5){txSwipe=null;return}
+    if(Math.abs(dx)<8||Math.abs(dx)<Math.abs(dy)*0.7)return;
     s.decided=true;
     s.wrap.classList.add("swiping");
     try{s.row.setPointerCapture(ev.pointerId)}catch(e){}
@@ -69,11 +170,34 @@ function endTxSwipe(ev,cancelled){
   else open=s.curX<-TX_ACT_W/2;       /* 滑過一半就吸附打開 */
   setTxWrapOpen(s.wrap,open);
 }
-document.addEventListener("pointerup",function(ev){endTxSwipe(ev,false)});
-document.addEventListener("pointercancel",function(ev){endTxSwipe(ev,true)});
-/* 捲動明細時把滑開的那筆收起來（capture 才收得到 day-list 內層捲動） */
+function clearTxActPressed(){
+  document.querySelectorAll(".tx-act.pressed").forEach(function(b){
+    b.classList.remove("pressed")});
+}
+document.addEventListener("pointerup",function(ev){
+  clearTxActPressed();
+  /* 放開手指當下就執行複製／刪除，不等可能被吃掉的 click；
+     就算按下期間列被捲動收合，這一下的意圖也已經確定了 */
+  if(txActPress&&ev.pointerId===txActPress.pointerId){
+    var press=txActPress;txActPress=null;
+    if(Math.hypot(ev.clientX-press.startX,ev.clientY-press.startY)<=24)
+      fireTxAct(press.action,press.id);
+  }
+  endTxSwipe(ev,false);
+});
+document.addEventListener("pointercancel",function(ev){
+  clearTxActPressed();txActPress=null;endTxSwipe(ev,true)});
+/* 手指按著滑出按鈕範圍就取消按下狀態（放開也不會觸發 click） */
+document.addEventListener("pointerout",function(ev){
+  var b=ev.target.closest?ev.target.closest(".tx-act.pressed"):null;
+  if(b&&!(ev.relatedTarget&&b.contains(ev.relatedTarget)))b.classList.remove("pressed");
+});
+/* 捲動明細時把滑開的那筆收起來（capture 才收得到 day-list 內層捲動）。
+   剛滑開的 450ms 內不收：手指放開時清單常有一點殘餘捲動，
+   立刻收合會讓人以為左滑沒反應。 */
 document.addEventListener("scroll",function(){
-  if(!txSwipe)closeAllTxWraps();
+  /* 手指正按著複製／刪除鈕時不要收合，否則按鈕被滑走、這一下就沒了 */
+  if(!txSwipe&&!txActPress&&Date.now()-txWrapOpenedAt>450)closeAllTxWraps();
 },true);
 /* 鍵盤：明細列聚焦時 ← 滑開、→／Esc 收合 */
 document.addEventListener("keydown",function(ev){
@@ -108,34 +232,16 @@ function handleClick(ev){
       if(txWrapEl&&txWrapEl.classList.contains("open")&&ev.detail>0){
         setTxWrapOpen(txWrapEl,false);break}
       openTxEditor(el.getAttribute("data-id"));break}
-    case "tx-copy":{
-      var copyTx=state.transactions.filter(function(x){
-        return x.id===el.getAttribute("data-id")})[0];
-      closeAllTxWraps();
-      if(!copyTx)break;
-      if(copyTx.investmentTradeId){
-        toast("股票交割紀錄不能直接複製，請到「記帳 → 投資」新增交易");break}
-      if(copyTx.loanEntryId){
-        toast("信用同步紀錄不能直接複製，請到信用帳戶新增紀錄");break}
-      openTxEditor(null,{copyFrom:copyTx.id});break}
-    case "tx-delete-row":{
-      var delTx=state.transactions.filter(function(x){
-        return x.id===el.getAttribute("data-id")})[0];
-      closeAllTxWraps();
-      if(!delTx)break;
-      if(delTx.investmentTradeId){
-        toast("股票交割紀錄請到「記帳 → 投資」刪除那筆股票交易");break}
-      if(delTx.loanEntryId){
-        toast("信用同步紀錄請到信用帳戶刪除那筆信用紀錄");break}
-      var delId=delTx.id;
-      var delSign=delTx.type==="expense"?"-":delTx.type==="income"?"+":"";
-      confirmModal("刪除這筆紀錄？",
-        "「"+txTitle(delTx)+" "+delSign+fmtMoney(delTx.amount,delTx.currency)+
-        "」（"+delTx.date+"）刪除後會同步到雲端，無法復原。",
-        "刪除",function(){
-          state.transactions=state.transactions.filter(function(t){return t.id!==delId});
-          commit({keepScroll:true});toast("已刪除");
-        },true);break}
+    /* 觸控／滑鼠已在 pointerup 執行過（見 fireTxAct），緊接著的 click
+       是同一下，不要重複；鍵盤 Enter 沒有 pointer 事件，靠這裡執行 */
+    case "tx-copy":
+      if(Date.now()-txActFiredAt<700&&
+         txActFiredKey==="tx-copy:"+el.getAttribute("data-id"))break;
+      doTxCopy(el.getAttribute("data-id"));break;
+    case "tx-delete-row":
+      if(Date.now()-txActFiredAt<700&&
+         txActFiredKey==="tx-delete-row:"+el.getAttribute("data-id"))break;
+      doTxDeleteRow(el.getAttribute("data-id"));break;
     case "pick-day":{
       var d=el.getAttribute("data-date");
       ui.selectedDate=d;ui.month=periodKeyOfDate(d);render({keepScroll:true});break}
@@ -164,47 +270,78 @@ function handleClick(ev){
     case "tx-cat-open":collectDraft();draft.showCats=true;renderTxEditor();break;
     case "tx-cat-back":draft.showCats=false;renderTxEditor();break;
     case "tx-more":collectDraft();draft.showMore=!draft.showMore;renderTxEditor();break;
-    case "keypad-toggle":collectDraft();draft.showKeypad=!draft.showKeypad;renderTxEditor();break;
     case "tx-cat":
       draft.categoryId=el.getAttribute("data-id");draft.showCats=false;renderTxEditor();
       break;
-    case "key":{
-      var k=el.getAttribute("data-key"),amtEl=$("#txAmount");
-      var v=amtEl?amtEl.value:"";
-      if(k==="="){
-        /* 快速計算：把算式換成結果（結尾多打的運算子先拿掉） */
-        var expr=v.replace(/[÷×\-+]$/,"");
-        var res=evalAmountExpr(expr);
-        if(!expr||(isNaN(res)&&!/÷0(?![\d.])/.test(expr))){
-          toast("算式還沒完成，先輸入完整的金額再按 =");break}
-        if(!isFinite(res)){toast("不能除以 0 喔");break}
-        v=String(Math.round(res*10000)/10000);
-        keypadJustEvaluated=true;
-      }else if(k==="⌫"){
-        v=v.slice(0,-1);keypadJustEvaluated=false;
-      }else if("÷×-+".indexOf(k)>=0){
-        if(!v&&k!=="-")break;
-        if(/[÷×\-+]$/.test(v))v=v.slice(0,-1)+k;else v+=k;
-        keypadJustEvaluated=false; /* 結果後接運算子：拿結果接著算 */
-      }else if(k==="."){
-        if(keypadJustEvaluated)v="0.";
-        else{
-          var seg=v.split(/[÷×\-+]/).pop();
-          if(seg.indexOf(".")>=0)break;
-          v+=seg===""?"0.":".";
+    case "tx-split-toggle":{
+      collectDraft();
+      draft.split=!draft.split;
+      if(draft.split){
+        if(!draft.splits||draft.splits.length<2){
+          var totalAmt=evalAmountExpr(draft.amount);
+          draft.splits=[
+            {id:uid("split"),categoryId:draft.categoryId,accountId:draft.accountId,
+              amount:isFinite(totalAmt)&&totalAmt>0?String(round2(totalAmt)):"",note:""},
+            {id:uid("split"),categoryId:draft.categoryId,accountId:draft.accountId,
+              amount:"",note:""}
+          ];
         }
-        keypadJustEvaluated=false;
-      }else{
-        /* 結果後直接打數字：視為新金額，不接在結果後面 */
-        v=keypadJustEvaluated?k:v+k;
-        keypadJustEvaluated=false;
+      }else if((draft.splits||[]).length){
+        /* 關掉拆帳：整筆分類／帳戶用第一列，拆分列先留著，再打開還在 */
+        draft.categoryId=draft.splits[0].categoryId;
+        draft.accountId=draft.splits[0].accountId;
       }
-      if(amtEl)amtEl.value=v;
-      draft.amount=v;updateConvertNote();break}
+      renderTxEditor();break}
+    case "tx-split-add":{
+      collectDraft();
+      var stAdd=splitDraftTotals();
+      var lastRow=(draft.splits||[])[(draft.splits||[]).length-1]||{};
+      draft.splits.push({id:uid("split"),
+        categoryId:lastRow.categoryId||draft.categoryId,
+        accountId:lastRow.accountId||draft.accountId,
+        amount:(isFinite(stAdd.diffCents)&&stAdd.diffCents>0)
+          ?String(stAdd.diffCents/100):"",note:""});
+      renderTxEditor();
+      /* 捲到清單最下面，讓新增的那一列看得到（計算機關掉後也停在這裡）。
+         同步先捲一次，版面定下來後下一幀再捲一次，手機上才不會
+         因為高度還沒算完而停在上面；計算機保存的位置也一起更新。 */
+      scrollSplitListToBottom();
+      var amtInputs=$$(".split-row .split-amt");
+      var newAmt=amtInputs[amtInputs.length-1];
+      /* 新增一列直接跳計算機輸入這一列金額，不叫手機鍵盤 */
+      if(newAmt)openCalculator(newAmt,true);
+      if(window.requestAnimationFrame)
+        requestAnimationFrame(scrollSplitListToBottom);
+      setTimeout(scrollSplitListToBottom,80);
+      break}
+    case "tx-split-del":{
+      collectDraft();
+      var delIdx=+el.getAttribute("data-idx");
+      if(draft.splits&&draft.splits.length>2)draft.splits.splice(delIdx,1);
+      renderTxEditor();break}
+    case "tx-split-fill":{
+      collectDraft();
+      var stFill=splitDraftTotals();
+      var rowsFill=draft.splits||[];
+      if(rowsFill.length&&isFinite(stFill.diffCents)&&stFill.diffCents!==0){
+        var lastFill=rowsFill[rowsFill.length-1];
+        var curFill=parseFloat(lastFill.amount);
+        var targetFill=(isFinite(curFill)?curFill:0)+stFill.diffCents/100;
+        if(targetFill>=0){
+          lastFill.amount=String(round2(targetFill));
+          var fillInputs=$$(".split-row .split-amt");
+          var lastInput=fillInputs[fillInputs.length-1];
+          if(lastInput)lastInput.value=lastFill.amount;
+          updateSplitSummary();
+        }
+      }
+      break}
     case "tx-save":saveTx();break;
     case "tx-delete":{
       var txId=draft.id;
-      confirmModal("刪除這筆紀錄？","刪除後會同步到雲端，無法復原。","刪除",function(){
+      confirmModal("刪除這筆紀錄？",
+        (draft.split?"這是拆帳紀錄，整組拆分列會一起刪除。":"")+
+        "刪除後會同步到雲端，無法復原。","刪除",function(){
         state.transactions=state.transactions.filter(function(t){return t.id!==txId});
         commit({scrollY:modalReturnScrollY||0});toast("已刪除");
       },true);break}
