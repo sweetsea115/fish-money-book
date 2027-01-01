@@ -52,6 +52,8 @@ function doTxCopy(id){
     toast("股票交割紀錄不能直接複製，請到「記帳 → 投資」新增交易");return}
   if(copyTx.loanEntryId){
     toast("信用同步紀錄不能直接複製，請到信用帳戶新增紀錄");return}
+  if(copyTx.travelEntryId||copyTx.travelRefundId){
+    toast("刷卡結算／退稅入帳紀錄不能直接複製，請到旅遊帳戶頁新增");return}
   openTxEditor(null,{copyFrom:copyTx.id});
 }
 function doTxDeleteRow(id){
@@ -62,13 +64,20 @@ function doTxDeleteRow(id){
     toast("股票交割紀錄請到「記帳 → 投資」刪除那筆股票交易");return}
   if(delTx.loanEntryId){
     toast("信用同步紀錄請到信用帳戶刪除那筆信用紀錄");return}
+  if(delTx.travelEntryId||delTx.travelRefundId){
+    toast("刷卡結算／退稅入帳紀錄請到旅遊帳戶頁取消結算／入帳");return}
   var delId=delTx.id;
   var delSign=delTx.type==="expense"?"-":delTx.type==="income"?"+":"";
+  var delAdvRows=txAdvances(delTx);
   confirmModal("刪除這筆紀錄？",
     "「"+txTitle(delTx)+(isSplitTx(delTx)?"（拆帳 "+txSplits(delTx).length+" 列）":"")+
     " "+delSign+fmtMoney(delTx.amount,delTx.currency)+
-    "」（"+delTx.date+"）整筆一起刪除，刪除後會同步到雲端，無法復原。",
+    "」（"+delTx.date+"）整筆一起刪除"+
+    (delAdvRows.length?"，含代墊 "+advanceRowsDetailLabel(delAdvRows,delTx.currency)+
+      " 的信用應收也會一起刪除":"")+
+    "，刪除後會同步到雲端，無法復原。",
     "刪除",function(){
+      cleanupTxTravelLinks(delTx);
       state.transactions=state.transactions.filter(function(t){return t.id!==delId});
       commit({keepScroll:true});toast("已刪除");
     },true);
@@ -223,9 +232,19 @@ function handleClick(ev){
   }
   switch(action){
     case "goto":goto(el.getAttribute("data-view"));break;
-    case "add-tx":
-      openTxEditor(null,{date:el.getAttribute("data-date")||ui.selectedDate,type:el.getAttribute("data-type")||"expense"});
-      break;
+    case "add-tx":{
+      var addPreset={date:el.getAttribute("data-date")||ui.selectedDate,
+        type:el.getAttribute("data-type")||"expense"};
+      /* 旅遊模式：＋ 預設帳戶帶主要帳戶（幣別跟隨帳戶），
+         不切換畫面上方的目前帳本；帳戶屬於別的帳本時，
+         這一筆開在該帳戶所屬帳本 */
+      if(travelModeOn()){
+        var tmAcc=travelModeAccount();
+        addPreset.ledgerId=tmAcc.ledgerId;
+        addPreset.accountId=tmAcc.id;
+      }
+      openTxEditor(null,addPreset);
+      break}
     case "edit-tx":{
       var txWrapEl=el.closest(".txwrap");
       /* 已滑開時點該列先收合，不進編輯（鍵盤 Enter 仍可編輯） */
@@ -337,11 +356,121 @@ function handleClick(ev){
       }
       break}
     case "tx-save":saveTx();break;
+    case "tx-paymethod":
+      collectDraft();draft.payMethod=el.getAttribute("data-v");renderTxEditor();break;
+    case "tx-advance-toggle":
+      collectDraft();draft.advanceOn=!draft.advanceOn;
+      if(draft.advanceOn){
+        draft.split=false;
+        if(!draft.advances||!draft.advances.length)
+          draft.advances=[{id:uid("advance"),person:"",amount:"",
+            loanEntryId:null}];
+      }
+      renderTxEditor();break;
+    case "tx-advance-add":{
+      collectDraft();
+      if(!draft.advances)draft.advances=[];
+      draft.advances.push({id:uid("advance"),person:"",amount:"",
+        loanEntryId:null});
+      renderTxEditor();
+      /* 新增列直接聚焦對象欄位（捲動位置由彈窗保存機制維持，
+         再把新列捲進可視範圍，不跳回最上面） */
+      var personInputs=$$(".advance-row .advance-person");
+      var newPerson=personInputs[personInputs.length-1];
+      if(newPerson){
+        newPerson.focus({preventScroll:true});
+        if(newPerson.scrollIntoView)
+          newPerson.scrollIntoView({block:"nearest"});
+      }
+      break}
+    case "tx-advance-del":{
+      collectDraft();
+      var advDelIdx=+el.getAttribute("data-idx");
+      if(draft.advances&&draft.advances.length>1)
+        draft.advances.splice(advDelIdx,1);
+      renderTxEditor();break}
+    case "tx-refund-toggle":
+      collectDraft();draft.refundOn=!draft.refundOn;renderTxEditor();break;
+    case "travel-add-tx":
+      openTxEditor(null,{accountId:el.getAttribute("data-id"),type:"expense"});break;
+    case "travel-add-card":
+      openTxEditor(null,{accountId:el.getAttribute("data-id"),type:"expense",
+        payMethod:"card"});break;
+    case "travel-transfer-in":{
+      var travelAcc=accountById(el.getAttribute("data-id"));
+      var srcAcc=travelAcc?ledgerAccounts(travelAcc.ledgerId).filter(function(a){
+        return !a.archived&&a.type!=="loan"&&a.id!==travelAcc.id})[0]:null;
+      openTxEditor(null,{type:"transfer",
+        accountId:srcAcc?srcAcc.id:null,toAccountId:el.getAttribute("data-id")});
+      break}
+    case "travel-add-refund":
+      openTravelRefundEditor(null,el.getAttribute("data-id"));break;
+    case "travel-card-edit":openTravelCardEditor(el.getAttribute("data-id"));break;
+    case "travel-card-settle":openTravelSettleEditor(el.getAttribute("data-id"));break;
+    case "travel-settle-save":saveTravelSettle();break;
+    case "travel-card-unsettle":{
+      var unsettleEntry=travelEntryById(el.getAttribute("data-id"));
+      if(unsettleEntry)confirmModal("取消這筆結算？",
+        "結算生成的本金與手續費紀錄會刪除，信用卡扣款還原，這筆回到待結算清單。代墊應收也會回到估算金額。",
+        "取消結算",function(){
+          unsettleTravelCard(unsettleEntry);
+          commit({keepScroll:true});toast("已取消結算，回到待結算清單");
+        });
+      break}
+    case "travel-refund-edit":openTravelRefundEditor(el.getAttribute("data-id"));break;
+    case "travel-refund-save":saveTravelRefund();break;
+    case "travel-refund-receive":openTravelReceiveEditor(el.getAttribute("data-id"));break;
+    case "travel-receive-save":saveTravelReceive();break;
+    case "travel-refund-unreceive":{
+      var unrecvEntry=travelEntryById(el.getAttribute("data-id"));
+      if(unrecvEntry)confirmModal("取消退稅入帳？",
+        "入帳生成的收入紀錄會刪除，這筆回到待退稅清單。",
+        "取消入帳",function(){
+          unreceiveTravelRefund(unrecvEntry);
+          commit({keepScroll:true});toast("已取消入帳，回到待退稅清單");
+        });
+      break}
+    case "travel-entry-delete":{
+      var delEntry=travelEntryById(el.getAttribute("data-id"));
+      if(delEntry)confirmModal("刪除這筆旅遊紀錄？",
+        (delEntry.kind==="card"
+          ?"刷卡 "+fmtMoney(delEntry.foreignAmount,delEntry.currency)+
+           (delEntry.status==="settled"?"（已結算，本金與手續費紀錄會一起刪除）":"（待結算）")+
+           (travelAdvances(delEntry).length
+             ?"，代墊 "+advanceRowsDetailLabel(travelAdvances(delEntry),
+                 delEntry.currency)+" 的信用應收也會一起刪除":"")
+          :"退稅 "+fmtMoney(delEntry.foreignAmount,delEntry.currency)+
+           (delEntry.status==="received"?"（已入帳，收入紀錄會一起刪除）":"（待退稅）"))+
+        "。刪除後無法復原。",
+        "刪除",function(){
+          deleteTravelEntry(delEntry);
+          closeModal();
+          commit({keepScroll:true});toast("已刪除");
+        },true);
+      break}
+    case "travel-goto":
+      closeModal();ui.view="accounts";
+      ui.accountDetail=el.getAttribute("data-id")||null;
+      ui.accountMonth=null;ui.loanPerson=null;ui.loanPlanId=null;render();
+      break;
+    case "travel-advance-person":
+      ui.view="accounts";ui.accountDetail=el.getAttribute("data-id");
+      ui.loanPerson=el.getAttribute("data-v");ui.loanPlanId=null;render();
+      break;
+    case "travel-new-account":
+      openAccountEditor(null,{type:"travel",name:"旅遊",currency:"JPY"});break;
     case "tx-delete":{
       var txId=draft.id;
+      var delTxAdv=txAdvances(state.transactions.filter(function(t){
+        return t.id===txId})[0]);
       confirmModal("刪除這筆紀錄？",
         (draft.split?"這是拆帳紀錄，整組拆分列會一起刪除。":"")+
+        (delTxAdv.length?"含代墊 "+
+          advanceRowsDetailLabel(delTxAdv,draft.currency)+
+          " 的信用應收也會一起刪除。":"")+
         "刪除後會同步到雲端，無法復原。","刪除",function(){
+        cleanupTxTravelLinks(state.transactions.filter(function(t){
+          return t.id===txId})[0]);
         state.transactions=state.transactions.filter(function(t){return t.id!==txId});
         commit({scrollY:modalReturnScrollY||0});toast("已刪除");
       },true);break}
@@ -392,8 +521,13 @@ function handleClick(ev){
       }
       renderLoanEditor();break;
     case "loan-fill-full":{
-      var amtEl2=document.getElementById("loanAmount");
-      if(amtEl2)amtEl2.value=el.getAttribute("data-v");
+      collectLoanDraft();
+      loanDraft.amount=el.getAttribute("data-v")||"";
+      if(el.getAttribute("data-settle"))
+        loanDraft.settleAmount=el.getAttribute("data-settle");
+      if(el.getAttribute("data-settle-cur"))
+        loanDraft.settleCurrency=el.getAttribute("data-settle-cur");
+      renderLoanEditor();
       break}
     case "loan-save":saveLoanEntry();break;
     case "loan-entry-edit":
@@ -846,11 +980,45 @@ document.addEventListener("click",function(ev){
 });
 document.addEventListener("change",function(ev){
   var el=ev.target;
-  if(el.id==="ledgerSelect"){
+  if((el.id==="loanCash"||el.id==="loanCurrency"||
+      el.id==="loanSettleCurrency"||el.id==="loanPerson")&&loanDraft){
+    /* 信用編輯器：換帳戶／對象／幣別就重繪，金額幣別與
+       未結清欠款、全部收回金額跟著更新 */
+    collectLoanDraft();
+    if(el.id==="loanCash")loanDraft.settleAmount="";
+    if(el.id==="loanPerson"){
+      /* 延後重繪：使用者可能是打完名字直接點金額開計算機，
+         立刻重繪會吃掉那一下點擊；計算機開著就先不重繪 */
+      setTimeout(function(){
+        if(loanDraft&&!document.getElementById("calcRoot"))
+          renderLoanEditor();
+      },300);
+    }else renderLoanEditor();
+  }else if(el.id==="ledgerSelect"){
     state.settings.activeLedgerId=el.value;
     ui.accountDetail=null;ui.accountMonth=null;ui.accountEdit=false;ui.loanPerson=null;ui.loanPlanId=null;
     ui.investAccountId=null;ui.investSymbol=null;
-    commit();toast("已切換到「"+activeLedger().name+"」，帳戶只顯示這個帳本的");
+    commit();
+    toast("已切換到「"+activeLedger().name+"」，帳戶只顯示這個帳本的");
+  }else if(el.getAttribute&&el.getAttribute("data-change")==="travel-mode-toggle"){
+    if(el.checked){
+      var tmSel=document.querySelector('[data-change="travel-account-select"]');
+      var tmTarget=enableTravelMode(tmSel?tmSel.value:travelModeDefaultAccountId());
+      commit({keepScroll:true});
+      if(tmTarget)toast("旅遊模式開啟 ✈️ 按 ＋ 預設用「"+tmTarget.name+
+        "」（"+tmTarget.currency+"）記一筆");
+      else toast("先新增旅遊帳戶，才能開啟旅遊模式");
+    }else{
+      disableTravelMode();
+      commit({keepScroll:true});
+      toast("已結束旅遊模式，＋恢復原本的預設帳戶 🐾");
+    }
+  }else if(el.getAttribute&&el.getAttribute("data-change")==="travel-account-select"){
+    var tmPicked=setTravelModeAccount(el.value);
+    commit({keepScroll:true});
+    if(tmPicked&&travelModeOn())
+      toast("主要帳戶改成「"+tmPicked.name+"」（"+tmPicked.currency+
+        "），按 ＋ 預設用它記一筆 ✈️");
   }else if(el.id==="listMonth"){
     ui.listMonth=el.value;render({keepScroll:true});
   }else if(el.getAttribute&&el.getAttribute("data-change")==="date-setting"){

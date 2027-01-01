@@ -2018,19 +2018,18 @@ function shopExpansionSection(){
       '<div class="row"><b class="grow" style="font-size:1.02rem">'+icon("hammer")+" "+icon("expand")+
       ' 擴大主房間（小屋）</b><span class="small muted">Lv.'+lv+" / "+maxLv+"</span></div>"+
       '<p class="small" style="margin:8px 2px;font-weight:700">已擴到最大 '+curN+"×"+curN+
-      " 格，可擺 "+roomCap("main")+" 件家具，芋圓住得超開心 🐾</p></div>";
+      " 格，可擺 "+roomCap("main")+" 件</p></div>";
   }else{
     var cost=ROOM_EXPAND_COSTS[lv],pct=Math.min(100,g.coins/cost*100);
     expandCard='<div style="padding:10px 0;border-top:1px dashed var(--line)">'+
       '<div class="row"><b class="grow" style="font-size:1.02rem">'+icon("hammer")+" "+icon("expand")+
       ' 擴大主房間（小屋）</b><span class="small muted">Lv.'+lv+" / "+maxLv+"</span></div>"+
-      '<p class="small muted" style="margin:4px 2px 0">地板 '+curN+"×"+curN+" 格 → "+(curN+1)+"×"+(curN+1)+
-      " 格，可擺家具 "+roomCap("main")+" → "+(roomCap("main")+ROOM_EXPAND_CAP_BONUS)+
-      " 件。新空間長在右邊和前方，舊家具位置不變；閣樓與庭院維持原大小。</p>"+
+      '<p class="small muted" style="margin:4px 2px 0">'+curN+"×"+curN+" 格 → "+(curN+1)+"×"+(curN+1)+
+      " 格，可擺 "+roomCap("main")+" → "+(roomCap("main")+ROOM_EXPAND_CAP_BONUS)+" 件</p>"+
       '<div class="pawbar" role="progressbar" aria-valuenow="'+Math.round(pct)+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div>'+
       '<p class="small" style="margin:8px 2px;font-weight:700">金幣 '+g.coins.toLocaleString("zh-TW")+
       " / "+cost.toLocaleString("zh-TW")+
-      (g.coins>=cost?"，金幣夠了，可以擴建！":"，再賺 "+(cost-g.coins).toLocaleString("zh-TW")+" "+icon("coin","ic-coin")+" 就能擴建")+"</p>"+
+      (g.coins>=cost?"":"，還差 "+(cost-g.coins).toLocaleString("zh-TW")+" "+icon("coin","ic-coin"))+"</p>"+
       '<button class="btn coral" data-action="game-expand-main"'+
       (g.coins>=cost?"":" disabled")+">"+icon("coin","ic-coin")+" "+cost.toLocaleString("zh-TW")+
       " 擴大到 "+(curN+1)+"×"+(curN+1)+"</button></div>";
@@ -2043,15 +2042,12 @@ function shopExpansionSection(){
       '<div class="pawbar" role="progressbar" aria-valuenow="'+Math.round(pct)+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div>'+
       '<p class="small" style="margin:8px 2px;font-weight:700">金幣 '+g.coins.toLocaleString("zh-TW")+
       " / "+next.coinCost.toLocaleString("zh-TW")+
-      (g.coins>=next.coinCost?"，金幣夠了，可以增建！":"，再賺 "+(next.coinCost-g.coins).toLocaleString("zh-TW")+" "+icon("coin","ic-coin")+" 就能增建")+"</p>"+
+      (g.coins>=next.coinCost?"":"，還差 "+(next.coinCost-g.coins).toLocaleString("zh-TW")+" "+icon("coin","ic-coin"))+"</p>"+
       '<button class="btn coral" data-action="game-unlock" data-room="'+next.id+'" data-pay="coins"'+
       (g.coins>=next.coinCost?"":" disabled")+">"+icon("coin","ic-coin")+" "+next.coinCost.toLocaleString("zh-TW")+" 購買增建</button></div>";
   }).join("");
-  var doneNote=!locked.length&&lv>=maxLv
-    ?'<p class="small muted" style="margin:4px 0 0">主房間、二樓閣樓、戶外庭院全部增建完成，芋圓住得超開心 🐾</p>'
-    :'<p class="small muted" style="margin:4px 0 0">房間快被你塞滿囉！用記帳、任務賺來的金幣增建新空間，或把主房間擴大。</p>';
   return '<section class="card expand-card" aria-label="增建與擴建"><h2>'+icon("home")+' 增建與擴建</h2>'+
-    doneNote+expandCard+cards+"</section>";
+    expandCard+cards+"</section>";
 }
 function itemCardHtml(it){
   var owned=ownedCount(it.id);
@@ -2086,15 +2082,15 @@ function cycleSwitchHtml(kind,iconName,label,value){
 function openShopFilterModal(kind){
   var isTheme=kind!=="cat",rows;
   if(isTheme){
-    var opts=[{value:-1,name:"全部主題",desc:"不限制主題，會和分類一起篩選"}].concat(
+    var opts=[{value:-1,name:"全部主題",desc:""}].concat(
       GAME_THEMES.slice(0,HIDDEN_THEME).map(function(th,ti){
-        return {value:ti,name:th.name,desc:th.desc+"　已收集 "+themeUnique(ti)+" / 100 件"};
+        return {value:ti,name:th.name,desc:"已收集 "+themeUnique(ti)+" / 100 件"};
       }));
     rows=opts.map(function(o){
       var on=ui.gameTheme===o.value;
       return '<button class="loc-row'+(on?" on":"")+'" data-action="game-shop-theme" data-theme="'+o.value+'" aria-label="選擇主題 '+esc(o.name)+'">'+
         '<span class="lic" aria-hidden="true">'+icon("palette")+'</span>'+
-        '<span class="grow"><b>'+esc(o.name)+'</b><span class="small muted" style="display:block">'+esc(o.desc)+'</span></span>'+
+        '<span class="grow"><b>'+esc(o.name)+'</b>'+(o.desc?'<span class="small muted" style="display:block">'+esc(o.desc)+'</span>':"")+"</span>"+
         '<span>'+(on?icon("check","ic-ok"):icon("chevronRight"))+'</span></button>';
     }).join("");
   }else{
@@ -2105,13 +2101,13 @@ function openShopFilterModal(kind){
       }).length;
       return '<button class="loc-row'+(on?" on":"")+'" data-action="game-shop-cat" data-cat="'+c[0]+'" aria-label="選擇分類 '+esc(c[1])+'">'+
         '<span class="lic" aria-hidden="true">'+icon("chair")+'</span>'+
-        '<span class="grow"><b>'+esc(c[1])+'</b><span class="small muted" style="display:block">共 '+count+' 件，會和主題一起篩選</span></span>'+
+        '<span class="grow"><b>'+esc(c[1])+'</b><span class="small muted" style="display:block">共 '+count+' 件</span></span>'+
         '<span>'+(on?icon("check","ic-ok"):icon("chevronRight"))+'</span></button>';
     }).join("");
   }
   openModal("<h2>"+icon(isTheme?"palette":"chair")+" 選擇"+(isTheme?"主題":"家具分類")+
-    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+"</button></h2>"+rows+
-    '<p class="small muted">主題與分類會同時套用，搜尋也會在這兩個條件裡找。</p>');
+    hintBtn("主題與分類會同時套用，搜尋也在這兩個條件裡找。",isTheme?"主題":"家具分類")+
+    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+"</button></h2>"+rows);
 }
 function shopFilteredItems(){
   var q=ui.gameSearch.trim();
@@ -2159,11 +2155,11 @@ function shopMenuHtml(){
       '<span class="sb-arrow" aria-hidden="true">'+icon("chevronRight")+'</span></button>'+
     '<button class="shop-bigbtn gacha-btn" data-action="game-shop-page" data-page="gacha">'+
       '<span class="sb-ic" aria-hidden="true">'+icon("gacha")+'</span>'+
-      '<span class="sb-text"><b>扭蛋機</b><span>5 張裝潢券抽 1 件家具，還有夢幻小屋隱藏系列（目前 '+icon("ticket","ic-ticket")+'×'+g.tickets+"）</span></span>"+
+      '<span class="sb-text"><b>扭蛋機</b><span>'+icon("ticket","ic-ticket")+'×5 抽 1 件（目前 ×'+g.tickets+"）</span></span>"+
       '<span class="sb-arrow" aria-hidden="true">'+icon("chevronRight")+'</span></button>'+
     '<button class="shop-bigbtn furniture" data-action="game-shop-page" data-page="furniture">'+
       '<span class="sb-ic" aria-hidden="true">'+icon("sofa")+'</span>'+
-      '<span class="sb-text"><b>家具商店</b><span>用金幣買家具、牆紙地板與門掛飾，佈置芋圓的家</span></span>'+
+      '<span class="sb-text"><b>家具商店</b><span>家具、牆紙地板、門掛飾</span></span>'+
       '<span class="sb-arrow" aria-hidden="true">'+icon("chevronRight")+'</span></button>'+
     "</div>";
 }
@@ -2175,27 +2171,22 @@ function shopSubHead(iconName,title){
 function gachaSectionHtml(){
   var g=game();
   return '<section class="card gacha" aria-label="裝潢券扭蛋機"><div class="grow">'+
-    "<h2>"+icon("gacha")+" 裝潢券扭蛋機</h2>"+
-    '<p class="small" style="margin:4px 0 0;opacity:.94">5 張裝潢券抽 1 件還沒收集的家具，稀有款機率加倍。'+
-    "還有機會抽到商店買不到的「夢幻小屋」隱藏家具，連續 "+GACHA_PITY_MAX+
-    " 抽沒出現必出 1 件。記帳就能賺裝潢券！</p>"+
+    "<h2>"+icon("gacha")+" 裝潢券扭蛋機"+
+    hintBtn("5 張裝潢券抽 1 件還沒收集的家具，稀有款機率加倍；有機會抽到商店買不到的「夢幻小屋」隱藏家具，連續 "+GACHA_PITY_MAX+" 抽沒出現必出 1 件。抽到的家具進背包，回房間點「家具」擺出來。","扭蛋機")+"</h2>"+
     '<span class="hiddenprog">'+icon("sparkles")+' 隱藏系列 '+themeUnique(HIDDEN_THEME)+" / "+HIDDEN_ITEMS.length+
     " 件・保底累積 "+Math.min(g.gachaPity||0,GACHA_PITY_MAX)+" / "+GACHA_PITY_MAX+" 抽</span></div>"+
     '<button class="btn" data-action="game-gacha">抽一次 '+icon("ticket","ic-ticket")+'×5</button></section>'+
-    '<p class="small muted">目前有 '+icon("ticket","ic-ticket")+'×'+g.tickets+" 張裝潢券；抽到的家具會進背包，回房間點「家具」就能擺出來。</p>";
+    '<p class="small muted" style="margin:8px 2px 0">目前 '+icon("ticket","ic-ticket")+'×'+g.tickets+" 張</p>";
 }
 function furnitureShopHtml(){
   var list=shopFilteredItems();
-  var themeDesc=ui.gameTheme>=0
-    ?'<p class="small muted" style="margin:0 0 12px">'+esc(GAME_THEMES[ui.gameTheme].desc)+
-      "　已收集 "+themeUnique(ui.gameTheme)+" / 100 件</p>":"";
   return '<div class="searchbar"><input id="gameSearch" type="search" placeholder="在目前主題與分類中搜尋家具…" value="'+esc(ui.gameSearch)+'" aria-label="搜尋家具"></div>'+
     '<div class="shop-switchers" aria-label="家具篩選">'+
       cycleSwitchHtml("theme","palette","主題",shopThemeLabel())+
       cycleSwitchHtml("cat","chair","分類",shopCatLabel(ui.gameCat))+
-    "</div>"+themeDesc+
+    "</div>"+
     '<p class="small muted" style="margin:0 2px 10px"><span id="shopCount">共 '+list.length+" 件</span>"+
-    " · 主題："+esc(shopThemeLabel())+" · 分類："+esc(shopCatLabel(ui.gameCat))+"</p>"+
+    (ui.gameTheme>=0?" · 已收集 "+themeUnique(ui.gameTheme)+" / 100":"")+"</p>"+
     '<div id="shopResults">'+shopResultsHtml(list)+"</div>";
 }
 function gameShopTab(){
@@ -2231,14 +2222,14 @@ function gameCatalogTab(){
       (it.hidden?'<span class="iprice muted">'+icon("gacha")+' 扭蛋限定</span>'
         :'<span class="iprice num muted">'+icon("coin","ic-coin")+' '+it.price.toLocaleString("zh-TW")+"</span>")+"</button>";
   }).join("");
-  return '<section class="card" aria-label="收集進度"><div class="row"><h2 class="grow">'+icon("book")+' 家具圖鑑</h2>'+
+  return '<section class="card" aria-label="收集進度"><div class="row"><h2 class="grow">'+icon("book")+' 家具圖鑑'+
+    hintBtn("10 大主題各 100 件，另有「夢幻小屋」隱藏系列 "+HIDDEN_ITEMS.length+" 件只能從扭蛋機抽到，門上掛飾 "+DOOR_ITEMS.length+" 件可在商店購買。單一主題收集達 25／50／75／100 件有套裝獎勵；★★★ 稀有款先收集同主題 10 件才能購買（扭蛋不受限）。","家具圖鑑")+'</h2>'+
     '<span class="lvpill">'+total.toLocaleString("zh-TW")+" / "+catalogTotal.toLocaleString("zh-TW")+"</span></div>"+
     '<div class="pawbar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div>'+
-    '<p class="small muted" style="margin:8px 2px 0">10 大主題各 100 件，另有「夢幻小屋」隱藏系列 '+HIDDEN_ITEMS.length+
-    " 件只能從扭蛋機抽到，另有門上掛飾 '+DOOR_ITEMS.length+' 件可在商店購買。單一主題收集達 25／50／75／100 件有套裝獎勵；'+starsHtml(3)+' 稀有款要先收集同主題 10 件才能購買（扭蛋不受限）。</p>"+
+
     '<div style="margin-top:8px">'+rows+"</div></section>"+
     '<h2 style="font-size:1.05rem;margin:4px 2px 10px">'+esc(th.name)+"　"+themeUnique(ti)+" / "+themeTotal(ti)+"</h2>"+
-    '<p class="small muted" style="margin:0 2px 12px">'+esc(th.desc)+"</p>"+
+
     '<div class="shop-grid">'+grid+"</div>";
 }
 function gameTasksTab(){
@@ -2262,24 +2253,17 @@ function gameTasksTab(){
     :wish.done
     ?'<button class="btn coral" data-action="game-claim-wish">領取願望獎勵 '+icon("gift")+'</button>'
     :'<button class="btn ghost" data-action="game-shop-theme" data-theme="'+wish.theme+'" data-reset="1">去買'+esc(wth.name)+"家具</button>";
-  return '<section class="card" aria-label="每日任務"><div class="row"><h2 class="grow">'+icon("target")+' 每日任務</h2>'+
+  return '<section class="card" aria-label="每日任務"><div class="row"><h2 class="grow">'+icon("target")+' 每日任務'+
+    hintBtn("怎麼賺：記支出 +12 金幣 +1 券、記收入 +18 金幣 +1 券、轉帳 +6 金幣（每天最多 8 筆）；每日任務、每月願望、存錢里程碑另有獎勵；匯入 CSV 依筆數給一點金幣。裝潢券在扭蛋機抽未收集家具，連續 "+GACHA_PITY_MAX+" 抽沒出隱藏家具必出 1 件。","每日任務")+'</h2>'+
     '<span class="small muted">每天午夜重置</span></div>'+taskRows+"</section>"+
     '<section class="card" aria-label="芋圓每月願望"><div style="display:flex;gap:9px;align-items:flex-start;margin-bottom:4px">'+
     yuyuanSVG("mini-cat")+'<div class="speech" style="flex:1">🐾 '+esc(wth.wish)+"</div></div>"+
     "<h2>"+icon("moon")+" 芋圓的每月願望："+esc(wth.name)+"</h2>"+
-    '<p class="small muted" style="margin:4px 0 0">'+esc(wth.desc)+
-    "　把「"+esc(wth.name)+"」家具擺進房間 "+wish.target+" 件（不同款式），就能領 "+icon("coin","ic-coin")+"+200 "+icon("ticket","ic-ticket")+"+5 "+icon("heart","ic-heart")+"+3。</p>"+
+    '<p class="small muted" style="margin:4px 0 0">擺「'+esc(wth.name)+"」家具 "+wish.target+" 件（不同款式），領 "+
+    icon("coin","ic-coin")+"+200 "+icon("ticket","ic-ticket")+"+5 "+icon("heart","ic-heart")+"+3</p>"+
     '<div class="pawbar" role="progressbar" aria-valuenow="'+Math.round(wishPct)+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+wishPct+'%"></i></div>'+
     '<div class="row" style="margin-top:10px"><span class="small" style="font-weight:700">已擺 '+wish.placed+" / "+wish.target+" 件</span>"+
-    '<span style="margin-left:auto">'+wishBtn+"</span></div></section>"+
-    '<section class="card" aria-label="獎勵規則"><h2>'+icon("coin","ic-coin")+' 怎麼賺金幣與裝潢券</h2>'+
-    '<p class="small" style="line-height:1.9;margin:6px 0 0">'+
-    "・記一筆支出：+12"+icon("coin","ic-coin")+" +1"+icon("ticket","ic-ticket")+"（誠實面對荷包的你最棒了！）<br>"+
-    "・記一筆收入：+18"+icon("coin","ic-coin")+" +1"+icon("ticket","ic-ticket")+"；轉帳 +6"+icon("coin","ic-coin")+"（每天最多領 8 筆）<br>"+
-    "・每日任務、芋圓每月願望、存錢里程碑都有額外獎勵<br>"+
-    "・匯入天天記帳 CSV 也會依筆數給一點金幣<br>"+
-    "・裝潢券可以在商店的扭蛋機抽還沒收集的家具，還有機會抽到「夢幻小屋」隱藏家具（連續 "+
-    GACHA_PITY_MAX+" 抽沒出現必出 1 件）</p></section>";
+    '<span style="margin-left:auto">'+wishBtn+"</span></div></section>";
 }
 
 function viewTasks(){
@@ -2303,9 +2287,8 @@ function openItemModal(id){
       '<div class="row wrap"><span class="tag">'+icon("sparkles")+' 隱藏家具</span>'+
       '<span class="tag">'+starsHtml(it.rarity)+"</span>"+
       '<span class="tag">系列收集 '+themeUnique(HIDDEN_THEME)+" / "+HIDDEN_ITEMS.length+"</span></div>"+
-      '<p class="small muted">這件家具商店買不到，只能從裝潢券扭蛋機抽到。連續 '+
-      GACHA_PITY_MAX+" 抽沒出現隱藏家具，下一抽必出 1 件（目前保底累積 "+
-      Math.min(g.gachaPity||0,GACHA_PITY_MAX)+" 抽）。</p>"+
+      '<p class="small muted">扭蛋限定・保底累積 '+
+      Math.min(g.gachaPity||0,GACHA_PITY_MAX)+" / "+GACHA_PITY_MAX+" 抽</p>"+
       '<div class="actions"><button class="btn ghost" data-action="close-modal">先這樣</button>'+
       '<button class="btn coral" data-action="game-shop-page" data-page="gacha">去扭蛋機</button></div>');
     return;
@@ -2344,8 +2327,7 @@ function openItemModal(id){
     '<span class="tag">已擁有 ×'+owned+"</span>"+
     '<span class="tag">'+(it.hidden?"系列收集 ":"主題收集 ")+themeUnique(it.theme)+" / "+themeTotal(it.theme)+"</span>"+
     '<span class="curpill" style="margin-left:auto">'+icon("coin","ic-coin")+' <span class="num">'+g.coins.toLocaleString("zh-TW")+"</span></span></div>"+
-    (locked?'<p class="small muted">'+starsHtml(3)+' 稀有款：先收集同主題任意 10 件就能購買，扭蛋機抽到不受限制。</p>':"")+
-    (g.coins<it.price&&!locked&&!it.hidden?'<p class="small muted">金幣還差 '+(it.price-g.coins).toLocaleString("zh-TW")+"，記帳或解每日任務就能賺到喵。</p>":"")+
+    (g.coins<it.price&&!locked&&!it.hidden?'<p class="small muted">金幣還差 '+(it.price-g.coins).toLocaleString("zh-TW")+"</p>":"")+
     '<div class="actions">'+actions+"</div>");
 }
 function buyItem(id){

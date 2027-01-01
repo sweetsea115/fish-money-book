@@ -239,7 +239,12 @@ var ICONS={
   percent:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18.5 5.5L5.5 18.5"/><circle cx="7.5" cy="7.5" r="2.6"/><circle cx="16.5" cy="16.5" r="2.6"/></svg>',
   flag:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 21.5v-18"/><path d="M6 4.5h11.5L15 8l2.5 3.5H6"/></svg>',
   share:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 14V3.5M7.5 7L12 2.8 16.5 7"/><path d="M5 11.5H4a1.5 1.5 0 0 0-1.5 1.5v7A1.5 1.5 0 0 0 4 21.5h16a1.5 1.5 0 0 0 1.5-1.5v-7A1.5 1.5 0 0 0 20 11.5h-1"/></svg>',
-  play:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 5l11 7-11 7z"/></svg>'
+  play:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 5l11 7-11 7z"/></svg>',
+  plane:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10.5 13.5L3 11l1.5-1.5L11 11l3.7-6.2c.5-.8 1.6-1 2.4-.5.8.5 1 1.6.5 2.4L13.5 13l1.5 6.5L13.5 21l-2.5-5.5L7.5 18l-1.8.3L7 15.5z"/></svg>',
+  /* 實心小飛機：跟右下角＋圓圈內的旅遊徽章同一款，設定「旅遊模式」標題用 */
+  planeSolid:'<svg class="ic-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path transform="rotate(45 12 12)" d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>',
+  card:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6 15h4"/></svg>',
+  luggage:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="8" width="14" height="12" rx="2.5"/><path d="M9 8V6a3 3 0 0 1 6 0v2M9.5 12v4M14.5 12v4"/></svg>'
 };
 function icon(name,cls){
   var s=ICONS[name];if(!s)return "";
@@ -269,7 +274,7 @@ var NAV=[
   {view:"sync",label:"雲端同步",icon:"cloud"},
   {view:"more",label:"設定",icon:"settings"}
 ];
-/* 下方主要快捷列：1 小屋 2 任務 3 記帳（行事曆／明細／帳戶／投資，次列切換）4 圖表 5 更多 */
+/* 下方主要快捷列：1 小屋 2 任務 3 記帳（行事曆／明細／帳戶／投資，次列切換）4 圖表 5 設定 */
 var BOTTOM_NAV=[
   {view:"game",label:"小屋",icon:"home"},
   {view:"tasks",label:"任務",icon:"target"},
@@ -321,6 +326,19 @@ function renderChrome(){
     (ui.view==="game"&&ui.gameTab==="room"?" game-room":"");
   var fab=document.querySelector(".fab");
   if(fab)fab.style.display=(["game","investment","more","theme","sealAccount","investmentFee","budgets","recurring","manage","sync"].indexOf(ui.view)>=0)?"none":"";
+  /* 旅遊模式標示：只留加號飛機徽章（開關在設定裡，畫面上方不放橫幅） */
+  var tmOn=false,tmAcc=null;
+  try{tmOn=travelModeOn();tmAcc=travelModeAccount()}catch(e){}
+  if(fab){
+    fab.classList.toggle("travel-on",tmOn);
+    fab.setAttribute("aria-label",tmOn&&tmAcc
+      ?"旅遊模式記一筆（"+tmAcc.name+"）":"記一筆");
+    var fabBadge=$("#fabTravelBadge");
+    if(fabBadge)fabBadge.hidden=!tmOn;
+  }
+  var sideBtn=$("#addBtnSide"),sideLabel=$("#addBtnSideLabel");
+  if(sideBtn)sideBtn.classList.toggle("travel-on",tmOn);
+  if(sideLabel)sideLabel.textContent=tmOn?"旅遊記一筆":"記一筆";
   updateSyncPill();
   updateStorageBanner();
 }
@@ -448,6 +466,17 @@ function txRow(t,focusCategoryId){
   var tags=(t.tags||[]).map(function(x){return '<span class="tag">#'+esc(x)+"</span>"}).join("");
   var splitBadge=split?'<span class="split-badge">'+icon("split")+"拆帳 "+
     txSplits(t).length+" 列</span>":"";
+  /* 代墊徽章（多列顯示合計與人數）＋旅遊相關徽章 */
+  var advRows=txAdvances(t);
+  if(advRows.length)
+    splitBadge+='<span class="split-badge travel-badge">'+icon("receipt")+"代墊 "+
+      esc(advanceRowsLabel(advRows,t.currency))+"</span>";
+  if(t.travelKind==="card")
+    splitBadge+='<span class="split-badge travel-badge">'+icon("card")+"刷卡結算</span>";
+  if(t.travelKind==="fee")
+    splitBadge+='<span class="split-badge travel-badge">'+icon("percent")+"海外手續費</span>";
+  if(t.travelKind==="refund")
+    splitBadge+='<span class="split-badge travel-badge">'+icon("undo")+"退稅入帳</span>";
   var baseNote=(t.currency!==ledger.baseCurrency&&t.type!=="transfer")
     ?"<span>≈ "+esc(fmtMoney(showBase,ledger.baseCurrency))+"</span>":"";
   return txSwipeWrap(t,'<button class="tx" data-action="edit-tx" data-id="'+esc(t.id)+

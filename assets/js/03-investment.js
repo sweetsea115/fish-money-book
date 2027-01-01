@@ -36,7 +36,7 @@ function settlementHolidays(){
   (Array.isArray(list)?list:[]).forEach(function(d){if(/^\d{4}-\d{2}-\d{2}$/.test(d))set[d]=true});
   return set;
 }
-/* 交割日 = 成交日 + 2 個營業日（跳過週六日與「更多」裡設定的假日清單） */
+/* 交割日 = 成交日 + 2 個營業日（跳過週六日與「設定」裡設定的假日清單） */
 function settlementDateOf(tradeDate){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(tradeDate||""))return tradeDate||"";
   var holidays=settlementHolidays(),d=parseDate(tradeDate),added=0,guard=0;
@@ -237,7 +237,7 @@ function fetchAutoStockPrices(opts){
       var changed=applyAutoStockPrices();
       if(opts.manual){
         if(autoPriceState.status==="empty")
-          toast("股價檔還是空的，排程還沒跑過（設定方式在「更多 → 股價自動更新」）");
+          toast("股價檔還是空的，排程還沒跑過（見「設定 → 股價自動更新」）");
         else toast("已讀取最新收盤價，更新 "+changed+" 檔持股 📈");
       }
       if(ui.view==="investment"||ui.view==="more")render({keepScroll:true});
@@ -245,7 +245,7 @@ function fetchAutoStockPrices(opts){
     .catch(function(){
       autoPriceState.status="error";
       if(opts.manual)
-        toast("讀不到 assets/prices.json，排程可能還沒設定好（見「更多 → 股價自動更新」）");
+        toast("讀不到股價檔，排程可能還沒設定好（見「設定 → 股價自動更新」）");
       if(ui.view==="investment"||ui.view==="more")render({keepScroll:true});
     });
 }
@@ -261,33 +261,24 @@ function priceSourceLabel(h){
   if(h.priceSource==="trade")return "成交價";
   return "手動更新 "+fmtTime(h.priceUpdatedAt);
 }
-/* 自動更新狀態一句話（投資頁與「更多」共用） */
+/* 自動更新狀態一句話（投資頁與設定共用） */
 function autoPriceStatusText(){
-  if(!autoPricesEnabled())
-    return "股價自動更新已關閉，現價維持目前數值，可在持股頁手動更新。";
+  if(!autoPricesEnabled())return "股價自動更新已關閉";
   var d=autoPriceState.data,dates=(d&&d.dates)||{};
   if(autoPriceState.status==="ok"){
     var parts=[];
     if(dates.twse)parts.push("上市 "+fmtShortDate(dates.twse));
     if(dates.tpex)parts.push("上櫃 "+fmtShortDate(dates.tpex));
-    var text="股價自動更新中："+(parts.length?parts.join("、")+" 收盤價":"收盤價")+
-      "（每個交易日收盤後由 GitHub 排程更新，開啟記帳本自動套用）";
-    if(autoPriceState.covered)
-      text+="，涵蓋 "+autoPriceState.covered+" 檔持股";
-    text+="。";
+    var text="收盤價"+(parts.length?"（"+parts.join("、")+"）":"");
+    if(autoPriceState.covered)text+=" · 涵蓋 "+autoPriceState.covered+" 檔";
     if(autoPriceState.missing.length)
-      text+="以下持股不在股價檔裡："+autoPriceState.missing.join("、")+
-        "（非台股要加進 assets/stock-symbols.json，見「更多 → 股價自動更新」）。";
+      text+=" · 未涵蓋："+autoPriceState.missing.join("、");
     return text;
   }
   if(autoPriceState.status==="loading")return "正在讀取排程股價…";
-  if(autoPriceState.status==="empty")
-    return "排程股價檔還是空的，GitHub 排程還沒跑過。設定方式在「更多 → 股價自動更新」；"+
-      "在那之前現價先用手動更新的數值。";
-  if(autoPriceState.status==="error")
-    return "讀不到排程股價檔 assets/prices.json，現價先用手動更新的數值。"+
-      "設定方式在「更多 → 股價自動更新」。";
-  return "股價會在每個交易日收盤後由 GitHub 排程自動更新。";
+  if(autoPriceState.status==="empty")return "股價檔還是空的（排程未跑）";
+  if(autoPriceState.status==="error")return "讀不到股價檔";
+  return "收盤價自動更新";
 }
 /* 目前持股裡需要另外抓的非台股代號（產生 stock-symbols.json 用） */
 function extraSymbolsNeeded(){

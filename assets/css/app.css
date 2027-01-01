@@ -136,7 +136,7 @@ h1 .hint-btn,h2 .hint-btn,h3 .hint-btn{margin-left:2px}
 .hint-pop.below::before{top:-7px;border-left:1.5px solid var(--line);border-top:1.5px solid var(--line)}
 .hint-pop.above::before{bottom:-7px;border-right:1.5px solid var(--line);border-bottom:1.5px solid var(--line)}
 @media(max-width:560px){.grid3{grid-template-columns:1fr 1fr}.grid3>.field.span2m{grid-column:span 2}}
-.empty{text-align:center;padding:30px 16px;color:var(--muted)}
+.empty{text-align:center;padding:18px 16px;color:var(--muted)}
 .empty .big{font-size:40px;display:block;margin-bottom:8px}
 .progress{height:10px;border-radius:99px;background:var(--surface2);border:1px solid var(--line);overflow:hidden}
 .progress>i{display:block;height:100%;border-radius:99px;background:var(--teal);transition:width .35s}
@@ -249,6 +249,13 @@ h1 .hint-btn,h2 .hint-btn,h3 .hint-btn{margin-left:2px}
   bottom:calc(var(--bottombar) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 16px);display:flex;align-items:center;justify-content:center;line-height:1}
 body.has-sub .fab{bottom:calc(var(--bottombar) + var(--subbar) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 10px)}
 .fab:active{transform:scale(.96)}
+/* 旅遊模式開啟時：＋圓圈內右上小飛機（去背、不超出圓圈，實心剪影放大 2/3），一眼知道預設用主要帳戶 */
+.fab-badge{position:absolute;top:9px;right:9px;width:13px;height:13px;
+  background:transparent;color:#fff;display:flex;align-items:center;
+  justify-content:center;pointer-events:none}
+.fab-badge[hidden]{display:none!important}
+.fab .fab-badge .ic-svg{width:13px;height:13px}
+.addbtn-side.travel-on{background:var(--teal)}
 
 /* ---------- modal sheet ---------- */
 .overlay{position:fixed;inset:0;z-index:60;background:rgba(15,12,24,.55);display:flex;align-items:flex-end;justify-content:center;
@@ -281,6 +288,60 @@ html.modal-open,html.modal-open body{overflow:hidden;overscroll-behavior:none}
 .person-ic{width:44px;height:44px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:900;background:var(--amber-soft);color:var(--amber)}
 .person-ic.owe{background:var(--coral-soft);color:var(--coral)}
 .person-ic.owed{background:var(--green-soft);color:var(--green)}
+/* 信用分人表（證券明細式）：名字欄固定在左、點名字看細項，
+   右邊欄位左右滑動，表頭與合計列固定；應收/應付/淨額約換算台幣 */
+.loan-table-card{padding-bottom:0;overflow:hidden}
+.lt-head{display:flex;align-items:baseline;gap:10px}
+.lt-head h2{flex:none}
+.loan-table-wrap{overflow:auto;-webkit-overflow-scrolling:touch;
+  overscroll-behavior-x:contain;max-height:min(62dvh,560px);
+  margin:10px -16px 0;border-top:1px solid var(--line);scrollbar-width:thin}
+.loan-table{border-collapse:separate;border-spacing:0;width:max-content;
+  min-width:100%;font-size:.92rem}
+.loan-table th,.loan-table td{padding:10px 12px;white-space:nowrap;
+  vertical-align:middle;background:var(--surface);
+  border-bottom:1px solid var(--line)}
+.loan-table thead th{position:sticky;top:0;z-index:3;text-align:right;
+  background:var(--surface2);color:var(--muted);font-size:.8rem;font-weight:900;
+  border-bottom:2px solid var(--line)}
+.loan-table thead th small{display:block;font-size:.68rem;font-weight:700;
+  margin-top:1px}
+.loan-table .lt-name{position:sticky;left:0;z-index:2;text-align:left;
+  min-width:128px;max-width:128px;border-right:1px solid var(--line);
+  box-shadow:10px 0 14px -12px rgba(51,37,77,.45)}
+.loan-table thead th.lt-name{z-index:4;background:var(--surface2)}
+.loan-table tfoot td{position:sticky;bottom:0;z-index:2;text-align:right;
+  background:var(--teal-soft);font-weight:900;
+  border-top:2px solid var(--line);border-bottom:0}
+.loan-table tfoot td.lt-name{z-index:3;text-align:left}
+.loan-table tbody tr:hover td{background:var(--surface2)}
+.loan-table .lt-num{min-width:118px;text-align:right;font-weight:800}
+.loan-table .lt-net{min-width:130px}
+.loan-table .lt-curs{min-width:178px;text-align:left}
+.loan-table tfoot .lt-curs{font-size:.78rem;font-weight:700}
+.lt-cur{display:block;font-weight:800;line-height:1.45}
+.lt-cur small{color:var(--muted);font-weight:700;font-size:.72rem}
+.loan-table .lt-recent{min-width:114px;text-align:right}
+.lt-recent small{display:block;color:var(--muted);font-size:.72rem;
+  font-weight:700;margin-top:1px}
+.loan-table .lt-status{min-width:132px;text-align:left}
+.lt-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;
+  border-radius:99px;font-size:.74rem;font-weight:900;
+  background:var(--amber-soft);color:var(--amber)}
+.lt-badge.ok{background:var(--green-soft);color:var(--green)}
+.lt-badge.over{background:var(--coral-soft);color:var(--coral)}
+.lt-badge .ic-svg{width:13px;height:13px}
+.lt-person{display:flex;align-items:center;gap:8px;width:100%;text-align:left;
+  padding:1px 0;min-height:44px;-webkit-tap-highlight-color:transparent}
+.lt-person .person-ic{width:34px;height:34px;font-size:15px}
+.lt-pname{flex:1;min-width:0}
+.lt-pname b{display:block;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap}
+.lt-pname small{display:block;font-size:.7rem;font-weight:800;margin-top:1px}
+.lt-amber{color:var(--amber)}
+.lt-chev{flex:none;color:var(--muted);display:flex}
+.lt-chev .ic-svg{width:16px;height:16px}
+.loan-table tr.lt-settled td{color:var(--muted)}
 .loan-cta{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:4px 2px}
 .loan-cta .ic{width:44px;height:44px;flex:none;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:21px;background:var(--amber-soft)}
 .amountbox{display:flex;align-items:center;gap:10px;background:var(--surface2);border:1.5px solid var(--line);border-radius:16px;padding:8px 8px 8px 16px;margin-bottom:6px}
@@ -377,6 +438,9 @@ input[data-calc]:active{border-color:var(--teal)}
 .switch input:checked+i{background:var(--teal)}
 .switch input:checked+i::after{transform:translateX(20px)}
 .steps{margin:10px 0;padding-left:22px;line-height:1.75;font-size:.92rem}
+.setup-details{margin:6px 0 12px}
+.setup-details summary{cursor:pointer;font-weight:900;color:var(--teal-dark);padding:8px 2px;min-height:40px}
+@media(max-width:640px){.card{padding:14px;margin-bottom:12px}.viewtitle{margin-bottom:11px}}
 code{background:var(--surface2);border:1px solid var(--line);border-radius:7px;padding:1px 7px;font-size:.85em;word-break:break-all}
 .toast{position:fixed;left:50%;transform:translateX(-50%);z-index:120;background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:999px;font-weight:700;font-size:.9rem;box-shadow:var(--shadow);max-width:92vw;text-align:center;pointer-events:none;
   bottom:calc(var(--bottombar) + var(--subbar) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 88px)}
@@ -386,9 +450,8 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:7px;p
 .viewtitle{font-size:1.35rem;font-weight:900;margin:2px 0 14px;display:flex;align-items:center;gap:10px}
 .viewtitle .btn{margin-left:auto}
 .menu-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}
-.menu-item{display:flex;flex-direction:column;align-items:flex-start;gap:7px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm);padding:17px;text-align:left;font-weight:900;font-size:1rem;min-height:96px}
-.menu-item .mi{font-size:26px}
-.menu-item span{font-size:.78rem;color:var(--muted);font-weight:500}
+.menu-item{display:flex;align-items:center;gap:11px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-sm);padding:14px 13px;text-align:left;font-weight:900;font-size:.95rem;min-height:60px;white-space:nowrap}
+.menu-item .mi{font-size:26px;flex:none;display:flex}
 .rate-row{display:grid;grid-template-columns:1fr 130px;gap:10px;align-items:center;padding:8px 2px;border-bottom:1px dashed var(--line)}
 .rate-row:last-child{border-bottom:0}
 .rate-row input{border:1.5px solid var(--line);background:var(--surface2);border-radius:10px;padding:8px 10px;width:100%;text-align:right;height:44px}
@@ -705,8 +768,6 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:7px;p
 .txsheet h2 .mini-cat{width:38px;height:36px}
 .seg{position:relative;margin-bottom:4px;touch-action:pan-y}
 .seg button{transition:background .18s,color .18s;padding:8px;min-height:42px}
-.swipe-hint{text-align:center;font-size:.7rem;color:var(--muted);margin:0 0 6px}
-.swipe-hint .dots{letter-spacing:5px;font-size:.6rem;vertical-align:2px}
 .txsheet .amountbox{padding:4px 6px 4px 14px;margin-bottom:0;border-radius:15px}
 .txsheet .amountbox input{font-size:1.85rem;padding:2px}
 .txsheet .convert-note{margin:3px 2px 5px;font-size:.74rem;min-height:1em}
@@ -837,6 +898,10 @@ button.yt-row:hover{background:var(--surface2)}
 .acc-group-head .gname{font-weight:800;font-size:.92rem;}
 .acc-group-head .gcount{font-size:.72rem;color:var(--muted);font-weight:700}
 .acc-group-head .gsum{margin-left:auto;font-weight:900;white-space:nowrap}
+/* 旅遊模式主要帳戶在帳戶頁置頂：只改顯示順序，不動原本排序 */
+.travel-pin-card{border-color:color-mix(in srgb,var(--teal) 45%,transparent)}
+.travel-pin-card .gname{display:inline-flex;align-items:center;gap:6px;color:var(--teal-dark)}
+.travel-pin-card .gname .ic-svg{width:17px;height:17px}
 .accrow{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
 .accrow:last-child{border-bottom:0}
 .accrow .listrow{border-bottom:0;flex:1;min-width:0}
@@ -995,9 +1060,6 @@ h1 .ic-svg,h2 .ic-svg,h3 .ic-svg{color:var(--teal-dark);vertical-align:-.16em}
 .note-row .ic-svg{width:19px;height:19px;color:var(--muted)}
 .more-toggle{display:inline-flex;align-items:center;gap:4px}
 .more-toggle .ic-svg{width:15px;height:15px}
-.swipe-hint .ic-svg{width:13px;height:13px;vertical-align:-2px}
-.swipe-dot{display:inline-block;width:7px;height:7px;border-radius:50%;border:1.5px solid var(--muted);margin:0 3px;vertical-align:middle}
-.swipe-dot.on{background:var(--teal);border-color:var(--teal)}
 .legend-swatch{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px}
 .legend-line{display:inline-block;width:17px;height:0;border-top:3px solid var(--teal);border-radius:2px;vertical-align:middle;position:relative;margin-right:2px}
 .legend-line::after{content:"";position:absolute;left:50%;top:50%;width:7px;height:7px;border-radius:50%;background:var(--surface);border:2.5px solid var(--teal);transform:translate(-50%,-50%)}
@@ -1040,3 +1102,21 @@ h1 .ic-svg,h2 .ic-svg,h3 .ic-svg{color:var(--teal-dark);vertical-align:-.16em}
 .task-row .treward .ic-svg{width:15px;height:15px;vertical-align:-3px}
 .heart-pop .ic-svg{width:22px;height:22px}
 .expand-card .row b .ic-svg{width:18px;height:18px;color:var(--teal-dark)}
+
+/* 旅遊帳戶：付款方式 seg、待結算／待退稅列、旅遊徽章 */
+.seg.seg2{grid-template-columns:repeat(2,1fr)}
+.travel-draft{margin-bottom:4px}
+.travel-draft .seg{margin-bottom:10px}
+/* 代墊多列：沿用拆帳列樣式，摘要顯示自己＋代墊合計＝總額 */
+.advance-list{margin-bottom:2px}
+.advance-summary{margin-bottom:10px}
+.split-badge.travel-badge{background:var(--amber-soft);color:var(--amber)}
+.split-badge.travel-badge.pending{background:var(--amber-soft);color:var(--amber)}
+.travel-row{display:flex;align-items:center;gap:10px;padding:11px 2px;
+  border-bottom:1px solid var(--line);flex-wrap:wrap}
+.travel-row:last-child{border-bottom:0}
+.travel-row .ic{width:44px;height:44px;flex:none;border-radius:14px;display:flex;
+  align-items:center;justify-content:center;font-size:21px}
+.travel-row .grow{min-width:150px}
+.travel-row-btns{display:flex;gap:6px;align-items:center;margin-left:auto}
+.travel-row-btns .iconbtn{width:38px;height:38px}

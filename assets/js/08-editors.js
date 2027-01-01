@@ -11,7 +11,7 @@ var modalReturnScrollY=null; /* 開啟編輯彈窗前的捲動位置，儲存後
    常忽略 focus 的 preventScroll 而把捲動拉回最上面，所以每次都
    明確保存 scrollTop，事後同步＋下一幀＋稍後再還原一次，
    蓋掉瀏覽器延遲的 focus scroll。 */
-var MODAL_SCROLL_SELS=[".sheet",".split-list",".catpicker",".cat-detail-list"];
+var MODAL_SCROLL_SELS=[".sheet",".split-list",".advance-list",".catpicker",".cat-detail-list"];
 function captureModalScroll(){
   var keep={};
   MODAL_SCROLL_SELS.forEach(function(sel){
@@ -133,9 +133,8 @@ function openTxEditor(txId,preset){
     var loanEntry=loanEntryById(t.loanEntryId);
     openModal("<h2>"+icon("receipt")+" 信用同步紀錄"+
       '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>'+
-      '<p style="line-height:1.8">這筆是信用'+(loanEntry?"「"+esc(loanTxTitle(loanEntry))+"」":"")+
-      "自動同步的現金／利息紀錄，為了讓分人餘額對得起來，"+
-      "請到「記帳 → 帳戶 → 信用」裡修改或刪除那筆信用紀錄，這裡會跟著更新。</p>"+
+      '<p style="line-height:1.8">信用'+(loanEntry?"「"+esc(loanTxTitle(loanEntry))+"」":"")+
+      "的同步紀錄，請在信用帳戶裡修改或刪除。</p>"+
       '<div class="actions"><button class="btn ghost" data-action="close-modal">知道了</button>'+
       '<button class="btn" data-action="loan-goto" data-id="'+
         esc(loanEntry?loanEntry.accountId:"")+'">前往信用帳戶</button></div>');
@@ -146,30 +145,75 @@ function openTxEditor(txId,preset){
       return x.id===t.investmentTradeId})[0];
     openModal("<h2>"+icon("trend")+" 股票交割紀錄"+
       '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>'+
-      '<p style="line-height:1.8">這筆是股票'+(trade?tradeKindLabel(trade):"交易")+
-      "自動同步的交割／股息紀錄，為了讓持股與帳戶餘額對得起來，"+
-      "請到「記帳 → 投資」頁面修改或刪除那筆股票交易，這裡會跟著更新。</p>"+
+      '<p style="line-height:1.8">股票'+(trade?tradeKindLabel(trade):"交易")+
+      "的同步紀錄，請在投資頁修改或刪除。</p>"+
       '<div class="actions"><button class="btn ghost" data-action="close-modal">知道了</button>'+
       '<button class="btn" data-action="inv-goto-trade" data-id="'+
         esc(trade?trade.accountId:"")+'">前往投資頁</button></div>');
     return;
   }
-  var ledger=t?ledgerById(t.ledgerId):activeLedger();
+  if(t&&(t.travelEntryId||t.travelRefundId)){
+    /* 刷卡結算／退稅入帳生成的交易：到旅遊帳戶頁取消結算／入帳再改，
+       這裡直接改會讓待結算清單與信用卡餘額對不起來 */
+    var tEntry=travelEntryById(t.travelEntryId||t.travelRefundId);
+    var tAccId=tEntry?(tEntry.travelAccountId||tEntry.expectedAccountId):null;
+    openModal("<h2>"+icon("plane")+" 旅遊同步紀錄"+
+      '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>'+
+      '<p style="line-height:1.8">'+
+      (t.travelKind==="fee"?"海外刷卡手續費":t.travelKind==="refund"?"退稅入帳":"刷卡結算")+
+      "的同步紀錄，請到旅遊帳戶頁取消"+
+      (t.travelKind==="refund"?"入帳":"結算")+"後再改。</p>"+
+      '<div class="actions"><button class="btn ghost" data-action="close-modal">知道了</button>'+
+      (tAccId?'<button class="btn" data-action="travel-goto" data-id="'+esc(tAccId)+
+        '">前往旅遊帳戶</button>':"")+"</div>");
+    return;
+  }
+  /* preset.ledgerId／accountId：旅遊模式按＋帶入主要帳戶與它所屬帳本，
+     只決定這一筆記在哪裡，不切換畫面上方的目前帳本 */
+  var ledger=t?ledgerById(t.ledgerId)
+    :(preset.ledgerId?ledgerById(preset.ledgerId):activeLedger());
   var ledgerAccs=ledgerAccounts(ledger.id);
   var firstAcc=ledgerAccs.filter(function(a){return !a.archived&&a.type!=="loan"})[0]
     ||ledgerAccs.filter(function(a){return a.type!=="loan"})[0];
+  if(preset.accountId&&accountById(preset.accountId)
+      &&accountById(preset.accountId).ledgerId===ledger.id)
+    firstAcc=accountById(preset.accountId);
   var type=t?t.type:(preset.type||"expense");
   var cats=pickableCategories(type==="income"?"income":"expense");
+  /* 代墊紀錄的整筆金額＝自己部分（t.amount）＋各列代墊加總，
+     編輯時還原總額與每一列（舊單筆資料自動轉成一列） */
+  var advRows=t?txAdvances(t):[];
+  var advTotal=advanceRowsTotal(advRows);
+  var linkedRefund=t&&!isCopy?travelEntries().filter(function(e){
+    return e.kind==="refund"&&e.status==="pending"&&e.relatedTxId===t.id})[0]:null;
   draft={
     id:t&&!isCopy?t.id:null,isCopy:isCopy,type:type,
     ledgerId:ledger.id,
     date:t?t.date:(preset.date||ui.selectedDate||todayStr()),
-    amount:t?String(t.amount):"",
+    amount:t?String(round2((+t.amount||0)+advTotal)):"",
     currency:t?t.currency:(firstAcc?firstAcc.currency:ledger.baseCurrency),
     rate:t&&t.amount?round2(t.baseAmount/t.amount*10000)/10000:null,
     categoryId:t?t.categoryId:(cats[0]?cats[0].id:null),
     accountId:t?t.accountId:(firstAcc?firstAcc.id:null),
-    toAccountId:t?t.toAccountId:null,
+    toAccountId:t?t.toAccountId:(preset.toAccountId||null),
+    /* 旅遊：付款方式（現金／刷卡待結算）、代墊、退稅登記 */
+    payMethod:preset.payMethod==="card"?"card":"cash",
+    cardAccountId:preset.cardAccountId||
+      ((creditAccountsOf(ledger.id)[0]||{}).id||null),
+    travelEntryId:null,
+    /* 代墊多列草稿：金額先留字串；複製時不帶舊應收 id（存檔建新的），
+       編輯時保留每列對應的應收，刪掉的列靠 advanceOriginalLoanIds 清理 */
+    advanceOn:advRows.length>0,
+    advances:advRows.map(function(r){
+      return {id:r.id,person:r.person,amount:String(r.amount),
+        loanEntryId:isCopy?null:(r.loanEntryId||null)};
+    }),
+    advanceOriginalLoanIds:isCopy?[]:advRows.map(function(r){
+      return r.loanEntryId}).filter(Boolean),
+    refundOn:!!linkedRefund,
+    refundAmount:linkedRefund?String(linkedRefund.foreignAmount):"",
+    refundAccountId:linkedRefund?linkedRefund.expectedAccountId:null,
+    refundEntryId:linkedRefund?linkedRefund.id:null,
     toAmount:t&&t.toAmount!=null?String(t.toAmount):"",
     toAmountEdited:!!t,
     note:t?t.note||"":"",tags:t?(t.tags||[]).join(", "):"",showCats:false,showMore:false,
@@ -201,6 +245,21 @@ function collectDraft(){
   if((v=g("txNote"))!==null)draft.note=v;
   if((v=g("txTags"))!==null)draft.tags=v;
   if((v=g("txRate"))!==null&&v!=="")draft.rate=parseFloat(v);
+  if((v=g("txCardAccount"))!==null)draft.cardAccountId=v;
+  if((v=g("txRefundAmount"))!==null)draft.refundAmount=v;
+  /* 代墊列：畫面上有列才收集（切去分類選擇頁時不覆蓋草稿） */
+  var advEls=$$(".advance-row[data-advance-idx]");
+  if(advEls.length){
+    draft.advances=advEls.map(function(rowEl,i){
+      var old=(draft.advances||[])[i]||{};
+      var q=function(sel){var el=rowEl.querySelector(sel);return el?el.value:null};
+      return {id:old.id||uid("advance"),
+        person:q(".advance-person")!=null?q(".advance-person"):(old.person||""),
+        amount:q(".advance-amt")!=null?q(".advance-amt"):(old.amount||""),
+        loanEntryId:old.loanEntryId||null};
+    });
+  }
+  if((v=g("txRefundAccount"))!==null)draft.refundAccountId=v;
   /* 拆帳列：畫面上有列才收集（切去分類選擇頁時不覆蓋草稿） */
   var splitEls=$$(".split-row[data-split-idx]");
   if(splitEls.length){
@@ -507,7 +566,10 @@ function convertNoteText(){
     if(isFinite(amt))parts.push("= "+fmtNum(round2(amt),draft.currency)+" "+draft.currency);
   }
   if(!isNaN(amt)&&amt>0){
-    if(draft.type==="transfer"&&toAcc)
+    if(draftCardMode())
+      parts.push("待結算：先不扣信用卡，實際扣款知道後再結算（約 "+
+        fmtMoney(convert(amt,draft.currency,base),base)+"）");
+    else if(draft.type==="transfer"&&toAcc)
       parts.push("約 "+fmtMoney(convert(amt,draft.currency,toAcc.currency),toAcc.currency)+" 入帳（可在更多選項改金額）");
     else if(draft.currency!==base)
       parts.push("≈ "+fmtMoney(amt*draftRate(),base)+"（帳本基準幣別）");
@@ -518,6 +580,186 @@ function convertNoteText(){
         fmtMoney(convert(amt,draft.currency,fromAcc.currency),fromAcc.currency));
   }
   return parts.join(" · ");
+}
+/* 記一筆的旅遊／代墊區塊：旅遊帳戶支出可選現金／刷卡待結算；
+   代墊任何帳戶的支出都能勾、可多列（自己部分算支出、各列代墊
+   進信用應收）；退稅登記只在旅遊情境出現。拆帳時不顯示
+   （兩種拆法不要混在一起）。 */
+function draftCardMode(){
+  var acc=accountById(draft.accountId);
+  return draft.type==="expense"&&draft.payMethod==="card"&&
+    acc&&acc.type==="travel";
+}
+/* 代墊草稿加總（以分計算）：自己部分＝總額－各列加總，必須 >= 0 */
+function advanceDraftTotals(){
+  var total=evalAmountExpr(draft.amount);
+  var totalCents=isFinite(total)?Math.round(total*100):NaN;
+  var sumCents=0,valid=true;
+  (draft.advances||[]).forEach(function(r){
+    var a=parseFloat(r.amount);
+    if(r.amount===""||r.amount==null||!isFinite(a))valid=false;
+    else sumCents+=Math.round(a*100);
+  });
+  return {total:total,totalCents:totalCents,sumCents:sumCents,
+    ownCents:isFinite(totalCents)?totalCents-sumCents:NaN,valid:valid};
+}
+function advanceSummaryHtml(){
+  var st=advanceDraftTotals(),cur=draft.currency;
+  var rows=draft.advances||[];
+  if(!isFinite(st.totalCents))
+    return '<span>先輸入總金額，再填各列代墊</span>';
+  if(st.ownCents<0)
+    return '<span>代墊合計 <b class="num">'+esc(fmtNum(st.sumCents/100,cur))+
+      "</b> "+esc(cur)+'</span><span class="ss-diff">超出總金額 '+
+      esc(fmtMoney(-st.ownCents/100,cur))+"</span>";
+  var own=st.ownCents/100,adv=st.sumCents/100;
+  return '<span>自己 <b class="num">'+esc(fmtNum(own,cur))+"</b> ＋ 代墊 "+
+    '<b class="num">'+esc(fmtNum(adv,cur))+"</b>（"+rows.length+" 人）＝ "+
+    '<b class="num">'+esc(fmtNum(st.totalCents/100,cur))+"</b> "+esc(cur)+"</span>"+
+    '<span class="ss-diff">'+(own>0
+      ?"自己部分算支出，代墊進信用應收（不算支出）"
+      :"整筆代墊，自己不算支出，全部進信用應收")+"</span>";
+}
+function updateAdvanceNote(){
+  var el=$("#advanceSummary");
+  if(el&&draft){
+    collectDraft();
+    el.innerHTML=advanceSummaryHtml();
+    var st=advanceDraftTotals();
+    el.className="split-summary advance-summary"+
+      (isFinite(st.ownCents)&&st.ownCents>=0&&st.valid?" ok":"");
+  }
+}
+function travelToggleHtml(action,on,label,sub,hint){
+  return '<div class="split-toggle"><span><span class="st-lab">'+label+
+    hintBtn(hint,label.replace(/<[^>]*>/g,""))+
+    '</span><span class="st-sub">'+sub+"</span></span>"+
+    '<button class="split-switch'+(on?" on":"")+'" data-action="'+action+
+    '" role="switch" aria-checked="'+!!on+'" aria-label="'+
+    esc(label.replace(/<[^>]*>/g,""))+'開關"><i></i></button></div>';
+}
+function travelDraftHtml(){
+  if(!draft||draft.type!=="expense"||draft.split)return "";
+  var acc=accountById(draft.accountId);
+  var isTravel=acc&&acc.type==="travel";
+  var cardMode=draftCardMode();
+  var html="";
+  if(isTravel){
+    html+='<div class="field-head"><span style="font-size:.82rem;font-weight:700;color:var(--muted)">'+
+      icon("plane")+" 付款方式</span>"+
+      hintBtn("現金：直接扣旅遊帳戶的外幣餘額。刷卡：只填外幣金額、選哪張卡，先掛待結算不扣信用卡；幾天後知道實際台幣扣款，再到旅遊帳戶頁結算，海外手續費（1.5%）會自動生成。","付款方式")+
+      "</div>"+
+      '<div class="seg seg2" role="group" aria-label="付款方式">'+
+      '<button data-action="tx-paymethod" data-v="cash" aria-pressed="'+(!cardMode)+
+        '" class="'+(!cardMode?"on-tr":"")+'">'+icon("luggage")+" 現金（旅遊帳戶）</button>"+
+      '<button data-action="tx-paymethod" data-v="card" aria-pressed="'+cardMode+
+        '" class="'+(cardMode?"on-tr":"")+'">'+icon("card")+" 刷卡待結算</button></div>";
+    if(cardMode){
+      var cards=creditAccountsOf(draft.ledgerId);
+      html+=cards.length
+        ?'<div class="compact-grid" style="grid-template-columns:1fr">'+
+          '<div class="compact-field"><label for="txCardAccount">刷哪張信用卡</label>'+
+          '<select id="txCardAccount" aria-label="刷哪張信用卡">'+
+          cards.map(function(a){
+            return '<option value="'+esc(a.id)+'"'+
+              (a.id===draft.cardAccountId?" selected":"")+">"+
+              esc(accountIcon(a))+" "+esc(a.name)+"（"+esc(a.currency)+"）</option>";
+          }).join("")+"</select></div></div>"
+        :'<p class="small" style="margin:0 2px 10px;background:var(--amber-soft);border-radius:12px;padding:10px 12px">'+
+          icon("alert","ic-alert")+" 尚無信用卡帳戶，先到「記帳 → 帳戶」新增。</p>";
+    }
+  }
+  html+=travelToggleHtml("tx-advance-toggle",draft.advanceOn,
+    icon("receipt")+"含代墊／借款","可多筆",
+    "任何帳戶的支出都能勾。例如一餐 3,000，自己的 1,000、幫小明墊 1,200、幫阿華墊 800：自己部分算支出，每列代墊自動進信用帳戶變成該人的「他欠我」，不算你的支出，但錢確實從付款帳戶扣掉、餘額對得上。整筆幫別人付也可以，代墊加總填總金額就好。朋友還錢時到信用頁收回。現金與刷卡都支援。");
+  if(draft.advanceOn){
+    if(!draft.advances||!draft.advances.length)
+      draft.advances=[{id:uid("advance"),person:"",amount:"",loanEntryId:null}];
+    var people=advancePersonNames(draft.ledgerId);
+    var advRowsHtml=draft.advances.map(function(r,i){
+      return '<div class="split-row advance-row" data-advance-idx="'+i+'">'+
+        '<div class="split-row-head"><b>代墊 '+(i+1)+"</b>"+
+        (draft.advances.length>1
+          ?'<button class="split-del" data-action="tx-advance-del" data-idx="'+i+
+            '" aria-label="刪除第 '+(i+1)+' 列代墊">'+icon("trash")+"刪除</button>":"")+
+        "</div>"+
+        '<div class="split-grid">'+
+        '<div class="compact-field"><label for="advancePerson'+i+'">代墊對象</label>'+
+        '<input class="advance-person" id="advancePerson'+i+'" type="text" '+
+        'placeholder="例如：小明" list="advancePersons" autocomplete="off" '+
+        'aria-label="第 '+(i+1)+' 列代墊對象" value="'+esc(r.person||"")+'"></div>'+
+        '<div class="compact-field split-amount"><label for="advanceAmt'+i+
+        '">代墊金額（'+esc(draft.currency)+'）</label>'+
+        '<input class="advance-amt" id="advanceAmt'+i+'" type="text" '+
+        'inputmode="none" readonly data-calc '+
+        'data-calc-title="第 '+(i+1)+' 列代墊金額" placeholder="0" '+
+        'aria-label="第 '+(i+1)+' 列代墊金額（點按用計算機輸入）" value="'+
+        esc(r.amount||"")+'"></div>'+
+        "</div></div>";
+    }).join("");
+    var advSt=advanceDraftTotals();
+    html+='<div class="split-list advance-list" aria-label="代墊各列">'+
+      advRowsHtml+
+      '<datalist id="advancePersons">'+
+      people.map(function(n){return '<option value="'+esc(n)+'">'}).join("")+
+      "</datalist>"+
+      '<button class="split-add" data-action="tx-advance-add">'+icon("plus")+
+      " 新增一列代墊</button></div>"+
+      '<div class="split-summary advance-summary'+
+      (isFinite(advSt.ownCents)&&advSt.ownCents>=0&&advSt.valid?" ok":"")+
+      '" id="advanceSummary" aria-live="polite">'+advanceSummaryHtml()+"</div>";
+  }
+  if(isTravel){
+    html+=travelToggleHtml("tx-refund-toggle",draft.refundOn,
+      icon("undo")+"登記退稅","先掛待退稅",
+      "部分國家要自己事後退稅：先登記退稅的外幣金額與預計退入哪個帳戶或信用卡，掛在旅遊帳戶頁的待退稅清單。實際退下來再填台幣金額入帳，退到信用卡會沖減該卡餘額。");
+    if(draft.refundOn){
+      if(!draft.refundAccountId||!accountById(draft.refundAccountId)){
+        var defRefund=accountById(draft.cardAccountId)||
+          creditAccountsOf(draft.ledgerId)[0]||
+          ledgerAccounts(draft.ledgerId).filter(function(a){
+            return !a.archived&&a.type!=="loan"&&a.id!==draft.accountId})[0];
+        draft.refundAccountId=defRefund?defRefund.id:null;
+      }
+      html+='<div class="compact-grid">'+
+        '<div class="compact-field"><label for="txRefundAmount">退稅金額（'+
+        esc(draft.currency)+'）</label>'+
+        '<input id="txRefundAmount" type="text" inputmode="none" readonly data-calc '+
+        'data-calc-title="退稅金額" placeholder="0" '+
+        'aria-label="退稅金額（點按用計算機輸入）" value="'+
+        esc(draft.refundAmount||"")+'"></div>'+
+        '<div class="compact-field"><label for="txRefundAccount">預計退入</label>'+
+        '<select id="txRefundAccount" aria-label="退稅預計退入帳戶">'+
+        accountOptions(draft.refundAccountId,null,draft.ledgerId)+
+        "</select></div></div>";
+    }
+  }
+  return html?'<div class="travel-draft">'+html+"</div>":"";
+}
+/* 退稅登記的建立／更新／移除（記一筆勾選或旅遊頁登記共用） */
+function saveRefundRegistration(opts){
+  var existing=opts.existingId?travelEntryById(opts.existingId):null;
+  if(existing&&existing.status!=="pending")existing=null;
+  if(!opts.on){
+    if(existing)deleteTravelEntry(existing);
+    return null;
+  }
+  var e=existing;
+  if(!e){
+    e={id:uid("travel"),kind:"refund",status:"pending",createdAt:Date.now()};
+    travelEntries().push(e);
+  }
+  Object.assign(e,{
+    ledgerId:opts.ledgerId,travelAccountId:opts.travelAccountId||null,
+    date:opts.date,foreignAmount:round2(+opts.foreignAmount||0),
+    currency:opts.currency,expectedAccountId:opts.expectedAccountId||null,
+    note:opts.note||"",tags:opts.tags||[],
+    relatedTxId:opts.relatedTxId||null,
+    relatedTravelId:opts.relatedTravelId||null,
+    advances:[],advanceForeign:0,advancePerson:"",loanEntryId:null,
+    updatedAt:Date.now()
+  });
+  return e;
 }
 function renderTxEditor(){
   var ledger=ledgerById(draft.ledgerId),base=ledger.baseCurrency;
@@ -542,16 +784,20 @@ function renderTxEditor(){
   }
   var fromAcc=accountById(draft.accountId),toAcc=accountById(draft.toAccountId);
   if(isTr&&fromAcc)draft.currency=fromAcc.currency;
+  var cardMode=draftCardMode();
+  if(cardMode&&fromAcc)draft.currency=fromAcc.currency; /* 刷卡金額就是旅遊帳戶的外幣 */
   var selCat=categoryById(draft.categoryId);
   var segBtn=function(type,label,cls){
     return '<button class="'+(draft.type===type?cls:"")+'" data-action="tx-type" data-type="'+type+'" aria-pressed="'+(draft.type===type)+'">'+label+"</button>";
   };
-  var head="<h2>"+yuyuanSVG("mini-cat")+(draft.id?"編輯紀錄":draft.isCopy?"複製紀錄":"記一筆")+
+  var head="<h2>"+yuyuanSVG("mini-cat")+
+    (draft.travelEntryId?"編輯待結算刷卡":cardMode?"刷卡登記":
+     draft.id?"編輯紀錄":draft.isCopy?"複製紀錄":"記一筆")+
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>'+
-    '<div class="seg" id="txSeg" role="tablist" aria-label="支出、收入、轉帳（可左右滑動切換）">'+
-    segBtn("expense","支出","on-exp")+segBtn("income","收入","on-inc")+segBtn("transfer","轉帳","on-tr")+"</div>"+
-    (splitOn?"":'<p class="swipe-hint">'+icon("arrowLeft")+' 左右滑動切換 '+icon("arrowRight")+'<span class="dots">'+
-    ["expense","income","transfer"].map(function(t){return '<span class="swipe-dot'+(draft.type===t?" on":"")+'"></span>'}).join("")+"</span></p>");
+    (draft.travelEntryId?""
+      :'<div class="seg" id="txSeg" role="tablist" aria-label="支出、收入、轉帳（可左右滑動切換）">'+
+       segBtn("expense","支出","on-exp")+segBtn("income","收入","on-inc")+segBtn("transfer","轉帳","on-tr")+"</div>"+
+       "");
 
   /* 分類選擇頁：依大類別分組，點小類別選完自動回去 */
   if(draft.showCats&&!isTr){
@@ -584,10 +830,10 @@ function renderTxEditor(){
     '<input id="txDate" type="date" aria-label="日期" value="'+esc(draft.date)+'"></div>';
   /* 拆帳開關＋拆分列（支出／收入才有，轉帳不拆） */
   var splitHtml="";
-  if(!isTr){
+  if(!isTr&&!cardMode&&!draft.advanceOn){
     var splitToggleHtml='<div class="split-toggle"><span><span class="st-lab">'+icon("split")+"拆帳"+
       hintBtn("一筆錢拆成多列：每列可以選不同分類、不同帳戶，例如超市一筆拆飲食＋日用品，或現金付一部分、信用卡付一部分。各列金額加總要等於總金額，圖表與預算依分類拆分計算，帳戶餘額依各列帳戶扣款。","拆帳")+
-      '</span><span class="st-sub">多類別／多帳戶一起拆</span></span>'+
+      "</span></span>"+
       '<button class="split-switch'+(splitOn?" on":"")+'" data-action="tx-split-toggle" '+
       'role="switch" aria-checked="'+splitOn+'" aria-label="拆帳開關"><i></i></button></div>';
     /* 拆帳時日期與開關同一排，把高度留給拆分列 */
@@ -624,14 +870,14 @@ function renderTxEditor(){
     }
   }
   openModal(head+
-    '<div class="amountbox"><span class="muted small">'+(isTr?"轉出":splitOn?"總金額":"金額")+'</span>'+
+    '<div class="amountbox"><span class="muted small">'+(isTr?"轉出":cardMode?"刷卡金額":splitOn?"總金額":"金額")+'</span>'+
       '<input id="txAmount" type="text" inputmode="none" readonly data-calc '+
-        'data-calc-title="'+(isTr?"轉出金額":splitOn?"總金額":"金額")+'" placeholder="0" value="'+esc(draft.amount)+
-        '" aria-label="'+(isTr?"轉出金額":splitOn?"總金額":"金額")+'（點按用計算機輸入）">'+
-      (isTr
+        'data-calc-title="'+(isTr?"轉出金額":cardMode?"刷卡金額（外幣）":splitOn?"總金額":"金額")+'" placeholder="0" value="'+esc(draft.amount)+
+        '" aria-label="'+(isTr?"轉出金額":cardMode?"刷卡金額（外幣）":splitOn?"總金額":"金額")+'（點按用計算機輸入）">'+
+      (isTr||cardMode
         ?'<span class="chip" style="cursor:default;min-height:36px;padding:5px 12px">'+esc(draft.currency)+"</span>"
         :'<select id="txCurrency" aria-label="幣別">'+currencyOptions(draft.currency,true)+"</select>")+
-      '<button type="button" class="iconbtn" data-calc-target="txAmount" aria-label="開啟計算機輸入'+(isTr?"轉出金額":splitOn?"總金額":"金額")+'">'+icon("calculator")+'</button>'+
+      '<button type="button" class="iconbtn" data-calc-target="txAmount" aria-label="開啟計算機輸入'+(isTr?"轉出金額":cardMode?"刷卡金額":splitOn?"總金額":"金額")+'">'+icon("calculator")+'</button>'+
     "</div>"+
     '<p class="convert-note" id="convertNote">'+esc(convertNote)+"</p>"+
     (!isTr&&!splitOn
@@ -652,15 +898,15 @@ function renderTxEditor(){
       :splitOn
         ?""
         :'<div class="compact-grid">'+
-        '<div class="compact-field"><label for="txAccount">'+(draft.type==="expense"?"付款帳戶":"入帳帳戶")+'</label>'+
-        '<select id="txAccount" aria-label="帳戶">'+accountOptions(draft.accountId,null,draft.ledgerId)+"</select></div>"+dateField+"</div>")+
-    splitHtml+
+        '<div class="compact-field"><label for="txAccount">'+(cardMode?"旅遊帳戶":draft.type==="expense"?"付款帳戶":"入帳帳戶")+'</label>'+
+        '<select id="txAccount" aria-label="'+(cardMode?"旅遊帳戶":"帳戶")+'">'+accountOptions(draft.accountId,null,draft.ledgerId)+"</select></div>"+dateField+"</div>")+
+    splitHtml+travelDraftHtml()+
     (splitOn?'<div class="split-note-more">':"")+
     '<div class="note-row"><span aria-hidden="true">'+icon("note")+'</span>'+
       '<input id="txNote" type="text" aria-label="備註" placeholder="備註（例如：一蘭拉麵）" value="'+esc(draft.note)+'">'+
       hintBtn("例如：一蘭拉麵、福岡旅費。備註可以在明細搜尋。","備註")+"</div>"+
     '<button class="more-toggle" data-action="tx-more" aria-expanded="'+draft.showMore+'">'+
-      (draft.showMore?"收起更多選項 "+icon("chevronUp"):"帳本・標籤"+(!isTr&&draft.currency!==base?"・匯率":"")+" "+icon("chevronDown"))+"</button>"+
+      (draft.showMore?"收起更多選項 "+icon("chevronUp"):"帳本・標籤"+(!isTr&&!cardMode&&draft.currency!==base?"・匯率":"")+" "+icon("chevronDown"))+"</button>"+
     (splitOn?"</div>":"")+
     (draft.showMore
       ?'<div class="compact-grid">'+
@@ -668,7 +914,7 @@ function renderTxEditor(){
         '<div class="compact-field"><div class="compact-head"><label for="txTags">標籤</label>'+
         hintBtn("用逗號分隔，可以一次加多個。例如：日本行, 必吃。明細搜尋找得到標籤。","標籤")+
         '</div><input id="txTags" type="text" aria-label="標籤" placeholder="日本行, 必吃" value="'+esc(draft.tags)+'"></div></div>'+
-        (!isTr&&draft.currency!==base
+        (!isTr&&!cardMode&&draft.currency!==base
           ?'<div class="compact-grid" style="grid-template-columns:1fr"><div class="compact-field"><div class="compact-head"><label for="txRate">匯率：1 '+esc(draft.currency)+" = ? "+esc(base)+"</label>"+
            hintBtn("這筆錢換算成帳本基準幣別用的匯率。預設用「帳本與分類」的匯率表，可以改成實際換匯匯率。","匯率")+"</div>"+
            '<input id="txRate" type="number" step="any" min="0" value="'+esc(Math.round(draftRate()*10000)/10000)+'"></div></div>'
@@ -676,9 +922,12 @@ function renderTxEditor(){
       :"")+
     '<div class="tx-spacer"></div>'+
     '<div class="actions">'+
-      (draft.id?'<button class="btn danger" data-action="tx-delete" style="flex:0 0 auto">刪除</button>':"")+
+      (draft.travelEntryId
+        ?'<button class="btn danger" data-action="travel-entry-delete" data-id="'+esc(draft.travelEntryId)+'" style="flex:0 0 auto">刪除</button>'
+        :draft.id?'<button class="btn danger" data-action="tx-delete" style="flex:0 0 auto">刪除</button>':"")+
       '<button class="btn ghost" data-action="close-modal" style="flex:0 0 92px">取消</button>'+
-      '<button class="btn '+(draft.type==="expense"?"coral":"")+'" data-action="tx-save">儲存 '+icon("paw")+'</button>'+
+      '<button class="btn '+(draft.type==="expense"?"coral":"")+'" data-action="tx-save">'+
+      (cardMode?"掛待結算 ":"儲存 ")+icon("paw")+'</button>'+
     "</div>","txsheet");
   bindTxEditorEvents();
 }
@@ -691,6 +940,7 @@ function setTxType(type){
     draft.accountId=draft.splits[0].accountId;
   }
   draft.type=type;draft.showCats=false;
+  if(type!=="expense"){draft.payMethod="cash";draft.advanceOn=false;draft.refundOn=false}
   if(type==="transfer"){
     var a=accountById(draft.accountId);
     if(a)draft.currency=a.currency;
@@ -708,7 +958,7 @@ function bindTxEditorEvents(){
     var sx=0,sy=0,skip=false;
     sheet.addEventListener("touchstart",function(ev){
       var t=ev.touches[0];sx=t.clientX;sy=t.clientY;
-      skip=!!ev.target.closest("input,select,textarea,.catpicker,.split-list,.split-toggle");
+      skip=!!ev.target.closest("input,select,textarea,.catpicker,.split-list,.advance-list,.split-toggle");
     },{passive:true});
     sheet.addEventListener("touchend",function(ev){
       if(skip||!draft)return;
@@ -722,7 +972,24 @@ function bindTxEditorEvents(){
   var amt=$("#txAmount");
   if(amt)amt.addEventListener("input",function(){
     draft.amount=amt.value;updateConvertNote();
-    if(draft.split)updateSplitSummary();});
+    if(draft.split)updateSplitSummary();
+    if(draft.advanceOn)updateAdvanceNote();});
+  /* 代墊列輸入即時更新摘要（不重繪，游標與捲動不跳） */
+  $$(".advance-row .advance-amt").forEach(function(el){
+    el.addEventListener("input",function(){updateAdvanceNote()});
+  });
+  $$(".advance-row .advance-person").forEach(function(el){
+    el.addEventListener("input",function(){collectDraft()});
+  });
+  var cardSel=$("#txCardAccount");
+  if(cardSel)cardSel.addEventListener("change",function(){
+    draft.cardAccountId=cardSel.value});
+  var refundAmt=$("#txRefundAmount");
+  if(refundAmt)refundAmt.addEventListener("input",function(){
+    draft.refundAmount=refundAmt.value});
+  var refundSel=$("#txRefundAccount");
+  if(refundSel)refundSel.addEventListener("change",function(){
+    draft.refundAccountId=refundSel.value});
   /* 拆帳列輸入即時更新差額（不重繪，游標與捲動不跳） */
   $$(".split-row .split-amt,.split-row .split-note-input").forEach(function(el){
     el.addEventListener("input",function(){updateSplitSummary()});
@@ -738,6 +1005,7 @@ function bindTxEditorEvents(){
   if(acc)acc.addEventListener("change",function(){
     collectDraft();draft.accountId=acc.value;
     var a=accountById(acc.value);
+    if(!a||a.type!=="travel"){draft.payMethod="cash";draft.refundOn=false}
     if(draft.type!=="transfer"&&a&&!draft.id){draft.currency=a.currency;draft.rate=null}
     if(draft.type==="transfer"&&draft.toAccountId===draft.accountId){
       var other=ledgerAccounts(draft.ledgerId).filter(function(x){return !x.archived&&x.type!=="loan"&&x.id!==draft.accountId})[0];
@@ -763,6 +1031,8 @@ function bindTxEditorEvents(){
       draft.accountId=accs[0]?accs[0].id:null;
       if(!draft.id&&accs[0])draft.currency=accs[0].currency;
     }
+    draft.cardAccountId=(creditAccountsOf(draft.ledgerId)[0]||{}).id||null;
+    draft.refundAccountId=null;
     var toCur=accountById(draft.toAccountId);
     if(!toCur||toCur.ledgerId!==draft.ledgerId||draft.toAccountId===draft.accountId){
       var other=accs.filter(function(a){return a.id!==draft.accountId})[0];
@@ -807,12 +1077,94 @@ function saveTx(){
   }
   if(!draft.accountId){toast("這個帳本還沒有帳戶，請先到「記帳 → 帳戶」新增");return}
   if(!draft.date){toast("請選擇日期");return}
+  if(draft.type==="transfer"&&
+      (!draft.toAccountId||draft.toAccountId===draft.accountId)){
+    toast("轉出與轉入帳戶不能相同");return}
+  /* 代墊驗證（任何帳戶、現金／刷卡共用）：每列對象必填、金額大於 0，
+     自己部分＋各列加總等於總額（自己部分由總額減代墊合計得出，
+     所以合計不能超過總額） */
+  var advRows=[],advAmt=0;
+  if(draft.type==="expense"&&draft.advanceOn&&!splitOn){
+    var draftAdvRows=draft.advances||[];
+    if(!draftAdvRows.length){toast("請新增至少一列代墊");return}
+    for(var ai=0;ai<draftAdvRows.length;ai++){
+      var ar=draftAdvRows[ai];
+      var aPerson=String(ar.person||"").trim();
+      var aAmt=round2(parseFloat(ar.amount)||0);
+      if(!aPerson){toast("第 "+(ai+1)+" 列代墊請填對象名字");return}
+      if(!(aAmt>0)){toast("第 "+(ai+1)+" 列代墊請填大於 0 的金額");return}
+      advRows.push({id:ar.id||uid("advance"),person:aPerson,amount:aAmt,
+        loanEntryId:ar.loanEntryId||null});
+    }
+    advAmt=advanceRowsTotal(advRows);
+    if(Math.round(advAmt*100)>Math.round(amount*100)){
+      toast("代墊合計 "+fmtMoney(advAmt,draft.currency)+
+        " 超過總金額 "+fmtMoney(amount,draft.currency));
+      updateAdvanceNote();
+      return;
+    }
+  }
+  var refundAmt=0;
+  if(draft.type==="expense"&&draft.refundOn&&!splitOn){
+    refundAmt=round2(parseFloat(draft.refundAmount)||0);
+    if(!(refundAmt>0)){toast("請填退稅金額");return}
+    if(!draft.refundAccountId||!accountById(draft.refundAccountId)){
+      toast("請選退稅預計退入的帳戶");return}
+  }
+  /* 刷卡待結算：不生成一般交易，先掛清單；結算時才扣卡與進圖表 */
+  if(draftCardMode()){
+    if(!(amount>0)){toast("請輸入刷卡金額");return}
+    var cardAcc=accountById(draft.cardAccountId);
+    if(!cardAcc||cardAcc.type!=="credit"){
+      toast("請先選刷哪張信用卡（帳本裡還沒有信用卡就先新增）");return}
+    var entry=draft.travelEntryId?travelEntryById(draft.travelEntryId):null;
+    var isNewEntry=!entry;
+    if(!entry){
+      entry={id:uid("travel"),kind:"card",status:"pending",createdAt:Date.now()};
+      travelEntries().push(entry);
+    }
+    Object.assign(entry,{
+      ledgerId:draft.ledgerId,travelAccountId:draft.accountId,
+      cardAccountId:cardAcc.id,date:draft.date,
+      categoryId:draft.categoryId,foreignAmount:amount,
+      currency:draft.currency,note:draft.note.trim(),
+      tags:draft.tags.split(/[,，]/).map(function(x){return x.trim()}).filter(Boolean),
+      updatedAt:Date.now()
+    });
+    entry.advances=syncAdvanceLoans({
+      rows:advRows,previousLoanIds:draft.advanceOriginalLoanIds||[],
+      ledgerId:draft.ledgerId,currency:draft.currency,
+      date:draft.date,note:draft.note.trim(),cashAccountId:null,
+      travelAccountId:draft.accountId,travelEntryId:entry.id});
+    var cardAdvSum=advanceSummaryFields(entry.advances,draft.currency,amount);
+    entry.advancePerson=cardAdvSum.person;
+    entry.advanceForeign=cardAdvSum.amount;
+    entry.loanEntryId=cardAdvSum.firstLoanId;
+    saveRefundRegistration({
+      existingId:draft.refundEntryId,on:!!draft.refundOn,
+      ledgerId:draft.ledgerId,travelAccountId:draft.accountId,
+      date:draft.date,foreignAmount:refundAmt,currency:draft.currency,
+      expectedAccountId:draft.refundAccountId,note:draft.note.trim(),
+      tags:entry.tags,relatedTravelId:entry.id});
+    /* 編輯一般支出時改成刷卡待結算：原交易移除，代墊應收已改掛這筆待結算 */
+    if(draft.id)
+      state.transactions=state.transactions.filter(function(x){
+        return x.id!==draft.id});
+    ui.selectedDate=draft.date;ui.month=periodKeyOfDate(draft.date);
+    var cardReward=isNewEntry?gameRewardForTx({type:"expense"}):null;
+    closeModal();commit({scrollY:modalReturnScrollY||0});
+    toast(cardReward||("已掛待結算 "+fmtMoney(amount,draft.currency)+
+      "，知道實際扣款後到旅遊帳戶頁結算 🧳"));
+    return;
+  }
   var ledger=ledgerById(draft.ledgerId),base=ledger.baseCurrency;
   var fromAcc=accountById(draft.accountId);
   var tags=draft.tags.split(/[,，]/).map(function(s){return s.trim()}).filter(Boolean);
+  /* 現金代墊：交易只記自己部分（算支出），代墊部分走信用應收＋同步轉帳扣款 */
+  var ownAmount=round2(amount-advAmt);
   var tx={
     id:draft.id||uid("tx"),ledgerId:draft.ledgerId,type:draft.type,date:draft.date,
-    amount:round2(amount),currency:draft.currency,
+    amount:round2(advAmt>0?ownAmount:amount),currency:draft.currency,
     categoryId:draft.type==="transfer"?null:draft.categoryId,
     accountId:draft.accountId,toAccountId:null,toAmount:null,
     note:draft.note.trim(),tags:tags,
@@ -846,18 +1198,299 @@ function saveTx(){
     tx.baseAmount=baseTotal;
     tx.accountAmount=tx.splits[0].accountAmount;
   }else{
-    tx.baseAmount=round2(amount*draftRate());
-    tx.accountAmount=round2(convert(amount,draft.currency,fromAcc.currency));
+    var effAmount=advAmt>0?ownAmount:amount;
+    tx.baseAmount=round2(effAmount*draftRate());
+    tx.accountAmount=round2(convert(effAmount,draft.currency,fromAcc.currency));
   }
   if(draft.id){
     var idx=state.transactions.findIndex(function(x){return x.id===draft.id});
     if(idx>=0){tx.recurringId=state.transactions[idx].recurringId;state.transactions[idx]=tx}
   }else state.transactions.push(tx);
+  if(draft.type==="expense"&&!splitOn){
+    /* 代墊各列應收同步：新增的列建應收、改過的列更新、
+       刪掉的列與關掉代墊時的舊應收一併刪除；付款帳戶不分種類，
+       每列都透過信用同步轉帳從付款帳戶扣款 */
+    tx.advances=syncAdvanceLoans({
+      rows:advRows,previousLoanIds:draft.advanceOriginalLoanIds||[],
+      ledgerId:draft.ledgerId,currency:draft.currency,
+      date:draft.date,note:draft.note.trim(),
+      cashAccountId:draft.accountId,
+      travelAccountId:fromAcc&&fromAcc.type==="travel"?fromAcc.id:null,
+      sourceTxId:tx.id});
+    if(tx.advances.length){
+      var advSum=advanceSummaryFields(tx.advances,draft.currency,amount);
+      tx.advanceLoanEntryId=advSum.firstLoanId;
+      tx.advanceInfo={person:advSum.person,amount:advSum.amount,
+        currency:draft.currency,total:amount};
+    }else delete tx.advances;
+    saveRefundRegistration({
+      existingId:draft.refundEntryId,
+      on:!!draft.refundOn&&fromAcc&&fromAcc.type==="travel",
+      ledgerId:draft.ledgerId,
+      travelAccountId:fromAcc&&fromAcc.type==="travel"?fromAcc.id:null,
+      date:draft.date,foreignAmount:refundAmt,currency:draft.currency,
+      expectedAccountId:draft.refundAccountId,note:draft.note.trim(),
+      tags:tags,relatedTxId:tx.id});
+  }else{
+    /* 改成收入／轉帳／拆帳：原本連著的代墊應收與退稅登記清掉 */
+    (draft.advanceOriginalLoanIds||[]).forEach(function(id){
+      deleteAdvanceLoan(id)});
+    if(draft.refundEntryId)saveRefundRegistration({
+      existingId:draft.refundEntryId,on:false});
+  }
+  /* 編輯待結算刷卡時改成現金／其他類型：待結算紀錄移除，
+     代墊應收已改掛新交易（或已在上面清掉），不留孤兒清單 */
+  if(draft.travelEntryId)
+    state.travel=travelEntries().filter(function(e){
+      return e.id!==draft.travelEntryId});
   ui.selectedDate=draft.date;ui.month=periodKeyOfDate(draft.date);
   var rewardMsg=draft.id?null:gameRewardForTx(tx);
   var wasCopy=!!draft.isCopy;
   closeModal();commit({scrollY:modalReturnScrollY||0});
-  toast(rewardMsg||((wasCopy?"已複製並儲存":"已儲存")+(accessToken?"，雲端同步中":"")));
+  toast(rewardMsg||(advAmt>0
+    ?"已儲存，自己 "+fmtMoney(ownAmount,draft.currency)+" 算支出，代墊 "+
+      fmtMoney(advAmt,draft.currency)+" 已進信用應收（"+
+      advRows.map(function(r){return r.person}).join("、")+"）"
+    :(wasCopy?"已複製並儲存":"已儲存")+(accessToken?"，雲端同步中":"")));
+}
+
+
+/* ---------------- 旅遊編輯器（待結算編輯／結算／退稅） ---------------- */
+/* 編輯待結算刷卡：借用記一筆編輯器（刷卡模式），儲存走 saveTx 的待結算分支 */
+function openTravelCardEditor(entryId){
+  var e=travelEntryById(entryId);
+  if(!e||e.kind!=="card")return;
+  if(e.status==="settled"){toast("這筆已結算，先取消結算才能編輯");return}
+  var linkedRefund=travelEntries().filter(function(x){
+    return x.kind==="refund"&&x.status==="pending"&&x.relatedTravelId===e.id})[0];
+  var advRows=travelAdvances(e);
+  draft={
+    id:null,isCopy:false,type:"expense",ledgerId:e.ledgerId,date:e.date,
+    amount:String(e.foreignAmount),currency:e.currency,rate:null,
+    categoryId:e.categoryId,accountId:e.travelAccountId,toAccountId:null,
+    toAmount:"",toAmountEdited:false,note:e.note||"",
+    tags:(e.tags||[]).join(", "),showCats:false,showMore:false,
+    split:false,splits:[],
+    payMethod:"card",cardAccountId:e.cardAccountId,travelEntryId:e.id,
+    advanceOn:advRows.length>0,
+    advances:advRows.map(function(r){
+      return {id:r.id,person:r.person,amount:String(r.amount),
+        loanEntryId:r.loanEntryId||null};
+    }),
+    advanceOriginalLoanIds:advRows.map(function(r){
+      return r.loanEntryId}).filter(Boolean),
+    refundOn:!!linkedRefund,
+    refundAmount:linkedRefund?String(linkedRefund.foreignAmount):"",
+    refundAccountId:linkedRefund?linkedRefund.expectedAccountId:null,
+    refundEntryId:linkedRefund?linkedRefund.id:null
+  };
+  renderTxEditor();
+}
+var travelDraft=null;
+function openTravelSettleEditor(entryId){
+  var e=travelEntryById(entryId);
+  if(!e||e.kind!=="card"||e.status!=="pending")return;
+  var card=accountById(e.cardAccountId);
+  if(!card){toast("找不到這張信用卡帳戶");return}
+  travelDraft={kind:"settle",entryId:e.id,feeEdited:false};
+  var advRows=travelAdvances(e);
+  var adv=advanceRowsTotal(advRows);
+  openModal("<h2>"+icon("card")+" 刷卡結算"+
+    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>'+
+    '<p class="small" style="margin:0 0 12px;background:var(--amber-soft);border-radius:12px;padding:10px 12px;line-height:1.7">'+
+    esc(e.date)+" 刷卡 "+esc(fmtMoney(e.foreignAmount,e.currency))+
+    (e.note?"・"+esc(e.note):"")+
+    (adv>0?"<br>含代墊 "+esc(advanceRowsDetailLabel(advRows,e.currency)):"")+
+    "<br>扣「"+esc(card.name)+"」（本金＋1.5% 手續費）</p>"+
+    '<div class="grid2"><div class="field">'+
+    fieldHead("travelTwd","實際扣款（"+esc(card.currency)+"）",
+      "信用卡帳單上這筆的實際扣款金額。例如：刷 10,000 日幣，帳單扣 NT$2,150 就填 2150。")+
+    '<input id="travelTwd" type="text" inputmode="none" readonly data-calc '+
+    'data-calc-title="實際扣款" aria-label="實際扣款金額（點按用計算機輸入）" '+
+    'placeholder="例如：2150" value=""></div>'+
+    '<div class="field">'+
+    fieldHead("travelFee","海外手續費（"+esc(card.currency)+"）",
+      "自動以實際扣款×1.5% 四捨五入計算，會另外生成一筆手續費支出。帳單金額不同可以直接改。")+
+    '<input id="travelFee" type="text" inputmode="none" readonly data-calc '+
+    'data-calc-title="海外手續費" aria-label="海外手續費（點按用計算機輸入）" '+
+    'placeholder="自動計算" value=""></div></div>'+
+    '<div class="grid2"><div class="field"><label for="travelCat">本金分類</label>'+
+    '<select id="travelCat" aria-label="本金分類">'+
+    groupedCategoryOptions("expense",e.categoryId,false)+"</select></div>"+
+    '<div class="field"><label for="travelFeeCat">手續費分類</label>'+
+    '<select id="travelFeeCat" aria-label="手續費分類">'+
+    groupedCategoryOptions("expense",
+      e.feeCategoryId||overseasFeeCategory().id,false)+"</select></div></div>"+
+    '<div class="field"><label for="travelSettleDate">結算日</label>'+
+    '<input id="travelSettleDate" type="date" value="'+esc(todayStr())+'"></div>'+
+    '<p class="small muted" id="travelSettleNote" aria-live="polite"></p>'+
+    '<div class="actions"><button class="btn ghost" data-action="close-modal">取消</button>'+
+    '<button class="btn" data-action="travel-settle-save">結算 '+icon("paw")+"</button></div>");
+  var twdEl=$("#travelTwd"),feeEl=$("#travelFee"),noteEl=$("#travelSettleNote");
+  function refresh(){
+    var twd=parseFloat(twdEl.value);
+    if(isFinite(twd)&&twd>0){
+      if(!travelDraft.feeEdited)feeEl.value=String(Math.round(twd*OVERSEAS_FEE_RATE));
+      var fee=parseFloat(feeEl.value)||0;
+      noteEl.textContent="信用卡共扣 "+fmtMoney(round2(twd+fee),card.currency)+
+        "（本金 "+fmtMoney(twd,card.currency)+"＋手續費 "+
+        fmtMoney(fee,card.currency)+"）";
+    }else noteEl.textContent="填實際扣款後，手續費會自動算好";
+  }
+  twdEl.addEventListener("input",refresh);
+  feeEl.addEventListener("input",function(){
+    travelDraft.feeEdited=true;refresh()});
+  refresh();
+}
+function saveTravelSettle(){
+  if(!travelDraft||travelDraft.kind!=="settle")return;
+  var e=travelEntryById(travelDraft.entryId);
+  if(!e)return;
+  var twd=parseFloat(formVal("travelTwd"));
+  if(!(twd>0)){toast("請填信用卡實際扣款金額");return}
+  var fee=parseFloat(formVal("travelFee"));
+  settleTravelCard(e,{
+    twdAmount:twd,
+    feeAmount:isFinite(fee)?fee:null,
+    categoryId:formVal("travelCat")||e.categoryId,
+    feeCategoryId:formVal("travelFeeCat")||null,
+    settledDate:formVal("travelSettleDate")||todayStr()
+  });
+  var card=accountById(e.cardAccountId);
+  travelDraft=null;closeModal();
+  commit({scrollY:modalReturnScrollY||0});
+  toast("已結算，本金＋手續費共扣 "+
+    fmtMoney(round2((+e.twdAmount||0)+(+e.feeAmount||0)),
+      card?card.currency:"TWD")+" 🧳");
+}
+/* 登記／編輯退稅（旅遊頁直接登記，或編輯待退稅） */
+function openTravelRefundEditor(entryId,travelAccountId){
+  var e=entryId?travelEntryById(entryId):null;
+  if(e&&e.status!=="pending"){toast("這筆已入帳，先取消入帳才能編輯");return}
+  var tAcc=accountById(e?e.travelAccountId:travelAccountId);
+  var ledgerId=e?e.ledgerId:(tAcc?tAcc.ledgerId:activeLedger().id);
+  travelDraft={kind:"refund",entryId:e?e.id:null,
+    travelAccountId:tAcc?tAcc.id:null,ledgerId:ledgerId};
+  var defExpected=e?e.expectedAccountId:
+    ((creditAccountsOf(ledgerId)[0]||{}).id||null);
+  var relatedVal=e?(e.relatedTxId?"tx:"+e.relatedTxId
+    :e.relatedTravelId?"card:"+e.relatedTravelId:""):"";
+  var recentTx=sortedTx(ledgerTx(ledgerId).filter(function(t){
+    return t.type==="expense"})).slice(0,30);
+  var pendingCards=travelPendingCards(tAcc?tAcc.id:null);
+  var relatedOpts='<option value="">不關聯</option>'+
+    pendingCards.map(function(c){
+      var v="card:"+c.id;
+      return '<option value="'+esc(v)+'"'+(v===relatedVal?" selected":"")+">"+
+        esc(c.date)+" 刷卡 "+esc(fmtMoney(c.foreignAmount,c.currency))+
+        (c.note?"・"+esc(c.note):"")+"</option>";
+    }).join("")+
+    recentTx.map(function(t){
+      var v="tx:"+t.id;
+      return '<option value="'+esc(v)+'"'+(v===relatedVal?" selected":"")+">"+
+        esc(t.date)+" "+esc(txTitle(t))+" "+esc(fmtMoney(t.amount,t.currency))+
+        (t.note?"・"+esc(t.note):"")+"</option>";
+    }).join("");
+  openModal("<h2>"+icon("undo")+" "+(e?"編輯退稅登記":"登記退稅")+
+    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>'+
+
+    '<div class="grid2"><div class="field">'+
+    fieldHead("travelRefundAmt","退稅金額（外幣）","單據上寫的退稅外幣金額。例如：800 日幣。")+
+    '<input id="travelRefundAmt" type="text" inputmode="none" readonly data-calc '+
+    'data-calc-title="退稅金額" aria-label="退稅金額（點按用計算機輸入）" '+
+    'placeholder="例如：800" value="'+esc(e?e.foreignAmount:"")+'"></div>'+
+    '<div class="field"><label for="travelRefundCur">幣別</label>'+
+    '<select id="travelRefundCur" aria-label="退稅幣別">'+
+    currencyOptions(e?e.currency:(tAcc?tAcc.currency:"JPY"),true)+"</select></div></div>"+
+    '<div class="field"><label for="travelRefundAcc">預計退入帳戶／信用卡</label>'+
+    '<select id="travelRefundAcc" aria-label="預計退入帳戶">'+
+    accountOptions(defExpected,null,ledgerId)+"</select></div>"+
+    '<div class="grid2"><div class="field"><label for="travelRefundDate">登記日期</label>'+
+    '<input id="travelRefundDate" type="date" value="'+
+    esc(e?e.date:todayStr())+'"></div>'+
+    '<div class="field"><label for="travelRefundRelated">關聯消費（選填）</label>'+
+    '<select id="travelRefundRelated" aria-label="關聯消費">'+relatedOpts+
+    "</select></div></div>"+
+    '<div class="field"><label for="travelRefundNote">備註（選填）</label>'+
+    '<input id="travelRefundNote" value="'+esc(e?e.note||"":"")+
+    '" placeholder="例如：藥妝店退稅"></div>'+
+    '<div class="actions">'+
+    (e?'<button class="btn danger" data-action="travel-entry-delete" data-id="'+
+      esc(e.id)+'">刪除</button>':"")+
+    '<button class="btn ghost" data-action="close-modal">取消</button>'+
+    '<button class="btn" data-action="travel-refund-save">儲存</button></div>');
+}
+function saveTravelRefund(){
+  if(!travelDraft||travelDraft.kind!=="refund")return;
+  var amt=parseFloat(formVal("travelRefundAmt"));
+  if(!(amt>0)){toast("請填退稅金額");return}
+  var accId=formVal("travelRefundAcc");
+  if(!accId||!accountById(accId)){toast("請選預計退入的帳戶");return}
+  var related=formVal("travelRefundRelated")||"";
+  saveRefundRegistration({
+    existingId:travelDraft.entryId,on:true,
+    ledgerId:travelDraft.ledgerId,
+    travelAccountId:travelDraft.travelAccountId,
+    date:formVal("travelRefundDate")||todayStr(),
+    foreignAmount:amt,currency:formVal("travelRefundCur"),
+    expectedAccountId:accId,
+    note:formVal("travelRefundNote").trim(),tags:[],
+    relatedTxId:related.indexOf("tx:")===0?related.slice(3):null,
+    relatedTravelId:related.indexOf("card:")===0?related.slice(5):null
+  });
+  travelDraft=null;closeModal();
+  commit({scrollY:modalReturnScrollY||0});
+  toast("已登記退稅，掛在待退稅清單 🧳");
+}
+/* 退稅實際入帳 */
+function openTravelReceiveEditor(entryId){
+  var e=travelEntryById(entryId);
+  if(!e||e.kind!=="refund"||e.status!=="pending")return;
+  var exp=accountById(e.expectedAccountId);
+  travelDraft={kind:"receive",entryId:e.id};
+  var defCur=exp?exp.currency:e.currency;
+  var defAmt=round2(convert(e.foreignAmount,e.currency,defCur));
+  openModal("<h2>"+icon("undo")+" 退稅入帳"+
+    '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>'+
+    '<p class="small" style="margin:0 0 12px;background:var(--green-soft);border-radius:12px;padding:10px 12px;line-height:1.7">'+
+    esc(e.date)+" 登記退稅 "+esc(fmtMoney(e.foreignAmount,e.currency))+
+    (e.note?"・"+esc(e.note):"")+"</p>"+
+    '<div class="grid2"><div class="field">'+
+    fieldHead("travelRecvAmt","實際退稅金額","實際入帳的金額。預設用目前匯率估算，照帳單改成實際數字。")+
+    '<input id="travelRecvAmt" type="text" inputmode="none" readonly data-calc '+
+    'data-calc-title="實際退稅金額" aria-label="實際退稅金額（點按用計算機輸入）" '+
+    'value="'+esc(defAmt)+'"></div>'+
+    '<div class="field"><label for="travelRecvCur">幣別</label>'+
+    '<select id="travelRecvCur" aria-label="退稅入帳幣別">'+
+    currencyOptions(defCur,true)+"</select></div></div>"+
+    '<div class="field"><label for="travelRecvAcc">退入帳戶／信用卡</label>'+
+    '<select id="travelRecvAcc" aria-label="退入帳戶">'+
+    accountOptions(e.expectedAccountId,null,e.ledgerId)+"</select></div>"+
+    '<div class="grid2"><div class="field"><label for="travelRecvCat">分類</label>'+
+    '<select id="travelRecvCat" aria-label="退稅分類">'+
+    groupedCategoryOptions("income",refundIncomeCategory().id,false)+
+    "</select></div>"+
+    '<div class="field"><label for="travelRecvDate">入帳日期</label>'+
+    '<input id="travelRecvDate" type="date" value="'+esc(todayStr())+'"></div></div>'+
+    '<div class="actions"><button class="btn ghost" data-action="close-modal">取消</button>'+
+    '<button class="btn" data-action="travel-receive-save">入帳 '+icon("paw")+"</button></div>");
+}
+function saveTravelReceive(){
+  if(!travelDraft||travelDraft.kind!=="receive")return;
+  var e=travelEntryById(travelDraft.entryId);
+  if(!e)return;
+  var amt=parseFloat(formVal("travelRecvAmt"));
+  if(!(amt>0)){toast("請填實際退稅金額");return}
+  var accId=formVal("travelRecvAcc");
+  if(!accId||!accountById(accId)){toast("請選退入的帳戶");return}
+  receiveTravelRefund(e,{
+    amount:amt,currency:formVal("travelRecvCur"),accountId:accId,
+    categoryId:formVal("travelRecvCat")||null,
+    date:formVal("travelRecvDate")||todayStr()
+  });
+  travelDraft=null;closeModal();
+  commit({scrollY:modalReturnScrollY||0});
+  toast("退稅已入帳 "+fmtMoney(amt,e.receivedCurrency)+" 🧳");
 }
 
 /* ---------------- other editors ---------------- */
@@ -886,7 +1519,7 @@ function openAccountEditor(id,preset){
       "跟隨全域設定，或這個帳戶自訂。手續費＝成交金額 × 費率 × 折扣倍率，依小數處理取整，不低於最低手續費；賣出另外加證交稅。")+
       '<select id="fFeeMode">'+
       '<option value="global"'+(feeMode==="global"?" selected":"")+
-        ">跟隨「更多 → 投資設定」的買入／賣出計算方式</option>"+
+        ">跟隨「設定 → 投資手續費設定」</option>"+
       '<option value="custom"'+(feeMode==="custom"?" selected":"")+
         ">這個帳戶自訂</option></select></div>"+
     '<div id="fFeeCustom"'+(feeMode==="custom"?"":' style="display:none"')+">"+
@@ -900,16 +1533,16 @@ function openAccountEditor(id,preset){
       "帳戶是帳本獨立的：切換帳本只會看到該帳本的帳戶與淨資產。")+
     '<select id="fLedger">'+ledgerOptions(accLedgerId)+"</select></div></div>"+
     '<div class="grid2"><div class="field"><div class="field-head"><label for="fType">類型 <span id="fTypeIcon">'+esc(ACCOUNT_TYPE_ICONS[presetType]||"🧺")+'</span></label>'+
-      hintBtn("圖示跟著類型走。信用帳戶一個就夠，裡面依對象分人：欠款先登記不扣錢、還了才扣；借出不算支出、拿回不算收入；房貸／信貸可設分期計畫拆本金利息。投資帳戶可以記持股買賣。","類型")+
+      hintBtn("圖示跟著類型走。信用帳戶一個就夠，裡面依對象分人：欠款先登記不扣錢、還了才扣；借出不算支出、拿回不算收入；房貸／信貸可設分期計畫拆本金利息。投資帳戶可以記持股買賣。旅遊帳戶是外幣錢包：換好的外幣轉進去，現金扣外幣、刷卡先掛待結算、退稅與代墊都在旅遊帳戶頁集中管理。","類型")+
       '</div><select id="fType">'+
       Object.keys(ACCOUNT_TYPES).map(function(k){return '<option value="'+k+'"'+(presetType===k?" selected":"")+">"+ACCOUNT_TYPE_ICONS[k]+" "+ACCOUNT_TYPES[k]+"</option>"}).join("")+"</select></div>"+
-    '<div class="field"><label for="fCurrency">幣別</label><select id="fCurrency">'+currencyOptions(a?a.currency:"TWD")+"</select></div></div>"+
+    '<div class="field"><label for="fCurrency">幣別</label><select id="fCurrency">'+currencyOptions(a?a.currency:(preset.currency||"TWD"))+"</select></div></div>"+
     '<div class="field">'+fieldHead("fOpening","期初餘額",
       "開始記帳前帳戶裡已有的錢，目前餘額＝期初餘額＋所有紀錄自動計算。投資帳戶的期初餘額視為還沒買股票的現金，買進後餘額以股票市值＋未投資現金計算。信用帳戶的期初餘額是還沒分人的淨額（應收為正、應付為負），通常填 0，之後在帳戶裡分人登記。")+
     '<input id="fOpening" type="text" inputmode="none" readonly data-calc data-calc-negative="1" '+
     'data-calc-title="期初餘額" aria-label="期初餘額（點按用計算機輸入）" value="'+esc(a?a.opening:0)+'"></div>'+
     invFields+
-    (a?'<p class="small muted">目前餘額 '+esc(fmtMoney(accountBalance(a),a.currency))+"（期初餘額＋所有紀錄自動計算）</p>":"")+
+    (a?'<p class="small muted">目前餘額 '+esc(fmtMoney(accountBalance(a),a.currency))+"</p>":"")+
     '<div class="radio-card"><label class="rc-main"><input type="checkbox" id="fInclude" aria-label="計入總資產"'+(!a||a.includeInAssets!==false?" checked":"")+'><b>計入總資產</b></label>'+
     hintBtn("關閉後這個帳戶不算進淨資產，紀錄與餘額照常保留。","計入總資產")+"</div>"+
     (a?'<div class="radio-card"><label class="rc-main"><input type="checkbox" id="fArchived" aria-label="封存"'+(a.archived?" checked":"")+'><b>封存帳戶</b></label>'+
@@ -936,10 +1569,10 @@ function loanCashOptions(acc,kind,selected){
     }).join("");
 }
 var LOAN_KIND_HELP={
-  borrow:"只登記我欠對方多少，先不扣你的錢；確定還了再記「還款」，那時才扣款。不算支出。",
-  lend:"借出去的錢從選的帳戶扣款，不算支出；對方還回來記「收回」，也不算收入。",
-  repay:"從選的帳戶扣款還給對方，不算支出。可以部分還款，剩下的繼續欠著。",
-  collect:"對方還的錢回到選的帳戶，不算收入。可以部分收回。"
+  borrow:"登記我欠對方多少（原始幣別）。有拿到現金選入帳帳戶，餘額會增加、明細是轉帳，不算收入；只登記就先不動錢，確定還了記「還款」才扣款。",
+  lend:"借出去的錢從選的帳戶確實扣掉、餘額減少，明細看得到轉帳，但不算支出；信用這邊記他欠你的原始幣別金額，之後收回也不算收入。",
+  repay:"從選的帳戶扣款還給對方，餘額減少、明細是轉帳，不算支出。金額填實際付出的錢（帳戶幣別），可以部分還款。",
+  collect:"對方還的錢回到選的帳戶，餘額增加、明細是轉帳，不算收入。金額填實際收到的錢（帳戶幣別），可以部分收回，與原始欠款的差額會顯示。"
 };
 var LOAN_CASH_LABEL={
   borrow:"現金入帳帳戶（有拿到現金才選）",
@@ -961,11 +1594,26 @@ function openLoanEditor(accountId,preset){
   var cashDefault=e?e.cashAccountId
     :preset.cashAccountId!==undefined?preset.cashAccountId
     :kind==="borrow"?"":((loanCashAccounts(acc)[0]||{}).id||"");
+  var orig=e?loanOrig(e,acc):null;
+  /* 金額欄填的是「實際收／付的現金」：有現金紀錄就帶實際金額，
+     只登記的帶原始欠款金額。分期帶本金＋利息的實際總額。 */
+  var amountInit="";
+  if(e){
+    if(e.cashAmount!=null)
+      amountInit=String(round2(+e.cashAmount+
+        (+e.interestPart?convert(+e.interestPart,acc.currency,
+          e.cashCurrency||acc.currency):0)));
+    else if(e.paymentAmount!=null)amountInit=String(e.paymentAmount);
+    else amountInit=String(orig.amount);
+  }else if(preset.amount!=null)amountInit=String(preset.amount);
   loanDraft={
     accountId:accountId,entryId:e?e.id:null,kind:kind,
     person:e?e.person:(preset.person||""),
-    amount:e?String(e.paymentAmount!=null?e.paymentAmount:e.amount)
-      :(preset.amount!=null?String(preset.amount):""),
+    amount:amountInit,
+    currency:orig?orig.currency:acc.currency,
+    settleAmount:(e&&(kind==="collect"||kind==="repay"))
+      ?String(orig.amount):"",
+    settleCurrency:orig?orig.currency:"",
     date:e?e.date:(preset.date||todayStr()),
     dueDate:e?(e.dueDate||""):"",
     cashAccountId:cashDefault||"",
@@ -985,31 +1633,78 @@ function collectLoanDraft(){
   var v;
   if((v=g("loanPerson"))!==null)loanDraft.person=v;
   if((v=g("loanAmount"))!==null)loanDraft.amount=v;
+  if((v=g("loanCurrency"))!==null)loanDraft.currency=v;
+  if((v=g("loanSettleAmount"))!==null)loanDraft.settleAmount=v;
+  if((v=g("loanSettleCurrency"))!==null)loanDraft.settleCurrency=v;
   if((v=g("loanDate"))!==null)loanDraft.date=v;
   if((v=g("loanDueDate"))!==null)loanDraft.dueDate=v;
   if((v=g("loanCash"))!==null)loanDraft.cashAccountId=v;
   if((v=g("loanNote"))!==null)loanDraft.note=v;
 }
+/* 金額欄的幣別：選了現金帳戶就跟帳戶幣別走（收回／還款填實際
+   收到／付出的錢），只登記時用自己選的欠款幣別。 */
+function loanInputCurrency(d,acc){
+  var cash=d.cashAccountId?accountById(d.cashAccountId):null;
+  return cash?cash.currency:(d.currency||acc.currency);
+}
 function renderLoanEditor(){
   var d=loanDraft,acc=accountById(d.accountId);
   if(!acc)return;
   var people=loanSummary(acc).people.map(function(p){return p.person});
-  var bal=d.person?loanPersonBalance(acc.id,d.person.trim()):0;
-  var fullBtn="";
-  if(d.person&&d.kind==="repay"&&bal<0)
-    fullBtn='<button class="chip" data-action="loan-fill-full" data-v="'+Math.abs(bal)+
-      '">全部還清 '+esc(fmtMoney(Math.abs(bal),acc.currency))+"</button>";
-  if(d.person&&d.kind==="collect"&&bal>0)
-    fullBtn='<button class="chip" data-action="loan-fill-full" data-v="'+bal+
-      '">全部收回 '+esc(fmtMoney(bal,acc.currency))+"</button>";
+  var person=(d.person||"").trim();
+  var cashAcc=d.cashAccountId?accountById(d.cashAccountId):null;
+  var inputCur=loanInputCurrency(d,acc);
   var plan=d.planId?loanPlanById(d.planId):null;
+  /* 未結清欠款依原始幣別分開（編輯時先扣掉自己這筆） */
+  var curs=person?loanPersonCurrencies(acc.id,person,acc,d.entryId):[];
+  var bal=person?loanPersonBalance(acc.id,person,d.entryId):0;
+  var isSettle=(d.kind==="collect"||d.kind==="repay")&&!plan;
+  var wantSign=d.kind==="collect"?1:-1;
+  var targets=curs.filter(function(x){
+    return isSettle&&x.balance*wantSign>0});
+  var settleCur=d.settleCurrency||"";
+  if(!targets.some(function(x){return x.currency===settleCur}))
+    settleCur=targets.length?targets.slice().sort(function(a,b){
+      return Math.abs(convert(b.balance,b.currency,acc.currency))-
+             Math.abs(convert(a.balance,a.currency,acc.currency))})[0].currency
+      :inputCur;
+  d.settleCurrency=settleCur;
+  var target=targets.filter(function(x){
+    return x.currency===settleCur})[0]||null;
+  var showSettle=isSettle&&(settleCur!==inputCur||targets.length>1);
+  /* 全部收回／還清只放一顆：金額欄帶實際收／付的估算值
+     （依目前匯率換算，可改成實際拿到的錢），沖銷欄帶原始欠款全額 */
+  var fullBtn="";
+  if(isSettle&&target){
+    var fullOrig=Math.abs(target.balance);
+    var fullCash=round2(convert(fullOrig,settleCur,inputCur));
+    fullBtn='<button class="chip" data-action="loan-fill-full" data-v="'+
+      fullCash+'" data-settle="'+fullOrig+'" data-settle-cur="'+
+      esc(settleCur)+'">'+(d.kind==="collect"?"全部收回 ":"全部還清 ")+
+      esc(fmtMoney(fullOrig,settleCur))+" "+esc(settleCur)+
+      (settleCur!==inputCur
+        ?"（約 "+esc(fmtMoney(fullCash,inputCur))+" "+esc(inputCur)+
+         "，實際金額可改）":"")+"</button>";
+  }
+  var amountLabel=plan?"本期實際"+(d.kind==="collect"?"收到":"繳款")+
+      "總額（"+inputCur+"）"
+    :d.kind==="collect"?"實際收到金額（"+inputCur+"）"
+    :d.kind==="repay"?"實際還款金額（"+inputCur+"）"
+    :d.kind==="lend"?"借出金額（"+inputCur+"）"
+    :"借入金額（"+inputCur+"）";
   var splitHtml=plan
     ?'<p class="small" style="margin:0 0 12px;background:var(--amber-soft);border-radius:12px;padding:10px 12px">'+
       icon("home")+" "+esc(plan.name||"分期計畫")+" 第 "+esc(d.installmentNo||"")+" 期：本金 "+
       esc(fmtMoney(d.principalPart||0,acc.currency))+"＋利息 "+
-      esc(fmtMoney(d.interestPart||0,acc.currency))+
-      "。多繳的部分算進本金（提前還本）；利息會記成"+
-      (d.kind==="repay"?"支出（貸款利息）":"收入（利息）")+"。</p>"
+      esc(fmtMoney(d.interestPart||0,acc.currency))+"（"+esc(acc.currency)+"）。"+
+      "</p>"
+    :"";
+  var outstandingHtml=person&&(curs.length||bal)
+    ?'<p class="small muted" style="margin:-4px 2px 12px">目前'+
+      esc(loanCurrenciesLabel(curs))+
+      (curs.some(function(x){return x.currency!==acc.currency})
+        ?"（≈ "+esc(fmtMoney(Math.abs(bal),acc.currency))+" "+esc(acc.currency)+"）"
+        :"")+"</p>"
     :"";
   openModal("<h2>"+icon("receipt")+" "+(d.entryId?"編輯信用紀錄":"新增信用紀錄")+
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>'+
@@ -1022,24 +1717,51 @@ function renderLoanEditor(){
         loanKindIcon(LOAN_KINDS[k])+" "+LOAN_KINDS[k].label+"</button>";
     }).join("")+"</div>"+
     splitHtml+
-    '<div class="grid2"><div class="field">'+fieldHead("loanPerson","對象",
+    '<div class="field">'+fieldHead("loanPerson","對象",
       "打名字就好，第一次會自動建立這個人。例如：小明、媽媽、銀行。")+
       '<input id="loanPerson" value="'+esc(d.person)+'" placeholder="例如：小明、媽媽、銀行" '+
       'list="loanPersons" autocomplete="off"><datalist id="loanPersons">'+
       people.map(function(n){return '<option value="'+esc(n)+'">'}).join("")+
       "</datalist></div>"+
-    '<div class="field">'+fieldHead("loanAmount","金額（"+esc(acc.currency)+"）",
-      plan?"本期應繳總額（本金＋利息）。多繳的部分算進本金，提前還本。"
-          :"例如：3000。"+LOAN_KIND_HELP[d.kind])+
-      '<input id="loanAmount" type="text" inputmode="none" readonly data-calc data-calc-title="金額" '+
-      'aria-label="金額（點按用計算機輸入）" value="'+
-      esc(d.amount)+'" placeholder="例如：3000"></div></div>'+
-    (fullBtn||(d.person&&bal?'<p class="small muted" style="margin:-4px 2px 12px">目前'+
-      esc(loanBalanceLabel(bal,acc.currency))+"</p>":""))+
-    (fullBtn?'<div style="margin:-2px 0 12px">'+fullBtn+"</div>":"")+
+    outstandingHtml+
     '<div class="field">'+fieldHead("loanCash",esc(LOAN_CASH_LABEL[d.kind]),
-      "選「不入帳／不扣款」就只登記欠款金額，不動現金；之後還款或收回時再選帳戶扣款／入帳。借還錢都不算收入支出，餘額照常顯示。")+
+      "金額幣別跟著這個帳戶走：選旅遊帳戶就是外幣、選銀行就是台幣。選「不入帳／不扣款」就只登記欠款，不動現金。借還錢都不算收入支出，但帳戶餘額會確實增減，明細看得到轉帳。")+
       '<select id="loanCash">'+loanCashOptions(acc,d.kind,d.cashAccountId)+"</select></div>"+
+    '<div class="grid2"><div class="field">'+fieldHead("loanAmount",esc(amountLabel),
+      plan?"本期應繳總額（本金＋利息），幣別跟著帳戶走。"
+          :"幣別跟著上面選的帳戶走，填實際收／付的錢。例如：3000。"+LOAN_KIND_HELP[d.kind])+
+      '<input id="loanAmount" type="text" inputmode="none" readonly data-calc data-calc-title="'+
+      esc(amountLabel)+'" aria-label="'+esc(amountLabel)+'（點按用計算機輸入）" value="'+
+      esc(d.amount)+'" placeholder="例如：3000"></div>'+
+    (cashAcc
+      ?(showSettle
+        ?'<div class="field">'+fieldHead("loanSettleAmount",
+            "沖銷欠款（"+esc(settleCur)+"）",
+            "這次收回／還款要沖掉多少原始幣別的欠款。全部結清就填欠款全額；部分收回可依比例填，實際收到與欠款的差額會顯示。")+
+          '<input id="loanSettleAmount" type="text" inputmode="none" readonly data-calc '+
+          'data-calc-title="沖銷欠款（'+esc(settleCur)+'）" aria-label="沖銷欠款（'+
+          esc(settleCur)+'，點按用計算機輸入）" value="'+esc(d.settleAmount)+
+          '" placeholder="例如：'+(target?Math.abs(target.balance):"5000")+'">'+
+          (targets.length>1
+            ?'<select id="loanSettleCurrency" aria-label="沖銷欠款幣別" style="margin-top:8px">'+
+              targets.map(function(x){
+                return '<option value="'+esc(x.currency)+'"'+
+                  (x.currency===settleCur?" selected":"")+">欠款 "+
+                  esc(fmtMoney(Math.abs(x.balance),x.currency))+" "+
+                  esc(x.currency)+"</option>"}).join("")+"</select>"
+            :"")+"</div>"
+        :'<div class="field"><label>幣別</label><p class="small muted" '+
+          'style="margin:10px 2px 0">'+esc(inputCur)+"（跟著「"+
+          esc(cashAcc.name)+"」帳戶）</p></div>")
+      :'<div class="field">'+fieldHead("loanCurrency","欠款幣別",
+          "只登記、不動現金時，欠款用哪個幣別記。例如旅遊代墊先登記 JPY，之後收台幣再填實際收到金額。")+
+        '<select id="loanCurrency">'+CURRENCIES.map(function(c){
+          return '<option value="'+c.code+'"'+
+            (c.code===inputCur?" selected":"")+">"+c.code+" "+esc(c.name)+
+            "</option>"}).join("")+"</select></div>")+
+    "</div>"+
+    (fullBtn?'<div style="margin:-2px 0 12px">'+fullBtn+"</div>":"")+
+
     '<div class="grid2"><div class="field"><label for="loanDate">日期</label>'+
       '<input id="loanDate" type="date" value="'+esc(d.date)+'"></div>'+
     '<div class="field">'+fieldHead("loanDueDate","到期日（選填）","約定要還清的日期，選填，只作提醒與紀錄。")+
@@ -1060,11 +1782,48 @@ function saveLoanEntry(){
   var total=parseFloat(d.amount);
   if(!(total>0)){toast("請輸入大於 0 的金額");return}
   if(!d.date){toast("請選擇日期");return}
+  var cashAcc=d.cashAccountId?accountById(d.cashAccountId):null;
+  var inputCur=loanInputCurrency(d,acc);
   var interest=d.planId?round2(+d.interestPart||0):0;
-  var principal=round2(total-interest);
-  if(principal<0){
-    toast("金額比本期利息 "+fmtMoney(interest,acc.currency)+" 還少，請確認");
-    return;
+  var principal,origAmount,origCurrency,cashAmount=null,cashCurrency=null;
+  if(d.planId){
+    /* 分期：金額欄是實際收／付總額（帳戶幣別），換回信用幣別拆本息 */
+    var totalAcc=round2(convert(total,inputCur,acc.currency));
+    principal=round2(totalAcc-interest);
+    if(principal<0){
+      toast("金額比本期利息 "+fmtMoney(interest,acc.currency)+" 還少，請確認");
+      return;
+    }
+    origAmount=principal;origCurrency=acc.currency;
+    if(cashAcc){
+      cashCurrency=inputCur;
+      cashAmount=round2(total-convert(interest,acc.currency,inputCur));
+    }
+  }else if(d.kind==="lend"||d.kind==="borrow"){
+    /* 借出／借入：金額就是原始欠款，幣別跟著付款／入帳帳戶 */
+    origAmount=round2(total);origCurrency=inputCur;
+    principal=round2(convert(total,inputCur,acc.currency));
+    if(cashAcc){cashAmount=round2(total);cashCurrency=inputCur}
+  }else{
+    /* 收回／還款：金額是實際收／付的錢（帳戶幣別），
+       沖銷的是原始幣別欠款，兩者可以不同幣別、不同金額 */
+    origCurrency=d.settleCurrency||inputCur;
+    var settle=origCurrency===inputCur?total:parseFloat(d.settleAmount);
+    if(!(settle>0))
+      settle=round2(convert(total,inputCur,origCurrency));
+    origAmount=round2(settle);
+    var curs=loanPersonCurrencies(acc.id,person,acc,d.entryId);
+    var out=curs.filter(function(x){
+      return x.currency===origCurrency})[0];
+    var outOrig=out?Math.abs(out.balance):0;
+    var outAcc=Math.abs(loanPersonBalance(acc.id,person,d.entryId));
+    if(outOrig>0&&origAmount>=outOrig-0.005)
+      principal=round2(outAcc);            /* 全部結清：帳面值一次沖完 */
+    else if(outOrig>0)
+      principal=round2(outAcc*origAmount/outOrig); /* 部分：依比例分攤 */
+    else
+      principal=round2(convert(origAmount,origCurrency,acc.currency));
+    if(cashAcc){cashAmount=round2(total);cashCurrency=inputCur}
   }
   if(!Array.isArray(state.loans))state.loans=[];
   var e=d.entryId?loanEntryById(d.entryId):null;
@@ -1075,20 +1834,26 @@ function saveLoanEntry(){
   Object.assign(e,{
     accountId:acc.id,ledgerId:acc.ledgerId,person:person,kind:d.kind,
     amount:principal,
-    paymentAmount:d.planId?round2(total):null,
+    paymentAmount:d.planId?round2(convert(total,inputCur,acc.currency)):null,
     interestPart:d.planId?interest:null,
+    origAmount:origAmount,origCurrency:origCurrency,
+    cashAmount:cashAmount,cashCurrency:cashCurrency,
     planId:d.planId||null,installmentNo:d.installmentNo||null,
     date:d.date,dueDate:d.dueDate||null,
     cashAccountId:d.cashAccountId||null,note:(d.note||"").trim(),
     advanceDays:Math.min(31,Math.max(0,parseInt(d.advanceDays,10)||0)),
     updatedAt:Date.now()
   });
+  if(e.advanceForeign!=null&&d.kind==="lend"){
+    e.advanceForeign=origAmount;e.advanceCurrency=origCurrency;
+  }
   syncLoanTx(e,acc);
   ui.accountDetail=acc.id;ui.loanPerson=person;
   if(d.planId)ui.loanPlanId=d.planId;
   loanDraft=null;closeModal();
   commit({scrollY:modalReturnScrollY||0});
-  toast("已儲存 🧾 "+person+"："+loanBalanceLabel(loanPersonBalance(acc.id,person),acc.currency));
+  toast("已儲存 🧾 "+person+"："+
+    loanCurrenciesLabel(loanPersonCurrencies(acc.id,person,acc)));
 }
 function deleteLoanEntry(){
   var e=loanDraft&&loanDraft.entryId?loanEntryById(loanDraft.entryId):null;
@@ -1173,7 +1938,7 @@ function planPreviewHtml(){
   var principal=parseFloat(planDraft.principal);
   var periods=parseInt(planDraft.periods,10);
   if(!acc||!(principal>0)||!(periods>0)||!planDraft.firstDueDate)
-    return "填入金額、期數與首期繳款日，這裡會即時試算每期金額與總利息。";
+    return "填入金額、期數與首期繳款日即時試算。";
   var temp={principal:principal,periods:periods,method:planDraft.method,
     annualRatePct:parseFloat(planDraft.annualRatePct)||0,
     gracePeriods:parseInt(planDraft.gracePeriods,10)||0,
@@ -1524,6 +2289,12 @@ function saveForm(){
     if(id&&accType==="loan"&&accountById(id).type!=="loan"&&
        state.transactions.some(function(t){return txUsesAccount(t,id)})){
       toast("這個帳戶已有一般紀錄，不能改成信用；請另外新增一個信用帳戶");return}
+    if(id&&accType!=="travel"&&travelEntries().some(function(e){
+      return e.travelAccountId===id})){
+      toast("這個旅遊帳戶還有刷卡／退稅紀錄，不能改成其他類型；先到旅遊帳戶頁刪掉那些紀錄");return}
+    if(id&&accType!=="credit"&&travelEntries().some(function(e){
+      return e.cardAccountId===id&&e.status==="pending"})){
+      toast("這張信用卡還有待結算刷卡，不能改成其他類型；先結算或刪掉待結算紀錄");return}
     var accLedgerId=formVal("fLedger")||activeLedger().id;
     if(!state.ledgers.some(function(l){return l.id===accLedgerId}))
       accLedgerId=activeLedger().id;
@@ -1547,6 +2318,8 @@ function saveForm(){
     }
     if(id)Object.assign(accountById(id),data);
     else state.accounts.push(Object.assign({id:uid("acc"),color:PALETTE[state.accounts.length%PALETTE.length]},data));
+    /* 主要帳戶被封存或改成其他類型：旅遊模式跟著關閉 */
+    clearTravelModeIfAccountGone();
   }else if(kind==="ledger"){
     var lname=formVal("fName").trim();if(!lname){toast("請輸入帳本名稱");return}
     var base=formVal("fCurrency");
@@ -1658,12 +2431,18 @@ function deleteForm(){
       if(loanEntries(id).length||loanPlansOf(id).length){
         toast("這個信用帳戶已有分人紀錄或還款計畫，請改用封存，或先刪除紀錄");return;
       }
+      if(travelEntries().some(function(e){
+        return e.travelAccountId===id||e.cardAccountId===id||
+          e.expectedAccountId===id})){
+        toast("這個帳戶還有旅遊刷卡／退稅紀錄，請改用封存，或先到旅遊帳戶頁刪掉那些紀錄");return;
+      }
       if(state.transactions.some(function(t){return txUsesAccount(t,id)})){
         toast("這個帳戶已有紀錄，請改用封存");return;
       }
       state.accounts.forEach(function(a){
         if(a.settlementAccountId===id)a.settlementAccountId=null});
       state.accounts=state.accounts.filter(function(a){return a.id!==id});
+      clearTravelModeIfAccountGone();
     }else if(kind==="ledger"){
       /* 股票交割紀錄不跟著帳本刪除，改掛到剩下的帳本，持股與餘額才不會對不起來 */
       var otherLedger=state.ledgers.filter(function(l){return l.id!==id})[0];
@@ -1700,8 +2479,18 @@ function deleteForm(){
         if(!a)return false;
         pl.ledgerId=a.ledgerId;return true;
       });
+      /* 旅遊紀錄跟著帳戶走：旅遊帳戶被刪就一起刪，改掛帳本的同步更新 */
+      state.travel=travelEntries().filter(function(e){
+        var a=accountById(e.travelAccountId);
+        if(e.travelAccountId&&!a)return false;
+        if(a)e.ledgerId=a.ledgerId;
+        return e.ledgerId!==id||!!a;
+      });
       state.ledgers=state.ledgers.filter(function(l){return l.id!==id});
       if(state.settings.activeLedgerId===id)state.settings.activeLedgerId=state.ledgers[0].id;
+      /* 主要帳戶跟著帳本被刪：模式關掉，不要留著指不到的設定；
+         若帳戶改掛到剩下的帳本，旅遊模式維持開啟 */
+      clearTravelModeIfAccountGone();
     }else if(kind==="category"){
       if(childCategories(id).length){
         toast("這個大類別底下還有小類別，請先搬走或刪除小類別");return;

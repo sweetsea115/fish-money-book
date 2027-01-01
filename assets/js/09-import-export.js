@@ -90,7 +90,7 @@ function exportCSV(){
   var ledger=activeLedger();
   var filtered=ui.view==="list"&&(ui.search.trim()||ui.listMonth!=="all"||ui.listType!=="all");
   var list=filtered?filteredListTx(ledger):sortedTx(ledgerTx(ledger.id));
-  var head=["日期","類型","大類別","分類","金額","幣別","基準金額("+ledger.baseCurrency+")","帳戶","轉入帳戶","備註","標籤","拆帳","拆帳群組ID"];
+  var head=["日期","類型","大類別","分類","金額","幣別","基準金額("+ledger.baseCurrency+")","帳戶","轉入帳戶","備註","標籤","拆帳","拆帳群組ID","旅遊/代墊"];
   var lines=[head.join(",")];
   var rowCount=0;
   list.forEach(function(t){
@@ -105,24 +105,55 @@ function exportCSV(){
           txRowBaseAmount(t,r),
           (accountById(r.accountId)||{}).name||"","",
           r.note||t.note||"",(t.tags||[]).join(" "),
-          "拆帳 "+(i+1)+"/"+txSplits(t).length+"（整筆 "+t.amount+" "+t.currency+"）",t.id];
+          "拆帳 "+(i+1)+"/"+txSplits(t).length+"（整筆 "+t.amount+" "+t.currency+"）",t.id,""];
         lines.push(row.map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(","));
         rowCount++;
       });
       return;
     }
     var topCat=t.type==="transfer"?null:topCategoryOf(t.categoryId);
+    var advRows=txAdvances(t);
+    var travelNote=advRows.length
+      ?"代墊 "+advRows.map(function(r){
+          return r.person+" "+r.amount+" "+t.currency}).join("、")+
+       "（整筆 "+round2((+t.amount||0)+advanceRowsTotal(advRows))+" "+
+       t.currency+"，本列為自己部分）"
+      :t.travelKind==="card"?"刷卡結算"
+      :t.travelKind==="fee"?"海外刷卡手續費"
+      :t.travelKind==="refund"?"退稅入帳":"";
     var row=[t.date,{expense:"支出",income:"收入",transfer:"轉帳"}[t.type],
       topCat?topCat.name:"",t.type==="transfer"?"":txTitle(t),t.amount,t.currency,txBaseTotal(t),
       (accountById(t.accountId)||{}).name||"",(accountById(t.toAccountId)||{}).name||"",
-      t.note||"",(t.tags||[]).join(" "),"",""];
+      t.note||"",(t.tags||[]).join(" "),"","",travelNote];
     lines.push(row.map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(","));
     rowCount++;
   });
+  /* 待結算刷卡／待退稅還沒有交易，匯出整個帳本時另外附上，
+     備份才完整（篩選匯出只匯畫面上的紀錄，不附） */
+  var travelPending=0;
+  if(!filtered){
+    travelEntries().filter(function(e){
+      return e.ledgerId===ledger.id&&e.status==="pending"
+    }).forEach(function(e){
+      var cat=e.categoryId?categoryById(e.categoryId):null;
+      var row=[e.date,e.kind==="card"?"待結算刷卡":"待退稅","",
+        e.kind==="card"?(cat?cat.name:"刷卡"):"退稅",
+        e.foreignAmount,e.currency,
+        round2(convert(e.foreignAmount,e.currency,ledger.baseCurrency)),
+        (accountById(e.kind==="card"?e.cardAccountId:e.expectedAccountId)||{}).name||"",
+        (accountById(e.travelAccountId)||{}).name||"",
+        e.note||"",(e.tags||[]).join(" "),"","",
+        travelAdvances(e).length?"含代墊 "+travelAdvances(e).map(function(r){
+          return r.person+" "+r.amount+" "+e.currency}).join("、"):""];
+      lines.push(row.map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(","));
+      travelPending++;rowCount++;
+    });
+  }
   downloadFile("fish-money-book-"+ledger.name+(filtered?"-篩選":"")+"-"+todayStr()+".csv","﻿"+lines.join("\r\n"),"text/csv;charset=utf-8");
   var splitNote=rowCount!==list.length?"（拆帳展開為 "+rowCount+" 列）":"";
   toast(filtered?"已匯出目前顯示的 "+list.length+" 筆 CSV"+splitNote
-    :"CSV 已匯出（共 "+list.length+" 筆）"+splitNote);
+    :"CSV 已匯出（共 "+list.length+" 筆）"+splitNote+
+     (travelPending?"，含待結算／待退稅 "+travelPending+" 筆":""));
 }
 function exportJSON(){
   downloadFile("fish-money-book-backup-"+todayStr()+".json",JSON.stringify(state,null,2),"application/json");
@@ -552,7 +583,7 @@ function openCsvImportPreview(ctx){
       hintBtn("CSV 的「大類別」會建成大類別、「類別」建成它底下的小類別，之後圖表就能依大類別看花費。沒有大類別的類別會放到「未分類」底下，不會自己變成大類別。","將自動建立的分類")+"</h3>"+catHtml;
   openModal("<h2>"+icon("inbox")+" 匯入天天記帳"+(ctx.kind==="transfer"?"轉帳":"")+
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>'+
-    '<p class="small muted" style="margin:0">'+esc(ctx.fileName)+" · 共 "+ctx.totalRows+" 列，先確認再寫入，不會直接覆蓋任何資料。</p>"+
+    '<p class="small muted" style="margin:0">'+esc(ctx.fileName)+" · 共 "+ctx.totalRows+" 列</p>"+
     '<div class="imp-stats">'+
       '<div class="imp-stat"><div class="lab">將匯入</div><div class="val num" id="csvImpCount">'+stats.count+" 筆</div></div>"+
       '<div class="imp-stat"><div class="lab">重複（將略過）</div><div class="val num">'+ctx.dupCount+" 筆</div></div>"+
@@ -575,7 +606,7 @@ function openCsvImportPreview(ctx){
       :'<div class="radio-card"><label class="rc-main"><input type="checkbox" id="csvParentTag" aria-label="另外把大類別加為標籤"'+(ctx.parentTag?" checked":"")+'>'+
         "<b>另外把大類別加為標籤</b></label>"+
         hintBtn("大類別已經會建成真正的分類層級；勾選會再加上 #必要 這類標籤。","另外把大類別加為標籤")+"</div>")+
-    (ctx.otherMemberCount?'<p class="small muted">成員不是「自己」的有 '+ctx.otherMemberCount+" 筆，會加上「成員:名字」標籤保留。</p>":"")+
+    (ctx.otherMemberCount?'<p class="small muted">成員非「自己」 '+ctx.otherMemberCount+" 筆（加「成員:名字」標籤）</p>":"")+
     (sample?'<h3 style="margin-top:16px">前幾筆預覽</h3><div class="imp-sample">'+sample+"</div>":"")+
     '<div class="actions"><button class="btn ghost" data-action="close-modal">取消</button>'+
     '<button class="btn coral" id="csvImpBtn" data-action="csv-import-confirm"'+(stats.count?"":" disabled")+">匯入 "+stats.count+" 筆 "+icon("paw")+"</button></div>");
@@ -764,7 +795,7 @@ function applyImportedState(obj,sourceLabel){
   var base=seedState();
   obj.settings=Object.assign({},base.settings,obj.settings||{});
   obj.rates=Object.assign({},base.rates,obj.rates||{});
-  ["accounts","categories","transactions","sealAccount","budgets","recurring","investments","loans","loanPlans"].forEach(function(k){
+  ["accounts","categories","transactions","sealAccount","budgets","recurring","investments","loans","loanPlans","travel"].forEach(function(k){
     if(!Array.isArray(obj[k]))obj[k]=[];
   });
   if(!obj.stockPrices||typeof obj.stockPrices!=="object"||Array.isArray(obj.stockPrices))
@@ -773,6 +804,7 @@ function applyImportedState(obj,sourceLabel){
   if(!Array.isArray(obj.settings.settlementHolidays))obj.settings.settlementHolidays=[];
   normalizeAppThemeSettings(obj.settings);
   migrateCategories(obj);
+  normalizeTravelEntries(obj);
   migrateAccountLedgers(obj);
   ensureGame(obj);
   obj.settings.clientId=keepClientId||obj.settings.clientId||DEFAULT_GOOGLE_CLIENT_ID;

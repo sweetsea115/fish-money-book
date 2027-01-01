@@ -34,15 +34,17 @@ var CURRENCIES = [
 var PALETTE = ["#f2604c","#0e7c86","#e8930c","#1d9e75","#7c6bd9","#e5639e","#4a90d9","#8a6d3b","#5b8c5a","#c94f7c","#3aa6b9","#f2a03d"];
 
 /* 帳戶類型與圖示：圖示一律跟隨類型（現金💵 銀行🏦 信用卡💳 電子錢包👛
-   投資📈 理財🐷 信用🧾 其他🧺），不再讓每個帳戶自訂圖示，避免類型改了圖示沒跟上。
-   信用帳戶一個就夠：裡面依對象分人，欠誰、借誰一眼看得出來（見下方信用 helpers）。 */
-var ACCOUNT_TYPES={cash:"現金",bank:"銀行",credit:"信用卡",ewallet:"電子錢包",investment:"投資",finance:"理財",loan:"信用",other:"其他"};
-var ACCOUNT_TYPE_ORDER=["cash","bank","credit","ewallet","investment","finance","loan","other"];
-var ACCOUNT_TYPE_ICONS={cash:"💵",bank:"🏦",credit:"💳",ewallet:"👛",investment:"📈",finance:"🐷",loan:"🧾",other:"🧺"};
+   旅遊🧳 投資📈 理財🐷 信用🧾 其他🧺），不再讓每個帳戶自訂圖示，避免類型改了圖示沒跟上。
+   信用帳戶一個就夠：裡面依對象分人，欠誰、借誰一眼看得出來（見下方信用 helpers）。
+   旅遊帳戶是外幣錢包：換好的外幣轉進去，現金收支直接扣外幣餘額；
+   刷卡待結算／退稅待入帳／代墊的邏輯在 02-loans.js 旅遊 helpers。 */
+var ACCOUNT_TYPES={cash:"現金",bank:"銀行",credit:"信用卡",ewallet:"電子錢包",travel:"旅遊",investment:"投資",finance:"理財",loan:"信用",other:"其他"};
+var ACCOUNT_TYPE_ORDER=["cash","bank","credit","ewallet","travel","investment","finance","loan","other"];
+var ACCOUNT_TYPE_ICONS={cash:"💵",bank:"🏦",credit:"💳",ewallet:"👛",travel:"🧳",investment:"📈",finance:"🐷",loan:"🧾",other:"🧺"};
 function accountTypeKey(a){return a&&ACCOUNT_TYPES[a.type]?a.type:"other"}
 function accountIcon(a){return ACCOUNT_TYPE_ICONS[accountTypeKey(a)]}
 
-/* ---------------- 主題顏色（更多 → 主題顏色） ----------------
+/* ---------------- 主題顏色（設定 → 主題顏色） ----------------
    設定存在 state.settings.appTheme / appThemeMode / appThemeColor，
    跟著本機雙份儲存與 Google Drive 同步，換裝置也會帶著。
    每個預設主題有淺色／深色兩套色票；「夜晚深色」兩套都是深色。
@@ -491,9 +493,10 @@ function seedState(){
       {id:uid("acc"),ledgerId:ledgerId,name:"信用",type:"loan",currency:"TWD",opening:0,icon:"🧾",color:"#e8930c",archived:false,includeInAssets:true}
     ],
     categories:cats,transactions:[],budgets:[],recurring:[],rates:rates,game:freshGame(0),
-    investments:[],loans:[],loanPlans:[],stockPrices:{},
+    investments:[],loans:[],loanPlans:[],travel:[],stockPrices:{},
     settings:{
       activeLedgerId:ledgerId,syncMode:"auto",intervalMin:5,
+      travelMode:false,travelAccountId:"",
       appTheme:"taro",appThemeMode:"system",appThemeColor:"#7c5cbf",
       monthStartDay:1,weekStartDay:0,monthStartAdjust:"none",
       investmentFees:defaultFeeConfig(),settlementHolidays:[],autoStockPrices:true,
@@ -526,6 +529,9 @@ function migrateAccountLedgers(s){
     bump(r.accountId,r.ledgerId);bump(r.toAccountId,r.ledgerId)});
   (s.investments||[]).forEach(function(t){
     bump(t.accountId,t.ledgerId);bump(t.settlementAccountId,t.ledgerId)});
+  (s.travel||[]).forEach(function(e){
+    bump(e.travelAccountId,e.ledgerId);bump(e.cardAccountId,e.ledgerId);
+    bump(e.expectedAccountId,e.ledgerId)});
   var changed=false;
   s.accounts.forEach(function(a){
     /* 類型改名：舊版預設名稱「借貸」的信用帳戶跟著改名（自己取的名字不動） */
@@ -585,7 +591,7 @@ function parseStoredStateInner(raw){
     (s.settings&&typeof s.settings==="object"&&!Array.isArray(s.settings))?s.settings:{});
   s.rates=Object.assign({},base.rates,
     (s.rates&&typeof s.rates==="object")?s.rates:{});
-  ["accounts","categories","transactions","budgets","recurring","investments","loans","loanPlans"].forEach(function(k){
+  ["accounts","categories","transactions","budgets","recurring","investments","loans","loanPlans","travel"].forEach(function(k){
     s[k]=Array.isArray(s[k])?s[k].filter(function(x){return x&&typeof x==="object"}):[];
   });
   if(!s.stockPrices||typeof s.stockPrices!=="object"||Array.isArray(s.stockPrices))s.stockPrices={};
@@ -594,7 +600,10 @@ function parseStoredStateInner(raw){
   normalizeAppThemeSettings(s.settings);
   if(!s.settings.clientId&&DEFAULT_GOOGLE_CLIENT_ID)s.settings.clientId=DEFAULT_GOOGLE_CLIENT_ID;
   /* 修復步驟各自保護：任何一步出錯都不能讓整份資料被丟掉 */
+  try{normalizeTravelModeSettings(s)}catch(e){}
   try{normalizeTxSplits(s)}catch(e){}
+  try{normalizeTxAdvances(s)}catch(e){}
+  try{normalizeTravelEntries(s)}catch(e){}
   try{migrateCategories(s)}catch(e){}
   try{migrateAccountLedgers(s)}catch(e){}
   try{ensureGame(s)}catch(e){try{s.game=freshGame(s.transactions.length)}catch(e2){}}
@@ -744,6 +753,81 @@ function activeLedger(){
   return l||state.ledgers[0];
 }
 function ledgerById(id){return state.ledgers.filter(function(x){return x.id===id})[0]||activeLedger()}
+/* ---- 旅遊模式 ----
+   設定裡選一個「主要帳戶（旅遊帳戶）」並開啟：不切換目前帳本，
+   之後按右下角＋（或側欄記一筆）預設帳戶就是該旅遊帳戶，
+   幣別跟隨帳戶。帳本仍由畫面上方自行切換；若主要帳戶屬於
+   別的帳本，記一筆會開在該帳戶所屬帳本，但畫面上方帳本不動。
+   結束旅遊只關閉這個預設，＋恢復原本的預設帳戶。
+   欄位存在 settings，跟著存檔／雲端同步走，舊存檔沒有也沒關係。 */
+function isTravelModeAccount(a){
+  return !!(a&&a.type==="travel"&&!a.archived);
+}
+function normalizeTravelModeSettings(s){
+  var st=s.settings;
+  st.travelMode=!!st.travelMode;
+  var picked=(s.accounts||[]).filter(function(a){
+    return a.id===st.travelAccountId&&isTravelModeAccount(a)})[0];
+  if(!picked){
+    /* 舊版選的是旅遊帳本：換成該帳本第一個旅遊帳戶，模式狀態保留 */
+    var legacy=(s.accounts||[]).filter(function(a){
+      return a.ledgerId===st.travelLedgerId&&isTravelModeAccount(a)})[0];
+    st.travelAccountId=legacy?legacy.id:"";
+    if(!legacy)st.travelMode=false;
+  }
+  delete st.travelLedgerId;
+  delete st.travelPrevLedgerId;
+}
+function travelModeAccounts(){
+  var curId=activeLedger().id;
+  return state.accounts.filter(isTravelModeAccount).slice().sort(function(a,b){
+    var ac=a.ledgerId===curId?0:1,bc=b.ledgerId===curId?0:1;
+    return ac-bc;
+  });
+}
+function travelModeAccount(){
+  var id=state.settings.travelAccountId;
+  return state.accounts.filter(function(a){
+    return a.id===id&&isTravelModeAccount(a)})[0]||null;
+}
+function travelModeOn(){return !!(state.settings.travelMode&&travelModeAccount())}
+/* 設定頁下拉預選：選過的主要帳戶 → 目前帳本的旅遊帳戶 → 第一個旅遊帳戶 */
+function travelModeDefaultAccountId(){
+  var picked=travelModeAccount();
+  if(picked)return picked.id;
+  var list=travelModeAccounts();
+  return list.length?list[0].id:"";
+}
+function enableTravelMode(accountId){
+  var target=state.accounts.filter(function(a){
+    return a.id===accountId&&isTravelModeAccount(a)})[0];
+  if(!target)return null;
+  state.settings.travelAccountId=target.id;
+  state.settings.travelMode=true;
+  return target;
+}
+/* 開啟中改選主要帳戶：只換＋的預設帳戶，不切換目前帳本 */
+function setTravelModeAccount(accountId){
+  var target=state.accounts.filter(function(a){
+    return a.id===accountId&&isTravelModeAccount(a)})[0];
+  if(!target)return null;
+  state.settings.travelAccountId=target.id;
+  return target;
+}
+function disableTravelMode(){
+  var acc=travelModeAccount();
+  state.settings.travelMode=false;
+  return acc;
+}
+/* 主要帳戶被刪／封存／改成其他類型時清掉選擇並關閉模式 */
+function clearTravelModeIfAccountGone(){
+  if(state.settings.travelAccountId&&!travelModeAccount()){
+    state.settings.travelAccountId="";
+    state.settings.travelMode=false;
+    return true;
+  }
+  return false;
+}
 function accountById(id){return state.accounts.filter(function(x){return x.id===id})[0]}
 /* 某帳本自己的帳戶（切換帳本只看得到這些） */
 function ledgerAccounts(ledgerId){
@@ -1039,5 +1123,119 @@ function normalizeTxSplits(s){
       }
       delete t.splits;
     }
+  });
+}
+/* ---- 代墊／借款（多筆）----
+   一筆支出可以帶 advances 陣列，每列 {id,person,amount,currency,
+   loanEntryId,settledAmount}：person 是代墊對象、amount 是整筆幣別的
+   代墊金額、loanEntryId 指向信用帳戶裡該人的應收紀錄；刷卡結算後
+   settledAmount 另記該列實際扣款幣別的金額。自己部分＝總額－各列加總，
+   只算自己部分支出，各列各自進信用應收、不算支出，付款帳戶則透過
+   每列的信用同步轉帳把錢扣掉，餘額對得上。
+   舊版單筆代墊只有 advanceInfo／advanceLoanEntryId（一般交易）或
+   advancePerson／advanceForeign／loanEntryId（刷卡待結算）：讀取時
+   自動轉成一列 advances，摘要欄位也繼續同步，舊存檔完全相容。 */
+function cleanAdvanceRows(rows,currency){
+  if(!Array.isArray(rows))return [];
+  return rows.filter(function(r){
+    return r&&typeof r==="object"&&String(r.person||"").trim()&&
+      isFinite(+r.amount)&&+r.amount>0;
+  }).map(function(r){
+    return {id:r.id||uid("advance"),person:String(r.person).trim(),
+      amount:round2(+r.amount),currency:r.currency||currency||"TWD",
+      loanEntryId:r.loanEntryId||null,
+      settledAmount:(r.settledAmount!=null&&isFinite(+r.settledAmount))
+        ?round2(+r.settledAmount):null};
+  });
+}
+function advanceRowsTotal(rows){
+  return round2((rows||[]).reduce(function(s,r){return s+(+r.amount||0)},0));
+}
+function advanceRowsLabel(rows,currency){
+  rows=rows||[];
+  if(!rows.length)return "";
+  if(rows.length===1)
+    return rows[0].person+" "+fmtMoney(rows[0].amount,currency||rows[0].currency);
+  return rows.length+" 人 "+
+    fmtMoney(advanceRowsTotal(rows),currency||rows[0].currency);
+}
+function advanceRowsDetailLabel(rows,currency){
+  return (rows||[]).map(function(r){
+    return r.person+" "+fmtMoney(r.amount,currency||r.currency);
+  }).join("、");
+}
+function txAdvances(t){
+  if(!t)return [];
+  if(Array.isArray(t.advances))return cleanAdvanceRows(t.advances,t.currency);
+  if(t.advanceInfo&&+t.advanceInfo.amount>0)
+    return cleanAdvanceRows([{person:t.advanceInfo.person,
+      amount:t.advanceInfo.amount,
+      currency:t.advanceInfo.currency||t.currency,
+      loanEntryId:t.advanceLoanEntryId||null}],t.currency);
+  return [];
+}
+function travelAdvances(e){
+  if(!e)return [];
+  if(Array.isArray(e.advances))return cleanAdvanceRows(e.advances,e.currency);
+  if(+e.advanceForeign>0)
+    return cleanAdvanceRows([{person:e.advancePerson,
+      amount:e.advanceForeign,currency:e.currency,
+      loanEntryId:e.loanEntryId||null}],e.currency);
+  return [];
+}
+/* 載入存檔時整理一般交易的代墊列：舊單筆轉成 advances，
+   並把 advanceInfo／advanceLoanEntryId 摘要同步回第一列／合計，
+   讓只認得舊欄位的地方（匯出、舊版程式）也看得懂。 */
+function normalizeTxAdvances(s){
+  (s.transactions||[]).forEach(function(t){
+    if(!t||t.type!=="expense"){
+      if(t){delete t.advances;delete t.advanceInfo;delete t.advanceLoanEntryId}
+      return;
+    }
+    var rows=txAdvances(t);
+    if(!rows.length){
+      delete t.advances;delete t.advanceInfo;delete t.advanceLoanEntryId;
+      return;
+    }
+    t.advances=rows;
+    t.advanceLoanEntryId=rows[0].loanEntryId||null;
+    t.advanceInfo={person:rows.length===1?rows[0].person
+        :rows.map(function(r){return r.person}).join("、"),
+      amount:advanceRowsTotal(rows),currency:t.currency,
+      total:round2((+t.amount||0)+advanceRowsTotal(rows))};
+  });
+}
+/* ---- 旅遊紀錄（state.travel）載入整理 ----
+   兩種紀錄：card 刷卡待結算、refund 退稅待入帳。
+   待結算／待退稅還沒有產生一般交易，所以不進圖表、預算與帳戶餘額；
+   結算／入帳時才生成交易（邏輯在 02-loans.js 旅遊 helpers）。
+   舊存檔沒有 travel 欄位不受影響；形狀壞掉的列丟掉，不讓整份存檔出事。 */
+function normalizeTravelEntries(s){
+  if(!Array.isArray(s.travel)){s.travel=[];return}
+  s.travel=s.travel.filter(function(e){
+    return e&&typeof e==="object"&&e.id&&(e.kind==="card"||e.kind==="refund");
+  }).map(function(e){
+    e.status=(e.kind==="card"
+      ?(e.status==="settled"?"settled":"pending")
+      :(e.status==="received"?"received":"pending"));
+    e.foreignAmount=round2(+e.foreignAmount||0);
+    /* 代墊多列：舊單筆（advancePerson／advanceForeign）轉成 advances；
+       各列加總超過刷卡總額時由最後一列往前削到剛好，不讓自己部分變負數。
+       摘要欄位 advanceForeign／advancePerson／loanEntryId 繼續同步。 */
+    var rows=e.kind==="card"?travelAdvances(e):[];
+    var remain=e.foreignAmount;
+    rows=rows.map(function(r){
+      r.amount=round2(Math.min(r.amount,Math.max(0,remain)));
+      remain=round2(remain-r.amount);
+      return r;
+    }).filter(function(r){return r.amount>0});
+    e.advances=rows;
+    e.advanceForeign=advanceRowsTotal(rows);
+    e.advancePerson=rows.length===1?rows[0].person
+      :rows.map(function(r){return r.person}).join("、");
+    e.loanEntryId=rows.length?(rows[0].loanEntryId||null):null;
+    e.note=String(e.note||"");
+    if(!Array.isArray(e.tags))e.tags=[];
+    return e;
   });
 }
