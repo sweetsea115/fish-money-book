@@ -42,14 +42,27 @@ function isCoarsePointer(){
   return !!(window.matchMedia&&
     window.matchMedia("(pointer:coarse)").matches);
 }
-/* 拆帳新增一列後捲到清單最下面；計算機已開著時同步更新它保存的
-   位置，關閉計算機還原時才不會被拉回舊位置。 */
+/* 拆帳新增一列後把記一筆整頁捲到最下面（拆帳列已全部展開、
+   跟著整頁捲，不再有內層清單捲動）；計算機已開著時同步更新它
+   保存的位置，關閉計算機還原時才不會被拉回舊位置。 */
 function scrollSplitListToBottom(){
-  var list=$(".split-list");
-  if(!list)return;
-  list.scrollTop=list.scrollHeight;
+  var sheet=$("#modalRoot .sheet");
+  if(!sheet)return;
+  sheet.scrollTop=sheet.scrollHeight;
   if(typeof calcCtx!=="undefined"&&calcCtx&&calcCtx.scrollKeep)
-    calcCtx.scrollKeep[".split-list"]=list.scrollTop;
+    calcCtx.scrollKeep[".sheet"]=sheet.scrollTop;
+}
+/* 分類選擇頁與記一筆主頁互換時回到最上面：兩頁共用同一張 sheet
+   捲動，不重置的話選完分類會停在分類頁捲到的半路。
+   同步＋下一幀＋稍後各一次，蓋掉 openModal 的捲動還原。 */
+function scrollTxSheetTop(){
+  var apply=function(){
+    var sheet=$("#modalRoot .sheet");
+    if(sheet)sheet.scrollTop=0;
+  };
+  apply();
+  if(window.requestAnimationFrame)requestAnimationFrame(apply);
+  setTimeout(apply,80);
 }
 function openModal(html,cls){
   closeHint();
@@ -661,7 +674,7 @@ function renderTxEditor(){
            '<input id="txRate" type="number" step="any" min="0" value="'+esc(Math.round(draftRate()*10000)/10000)+'"></div></div>'
           :"")
       :"")+
-    (splitOn?"":'<div class="tx-spacer"></div>')+
+    '<div class="tx-spacer"></div>'+
     '<div class="actions">'+
       (draft.id?'<button class="btn danger" data-action="tx-delete" style="flex:0 0 auto">刪除</button>':"")+
       '<button class="btn ghost" data-action="close-modal" style="flex:0 0 92px">取消</button>'+

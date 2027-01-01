@@ -408,7 +408,7 @@ function freshGame(welcomeTxCount){
       attic:{wall:"t0_wallpaper_0",floor:"t0_floor_0",wainscot:"default"},
       garden:{wall:null,floor:null}
     },
-    roomsUnlocked:["main"],
+    roomsUnlocked:["main"],roomSizeLv:0,
     tasksDate:"",tasksClaimed:[],
     rewardDate:"",rewardCount:0,
     lastPetDate:"",lastPlaceDate:"",
@@ -468,6 +468,11 @@ function ensureGame(s){
   if(!g.care||typeof g.care!=="object")g.care={date:"",feed:0,water:0,play:0};
   if(typeof g.gachaPity!=="number"||g.gachaPity<0)g.gachaPity=0;
   if(!Array.isArray(g.roomsUnlocked)||!g.roomsUnlocked.length)g.roomsUnlocked=["main"];
+  /* 主房間擴建等級 0..4（價格表在 05-house.js 的 ROOM_EXPAND_COSTS），
+     舊存檔沒有這個欄位時上面的預設補齊已給 0，這裡只夾範圍防壞值 */
+  if(typeof g.roomSizeLv!=="number"||!(g.roomSizeLv>=0))g.roomSizeLv=0;
+  if(g.roomSizeLv>4)g.roomSizeLv=4;
+  g.roomSizeLv=Math.floor(g.roomSizeLv);
   return g;
 }
 

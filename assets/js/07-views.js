@@ -602,8 +602,8 @@ function viewAccountDetail(acc){
   var selMonth=ui.accountMonth?months.filter(function(m){return m.ym===ui.accountMonth})[0]:null;
   var title='<h1 class="viewtitle">'+
     (selMonth
-      ?'<button class="btn ghost sm" data-action="account-month-back" style="margin-left:0" aria-label="回到每月結餘">"+icon("chevronLeft")+" 每月</button>'
-      :'<button class="btn ghost sm" data-action="account-back" style="margin-left:0" aria-label="回到帳戶列表">"+icon("chevronLeft")+" 帳戶</button>')+
+      ?'<button class="btn ghost sm" data-action="account-month-back" style="margin-left:0" aria-label="回到每月結餘">'+icon("chevronLeft")+' 每月</button>'
+      :'<button class="btn ghost sm" data-action="account-back" style="margin-left:0" aria-label="回到帳戶列表">'+icon("chevronLeft")+' 帳戶</button>')+
     '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
     esc(accountIcon(acc))+" "+esc(acc.name)+"</span></h1>";
   if(selMonth){
@@ -704,7 +704,7 @@ function viewLoanDetail(acc){
   var plans=loanPlansOf(acc.id);
   var title='<h1 class="viewtitle">'+
     '<button class="btn ghost sm" data-action="account-back" style="margin-left:0" '+
-      'aria-label="回到帳戶列表">"+icon("chevronLeft")+" 帳戶</button>'+
+      'aria-label="回到帳戶列表">'+icon("chevronLeft")+' 帳戶</button>'+
     '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
       esc(accountIcon(acc))+" "+esc(acc.name)+"</span>"+
     '<span class="title-actions"><button class="btn ghost sm" data-action="edit-account" '+
@@ -787,7 +787,7 @@ function viewLoanPerson(acc,person){
   var heroCls=bal<0?"neg":bal>0?"pos":"";
   return '<h1 class="viewtitle">'+
     '<button class="btn ghost sm" data-action="loan-person-back" style="margin-left:0" '+
-      'aria-label="回到信用分人名單">"+icon("chevronLeft")+" 信用</button>'+
+      'aria-label="回到信用分人名單">'+icon("chevronLeft")+' 信用</button>'+
     '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
       esc(person)+"</span>"+
     '<span class="title-actions"><button class="btn ghost sm" data-action="loan-person-rename">改名</button></span></h1>'+
@@ -839,7 +839,7 @@ function viewLoanPlanDetail(acc,plan){
   }).join("");
   return '<h1 class="viewtitle">'+
     '<button class="btn ghost sm" data-action="loan-plan-back" style="margin-left:0" '+
-      'aria-label="回到信用">"+icon("chevronLeft")+" 信用</button>'+
+      'aria-label="回到信用">'+icon("chevronLeft")+' 信用</button>'+
     '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
       esc(plan.name||"分期計畫")+" · "+esc(plan.person)+"</span>"+
     '<span class="title-actions"><button class="btn ghost sm" data-action="loan-plan-edit" '+
@@ -1030,7 +1030,7 @@ function viewInvestment(){
           return tradeHistoryRow(acc3,t)}).join("");
         return '<h1 class="viewtitle">'+
           '<button class="btn ghost sm" data-action="inv-back-holdings" style="margin-left:0" '+
-            'aria-label="回到持股列表">"+icon("chevronLeft")+" 持股</button>'+
+            'aria-label="回到持股列表">'+icon("chevronLeft")+' 持股</button>'+
           '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
             esc(h.symbol)+(h.name?" "+esc(h.name):"")+"</span></h1>"+
         '<p class="small muted" style="margin:0 2px 10px">'+esc(accountIcon(acc3))+" "+
@@ -1094,7 +1094,7 @@ function viewInvestment(){
       }).join("");
       return '<h1 class="viewtitle">'+
         '<button class="btn ghost sm" data-action="inv-back" style="margin-left:0" '+
-          'aria-label="回到投資帳戶列表">"+icon("chevronLeft")+" 投資</button>'+
+          'aria-label="回到投資帳戶列表">'+icon("chevronLeft")+' 投資</button>'+
         '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
           esc(accountIcon(acc2))+" "+esc(acc2.name)+"</span>"+
         '<span class="title-actions"><button class="btn ghost sm" data-action="edit-account" '+
@@ -1589,7 +1589,7 @@ function viewBudgets(){
     var cat=categoryById(b.categoryId);
     if(cat)rows+=budgetRow(cat,b);
   });
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">"+icon("chevronLeft")+" 設定</button>預算<button class="btn sm" data-action="edit-budget">'+icon("plus")+' 新增預算</button></h1>'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">'+icon("chevronLeft")+' 設定</button>預算<button class="btn sm" data-action="edit-budget">'+icon("plus")+' 新增預算</button></h1>'+
   '<div class="summary sum3">'+
     '<div class="sumcard"><div class="lab">本月已支出</div><div class="val num neg">'+esc(fmtMoney(tot.expense,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">每日平均</div><div class="val num">'+esc(fmtMoney(dailyAvg,base))+"</div></div>"+
@@ -1645,7 +1645,7 @@ function viewRecurring(){
         '<button class="iconbtn" data-action="edit-recurring" data-id="'+esc(r.id)+'" aria-label="編輯週期收支「'+esc(title)+'」">'+icon("edit")+'</button>'+
       "</div></div>";
   }).join("");
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">"+icon("chevronLeft")+" 設定</button>週期收支'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">'+icon("chevronLeft")+' 設定</button>週期收支'+
   hintBtn("薪水、房租、訂閱費這類固定收支設好後，到期打開程式就會自動記帳（離線幾天也會補齊，紀錄日期是原本到期那天）；可以設定按期數結束、假日提前／順延、提前幾天自動記。列表右邊開關可以先暫停某個週期，不用刪除。","週期收支")+
   '<button class="btn sm" data-action="edit-recurring">'+icon("plus")+' 新增</button></h1>'+
   '<section class="card">'+
@@ -1687,7 +1687,7 @@ function viewManage(){
       '</span><input type="number" step="any" min="0" data-rate="'+esc(c.code)+'" value="'+esc(state.rates[c.code])+
       '" aria-label="1 '+esc(c.code)+' 兌新台幣匯率"></div>';
   }).join("");
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">"+icon("chevronLeft")+" 設定</button>帳本與分類</h1>'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">'+icon("chevronLeft")+' 設定</button>帳本與分類</h1>'+
   '<section class="card"><div class="row"><h2 class="grow">'+icon("books")+' 帳本'+
     hintBtn("日常一本、出國旅行一本，各自有基準幣別（例如日本行用 JPY），帳戶也是各自獨立的：切換帳本只會看到該帳本的帳戶與淨資產。新增帳本會先建立現金／銀行／信用卡／電子錢包／信用，之後可自行增刪；舊帳戶已依使用紀錄歸到最常使用的帳本，想調整到編輯帳戶改「所屬帳本」。","帳本")+
     '</h2><button class="btn sm" data-action="edit-ledger">'+icon("plus")+' 新增帳本</button></div>'+ledgerRows+"</section>"+
@@ -1903,7 +1903,7 @@ function viewTheme(){
     return '<button class="'+(on?"on-theme":"")+'" data-action="app-theme-mode" data-mode="'+m[0]+
       '" aria-pressed="'+on+'">'+m[1]+"</button>";
   }).join("");
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">"+icon("chevronLeft")+" 設定</button>'+icon("palette")+' 主題顏色'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">'+icon("chevronLeft")+' 設定</button>'+icon("palette")+' 主題顏色'+
   hintBtn("設定並套用記帳畫面的顏色，設定會跟著雲端同步到其他裝置。小屋 3D 不受主題影響。","主題顏色")+"</h1>"+
   '<div class="card theme-card" aria-label="主題顏色" style="margin-top:14px">'+
     '<div class="theme-grid" role="group" aria-label="預設主題">'+opts+"</div>"+
@@ -1922,7 +1922,7 @@ function viewTheme(){
 
 /* --------- investment fee view ------------- */
 function viewInvestmentFee(){
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">"+icon("chevronLeft")+" 設定</button>'+icon("trend")+' 投資手續費設定'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">'+icon("chevronLeft")+' 設定</button>'+icon("trend")+' 投資手續費設定'+
     hintBtn("買入／賣出手續費的基本計算方式：手續費＝成交金額 × 費率 × 折扣倍率，再依小數處理取整數，不低於最低手續費；賣出需再加上證交稅（成交金額 × 證交稅率）。台股一般手續費率 0.1425%、證交稅 0.3%（ETF 0.1%）。每個投資帳戶也可以在編輯帳戶時改成自訂運算方式。","投資手續費設定")+"</h1>"+
     '<div class="card theme-card" aria-label="投資手續費設定" style="margin-top:14px">'+
     feeFieldsHtml("invSet",normalizeFeeConfig(state.settings.investmentFees))+
@@ -1947,7 +1947,7 @@ function viewSealAccount(){
       '<button class="btn ghost sm" data-action="unarchive-account" data-id="'+esc(a.id)+
         '" aria-label="把 '+esc(a.name)+' 移出封存">移出封存</button></div>';
   }).join("");
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">"+icon("chevronLeft")+" 設定</button>'+icon("archive")+' 已封存帳戶'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">'+icon("chevronLeft")+' 設定</button>'+icon("archive")+' 已封存帳戶'+
     hintBtn("這裡是目前帳本「"+activeLedger().name+"」的封存帳戶（切換帳本可管理其他帳本的）。封存的帳戶不會出現在記帳／帳戶頁面，舊紀錄保留；要恢復使用就移出封存。","已封存帳戶")+"</h1>"+
     '<div class="card" aria-label="已封存帳戶清單" style="margin-top:14px">'+
     (archivedRows||'<p class="small muted" style="margin:0 2px">這個帳本目前沒有已封存帳戶。</p>')+
@@ -1982,7 +1982,7 @@ function viewSync(){
     return '<div class="radio-card"><label class="rc-main"><input type="radio" name="syncMode" value="'+val+'" aria-label="'+title+'"'+(s.syncMode===val?" checked":"")+'>'+
       "<b>"+title+"</b></label>"+(extra||"")+hintBtn(desc,title)+"</div>";
   };
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">"+icon("chevronLeft")+" 設定</button>'+icon("cloud")+' Google 雲端同步</h1>'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">'+icon("chevronLeft")+' 設定</button>'+icon("cloud")+' Google 雲端同步</h1>'+
   '<section class="card"><h2>同步狀態'+
     hintBtn("帳本資料會存成你 Google Drive 裡的一個檔案（"+DRIVE_FILE_NAME+"），權限只限這個程式自己建立的檔案，看不到你雲端裡的其他內容。程式放在公開 GitHub 也沒關係，別人打開只會連到他自己的雲端。","同步狀態")+"</h2>"+
     '<p style="margin:6px 0 4px"><b>'+esc(status)+"</b></p>"+

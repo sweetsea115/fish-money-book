@@ -192,7 +192,7 @@ document.addEventListener("pointerout",function(ev){
   var b=ev.target.closest?ev.target.closest(".tx-act.pressed"):null;
   if(b&&!(ev.relatedTarget&&b.contains(ev.relatedTarget)))b.classList.remove("pressed");
 });
-/* 捲動明細時把滑開的那筆收起來（capture 才收得到 day-list 內層捲動）。
+/* 捲動明細時把滑開的那筆收起來（capture 才收得到整頁與彈窗的捲動）。
    剛滑開的 450ms 內不收：手指放開時清單常有一點殘餘捲動，
    立刻收合會讓人以為左滑沒反應。 */
 document.addEventListener("scroll",function(){
@@ -267,11 +267,11 @@ function handleClick(ev){
       var cb=confirmCallback;confirmCallback=null;closeModal();
       if(cb)cb();break}
     case "tx-type":setTxType(el.getAttribute("data-type"));break;
-    case "tx-cat-open":collectDraft();draft.showCats=true;renderTxEditor();break;
-    case "tx-cat-back":draft.showCats=false;renderTxEditor();break;
+    case "tx-cat-open":collectDraft();draft.showCats=true;renderTxEditor();scrollTxSheetTop();break;
+    case "tx-cat-back":draft.showCats=false;renderTxEditor();scrollTxSheetTop();break;
     case "tx-more":collectDraft();draft.showMore=!draft.showMore;renderTxEditor();break;
     case "tx-cat":
-      draft.categoryId=el.getAttribute("data-id");draft.showCats=false;renderTxEditor();
+      draft.categoryId=el.getAttribute("data-id");draft.showCats=false;renderTxEditor();scrollTxSheetTop();
       break;
     case "tx-split-toggle":{
       collectDraft();
@@ -567,9 +567,20 @@ function handleClick(ev){
       closeModal();ui.view="game";ui.gameTab="shop";
       ui.gameShopPage=el.getAttribute("data-page")||"menu";
       ui.gameSel=null;ui.gameEdit=false;ui.moveSnapshot=null;render();break;
-    case "game-shop-filter":
-      ui.gameShopFilter=el.getAttribute("data-filter")==="cat"?"cat":"theme";
-      render({keepScroll:true});break;
+    case "game-shop-cycle":{
+      var skind=el.getAttribute("data-kind"),sdir=+el.getAttribute("data-dir")||1;
+      if(skind==="cat"){
+        var catKeys=SHOP_CATS.map(function(c){return c[0]});
+        var ci=Math.max(0,catKeys.indexOf(ui.gameCat));
+        ui.gameCat=catKeys[(ci+sdir+catKeys.length)%catKeys.length];
+      }else{
+        var themeKeys=[-1];
+        for(var ti2=0;ti2<HIDDEN_THEME;ti2++)themeKeys.push(ti2);
+        var thi=themeKeys.indexOf(ui.gameTheme);if(thi<0)thi=0;
+        ui.gameTheme=themeKeys[(thi+sdir+themeKeys.length)%themeKeys.length];
+      }
+      ui.gameShopLimit=60;render({keepScroll:true});break}
+    case "game-shop-picker":openShopFilterModal(el.getAttribute("data-kind"));break;
     case "game-room":{
       var gr=el.getAttribute("data-room");
       closeModal();
@@ -577,6 +588,16 @@ function handleClick(ev){
       else{ui.view="game";ui.gameTab="shop";ui.gameShopPage="carpenter";render();toast("增建在木工店用金幣購買 🏡")}
       break}
     case "game-location":openLocationModal();break;
+    case "game-room-cycle":{
+      var rdir=+el.getAttribute("data-dir")||1;
+      var unlocked=GAME_ROOMS.filter(function(r){return roomUnlocked(r.id)});
+      if(unlocked.length<2){openLocationModal();break}
+      var ri=0;
+      unlocked.forEach(function(r,i){if(r.id===ui.gameRoom)ri=i});
+      ui.view="game";ui.gameTab="room";
+      ui.gameRoom=unlocked[(ri+rdir+unlocked.length)%unlocked.length].id;
+      ui.gameSel=null;ui.gameEdit=false;ui.moveSnapshot=null;ui.gameSpeech=null;
+      render();break}
     case "game-cam":rotateCam3D(+el.getAttribute("data-dir")||1);break;
     case "game-cam-reset":resetCam3D();break;
     case "game-tray":openTrayModal();break;
@@ -628,7 +649,7 @@ function handleClick(ev){
       break}
     case "game-shop-surface":
       closeModal();ui.view="game";ui.gameTab="shop";ui.gameShopPage="furniture";
-      ui.gameShopFilter="cat";ui.gameCat="surface";ui.gameShopLimit=60;render();break;
+      ui.gameTheme=-1;ui.gameCat="surface";ui.gameSearch="";ui.gameShopLimit=60;render();break;
     case "game-item":openItemModal(el.getAttribute("data-id"));break;
     case "game-buy":buyItem(el.getAttribute("data-id"));break;
     case "game-gacha":gacha();break;
@@ -652,11 +673,16 @@ function handleClick(ev){
         commit({keepScroll:true});
       }
       break}
-    case "game-shop-theme":
+    case "game-shop-theme":{
+      var resetTheme=el.getAttribute("data-reset")==="1";
+      closeModal();
       ui.gameTheme=+el.getAttribute("data-theme");ui.gameShopLimit=60;ui.view="game";ui.gameTab="shop";
-      ui.gameShopPage="furniture";ui.gameShopFilter="theme";render();break;
+      ui.gameShopPage="furniture";
+      if(resetTheme){ui.gameCat="all";ui.gameSearch=""}
+      render(resetTheme?undefined:{keepScroll:true});break}
     case "game-shop-cat":
-      ui.gameCat=el.getAttribute("data-cat");ui.gameShopLimit=60;render();break;
+      closeModal();
+      ui.gameCat=el.getAttribute("data-cat");ui.gameShopLimit=60;render({keepScroll:true});break;
     case "game-shop-more":{
       var sy=window.scrollY;ui.gameShopLimit+=60;render();window.scrollTo(0,sy);break}
     case "game-catalog-theme":
@@ -703,6 +729,21 @@ function handleClick(ev){
       ui.gameSpeech="新空間解鎖了！快來幫我佈置"+rdef.name+"喵 🎉";
       closeModal();commit();
       toast("🎉 解鎖【"+rdef.name+"】！可以擺 "+rdef.cap+" 件家具");
+      break}
+    case "game-expand-main":{
+      var g5=game(),lv5=mainRoomLv();
+      if(lv5>=ROOM_EXPAND_COSTS.length){toast("主房間已經擴到最大囉");break}
+      var cost5=ROOM_EXPAND_COSTS[lv5];
+      if(g5.coins<cost5){toast("金幣不夠擴建主房間");break}
+      g5.coins-=cost5;
+      g5.roomSizeLv=lv5+1;
+      /* 鏡頭重新取景涵蓋新大小，不沿用擴建前的距離/平移 */
+      if(typeof savedRoomCams!=="undefined")delete savedRoomCams.main;
+      ui.view="game";ui.gameRoom="main";ui.gameTab="room";ui.gameSel=null;ui.gameEdit=false;
+      ui.gameSpeech="房間變大了！新空間在右邊和前方，舊家具都還在原位喵 🎉";
+      closeModal();commit();
+      toast("🎉 主房間擴大到 "+roomGridSize("main")+"×"+roomGridSize("main")+
+        " 格！可以擺 "+roomCap("main")+" 件家具");
       break}
     case "game-rotate":
     case "game-flip":{

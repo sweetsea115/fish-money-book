@@ -269,7 +269,7 @@ function applyDaylight3D(){
   if(pill){
     pill.dataset.phase=info.phase;
     pill.setAttribute("aria-label","現實時間 "+info.label+" "+info.time);
-    pill.innerHTML=icon(info.icon)+" "+info.label+' <span class="num">'+info.time+"</span>";
+    pill.innerHTML=icon(info.icon)+' <span class="daylight-label">'+info.label+'</span> <span class="num">'+info.time+"</span>";
   }
 }
 function room3dAvailable(){
@@ -2928,8 +2928,10 @@ function buildFurniture3D(it){
 
 /* ---- 房間本體：主房間 / 閣樓 / 庭院 ---- */
 function wallSlotWorld(wall,slot){
-  if(wall===0)return {x:-2.7+slot*1.8,y:2.32,z:-3.9,ry:0};
-  return {x:-3.9,y:2.32,z:-2.7+slot*1.8,ry:Math.PI/2};
+  /* 掛點靠後左牆角錨定（格子座標 1.3+slot*1.8），主房間擴建後不跑位 */
+  var half=roomGridSize(ui.gameRoom)/2,along=1.3+slot*1.8-half;
+  if(wall===0)return {x:along,y:2.32,z:-(half-0.1),ry:0};
+  return {x:-(half-0.1),y:2.32,z:along,ry:Math.PI/2};
 }
 /* 門上掛飾 3D：掛在門的正面（door group 本地座標，中心在掛點） */
 function buildDoorDecor3D(it){
@@ -3052,11 +3054,12 @@ function updateWindowLight3D(){
       new THREE.MeshBasicMaterial({map:sunTex,transparent:true,opacity:0.33,
         depthWrite:false,blending:THREE.AdditiveBlending}));
     patch.rotation.x=-Math.PI/2;
+    var half=roomGridSize(R3.roomId)/2;
     if(p.wall){
-      patch.position.set(-2.05,0.032,s.z*0.88);
+      patch.position.set(-(half-1.95),0.032,(s.z+half)*0.88-half+0.48);
       patch.rotation.z=Math.PI/2+0.16;
     }else{
-      patch.position.set(s.x*0.88,0.032,-2.05);
+      patch.position.set((s.x+half)*0.88-half+0.48,0.032,-(half-1.95));
       patch.rotation.z=0.16;
     }
     patch.castShadow=false;patch.receiveShadow=false;patch.renderOrder=1;
@@ -3069,6 +3072,9 @@ function updateWindowLight3D(){
 function buildRoomShell(roomId){
   var g=new THREE.Group();
   var garden=roomId==="garden",attic=roomId==="attic";
+  /* 主房間擴建後地板格數變多（閣樓/庭院固定 8）：外殼跟著長大，
+     門、吊燈、牆面掛點靠後左牆角錨定，舊佈置不跑位 */
+  var N=roomGridSize(roomId),half=N/2;
   var wallIt=surfaceItem(roomId,"wall"),floorIt=surfaceItem(roomId,"floor");
   /* 底座下的柔和影子：整間房縮小入鏡、四周留白時，娃娃屋像放在桌面上 */
   var blobTex=canvasTex(256,256,function(ctx){
@@ -3078,16 +3084,16 @@ function buildRoomShell(roomId){
     gr.addColorStop(1,"rgba(96,66,38,0)");
     ctx.fillStyle=gr;ctx.fillRect(0,0,256,256);
   });
-  var blob=mesh3(new THREE.PlaneGeometry(15,15),
+  var blob=mesh3(new THREE.PlaneGeometry(N+7,N+7),
     new THREE.MeshBasicMaterial({map:blobTex,transparent:true,depthWrite:false}),0,-0.62,0);
   blob.rotation.x=-Math.PI/2;blob.castShadow=false;blob.receiveShadow=false;
   g.add(blob);
   /* 娃娃屋底座：木紋台座 + 深色收邊線（參考圖底座的味道） */
-  var plinth=put(g,tbox3(8.9,0.55,8.9,garden?"#8a6a4a":"#c99a68","wood",0.14,0.72),0,-0.3,0);
+  var plinth=put(g,tbox3(N+0.9,0.55,N+0.9,garden?"#8a6a4a":"#c99a68","wood",0.14,0.72),0,-0.3,0);
   plinth.castShadow=false;
-  put(g,tbox3(8.98,0.09,8.98,garden?"#6f5238":"#a87c4e","wood",0.03,0.7),0,-0.5,0)
+  put(g,tbox3(N+0.98,0.09,N+0.98,garden?"#6f5238":"#a87c4e","wood",0.03,0.7),0,-0.5,0)
     .castShadow=false;
-  put(g,tbox3(8.55,0.16,8.55,garden?"#7ab35e":"#e3c298","wood",0.06,0.8),0,-0.06,0)
+  put(g,tbox3(N+0.55,0.16,N+0.55,garden?"#7ab35e":"#e3c298","wood",0.06,0.8),0,-0.06,0)
     .castShadow=false;
   /* 地板 */
   var floorMat;
@@ -3116,7 +3122,12 @@ function buildRoomShell(roomId){
       roughness:0.62,bumpMap:R3_SOFTWARE?null:grainTex("wood"),bumpScale:0.12});
   }
   floorMat.envMapIntensity=0.55;
-  var floor=mesh3(new THREE.PlaneGeometry(8.3,8.3),floorMat,0,0.021,0);
+  /* 擴建後地板紋路密度不變：貼圖重複次數跟著格數放大，不被拉長 */
+  if(N>8&&floorMat.map){
+    floorMat.map.wrapS=floorMat.map.wrapT=THREE.RepeatWrapping;
+    floorMat.map.repeat.set(N/8,N/8);floorMat.map.needsUpdate=true;
+  }
+  var floor=mesh3(new THREE.PlaneGeometry(N+0.3,N+0.3),floorMat,0,0.021,0);
   floor.rotation.x=-Math.PI/2;floor.castShadow=false;
   g.add(floor);
   /* 牆角環境遮蔽：沿牆腳的漸層暗暈，讓房間有「角落」的深度 */
@@ -3239,42 +3250,47 @@ function buildRoomShell(roomId){
     bumpMap:R3_SOFTWARE?null:grainTex("fabric"),bumpScale:0.1});
   wallMat.envMapIntensity=0.45;
   var wallH=attic?3.1:3.55;
-  var back=mesh3(new THREE.BoxGeometry(8.55,wallH,0.24),wallMat,0,wallH/2,-4.27);
+  /* 擴建後壁紙圖案密度不變（重複次數跟著牆長放大） */
+  if(N>8){wallTex.wrapS=wallTex.wrapT=THREE.RepeatWrapping;
+    wallTex.repeat.set((N+0.55)/8.55,1);wallTex.needsUpdate=true}
+  var back=mesh3(new THREE.BoxGeometry(N+0.55,wallH,0.24),wallMat,0,wallH/2,-(half+0.27));
   back.castShadow=false;g.add(back);
   var leftTex=wallTex.clone();leftTex.needsUpdate=true;
   var leftMat=new THREE.MeshStandardMaterial({map:leftTex,roughness:0.92,
     color:new THREE.Color("#e6ded2"),bumpMap:R3_SOFTWARE?null:grainTex("fabric"),bumpScale:0.1});
   leftMat.envMapIntensity=0.45;
-  var left=mesh3(new THREE.BoxGeometry(0.24,wallH,8.55),leftMat,-4.27,wallH/2,0);
+  if(N>8){leftTex.wrapS=leftTex.wrapT=THREE.RepeatWrapping;
+    leftTex.repeat.set((N+0.55)/8.55,1);leftTex.needsUpdate=true}
+  var left=mesh3(new THREE.BoxGeometry(0.24,wallH,N+0.55),leftMat,-(half+0.27),wallH/2,0);
   left.castShadow=false;g.add(left);
   /* 腰板（護牆板）：壁紙貼滿整面牆，腰板只是蓋在下半部，
      可在牆紙選擇器拿掉（整面壁紙）或換顏色。木質椅軌跟著腰板一起顯示。 */
   var wainscot=wainscotColor(roomId);
   if(wainscot){
-    var wainsBack=put(g,tbox3(8.55,0.78,0.07,wainscot,"panel",0.02,0.85),0,0.39,-4.12);
+    var wainsBack=put(g,tbox3(N+0.55,0.78,0.07,wainscot,"panel",0.02,0.85),0,0.39,-(half+0.12));
     wainsBack.castShadow=false;
-    var wainsLeft=put(g,tbox3(0.07,0.78,8.55,wainscot,"panel",0.02,0.85),-4.12,0.39,0);
+    var wainsLeft=put(g,tbox3(0.07,0.78,N+0.55,wainscot,"panel",0.02,0.85),-(half+0.12),0.39,0);
     wainsLeft.castShadow=false;
-    put(g,tbox3(8.55,0.09,0.12,"#c99a68","wood",0.02,0.7),0,0.82,-4.1).castShadow=false;
-    put(g,tbox3(0.12,0.09,8.55,"#c99a68","wood",0.02,0.7),-4.1,0.82,0).castShadow=false;
+    put(g,tbox3(N+0.55,0.09,0.12,"#c99a68","wood",0.02,0.7),0,0.82,-(half+0.1)).castShadow=false;
+    put(g,tbox3(0.12,0.09,N+0.55,"#c99a68","wood",0.02,0.7),-(half+0.1),0.82,0).castShadow=false;
   }
-  put(g,tbox3(8.55,0.14,0.09,"#fff3dd","wood",0.02,0.8),0,0.07,-4.11).castShadow=false;
-  put(g,tbox3(0.09,0.14,8.55,"#fff3dd","wood",0.02,0.8),-4.11,0.07,0).castShadow=false;
-  put(g,tbox3(8.62,0.17,0.36,"#d9b57e","wood",0.03,0.72),0,wallH+0.02,-4.27).castShadow=false;
-  put(g,tbox3(0.36,0.17,8.62,"#d9b57e","wood",0.03,0.72),-4.27,wallH+0.02,0).castShadow=false;
-  put(g,tbox3(8.58,0.07,0.3,"#c99a68","wood",0.02,0.72),0,wallH-0.12,-4.24).castShadow=false;
-  put(g,tbox3(0.3,0.07,8.58,"#c99a68","wood",0.02,0.72),-4.24,wallH-0.12,0).castShadow=false;
+  put(g,tbox3(N+0.55,0.14,0.09,"#fff3dd","wood",0.02,0.8),0,0.07,-(half+0.11)).castShadow=false;
+  put(g,tbox3(0.09,0.14,N+0.55,"#fff3dd","wood",0.02,0.8),-(half+0.11),0.07,0).castShadow=false;
+  put(g,tbox3(N+0.62,0.17,0.36,"#d9b57e","wood",0.03,0.72),0,wallH+0.02,-(half+0.27)).castShadow=false;
+  put(g,tbox3(0.36,0.17,N+0.62,"#d9b57e","wood",0.03,0.72),-(half+0.27),wallH+0.02,0).castShadow=false;
+  put(g,tbox3(N+0.58,0.07,0.3,"#c99a68","wood",0.02,0.72),0,wallH-0.12,-(half+0.24)).castShadow=false;
+  put(g,tbox3(0.3,0.07,N+0.58,"#c99a68","wood",0.02,0.72),-(half+0.24),wallH-0.12,0).castShadow=false;
   /* 牆角 AO：地板沿牆 + 牆面底部 + 內角 */
-  aoStrip(8.3,1.05,0,0.028,-3.66,0,true,0.42);
-  aoStrip(8.3,1.05,-3.66,0.028,0,Math.PI/2,true,0.42);
-  aoStrip(8.3,0.85,0,0.42,-4.07,0,false,0.3);
-  aoStrip(8.3,0.85,-4.07,0.42,0,Math.PI/2,false,0.3);
+  aoStrip(N+0.3,1.05,0,0.028,-(half-0.34),0,true,0.42);
+  aoStrip(N+0.3,1.05,-(half-0.34),0.028,0,Math.PI/2,true,0.42);
+  aoStrip(N+0.3,0.85,0,0.42,-(half+0.07),0,false,0.3);
+  aoStrip(N+0.3,0.85,-(half+0.07),0.42,0,Math.PI/2,false,0.3);
   /* 燈串：垂墜電線 + 暖色小燈泡（參考圖牆上的那串） */
   function stringLights(y0,z0,alongX){
-    var pts=[];
+    var pts=[],span=N-0.1,swags=Math.PI*4*N/8;
     for(var i=0;i<=40;i++){
-      var t=i/40,along=-3.95+t*7.9;
-      var sag=Math.sin(t*Math.PI*4)*0.5+0.5;
+      var t=i/40,along=-span/2+t*span;
+      var sag=Math.sin(t*swags)*0.5+0.5;
       var y=y0-sag*0.17;
       pts.push(alongX?new THREE.Vector3(along,y,z0)
                       :new THREE.Vector3(z0,y,along));
@@ -3282,9 +3298,10 @@ function buildRoomShell(roomId){
     var wire=mesh3(new THREE.TubeGeometry(
       new THREE.CatmullRomCurve3(pts),64,0.012,6),m3("#8a6a4a",0.8));
     wire.castShadow=false;g.add(wire);
-    for(var bi=0;bi<17;bi++){
-      var t2=bi/16,along2=-3.85+t2*7.7;
-      var sag2=Math.sin(t2*Math.PI*4)*0.5+0.5;
+    var bulbN=Math.round(17*N/8);
+    for(var bi=0;bi<bulbN;bi++){
+      var t2=bi/(bulbN-1),along2=-(half-0.15)+t2*(N-0.3);
+      var sag2=Math.sin(t2*swags)*0.5+0.5;
       var by=y0-sag2*0.17-0.075;
       var bx=alongX?along2:z0,bz=alongX?z0:along2;
       put(g,cyl3(0.02,0.024,0.05,"#6b4f2a",8),bx,by+0.055,bz).castShadow=false;
@@ -3312,10 +3329,10 @@ function buildRoomShell(roomId){
   }else{
     /* 窗戶已改成家具（可收回/移動/換牆），陽光/月光光斑依窗戶生成；
        木門（左牆）+ 藤編吊燈維持場景的一部分 */
-    stringLights(3.32,-3.98,true);
-    stringLights(3.32,-3.98,false);
-    /* 木門 */
-    var door=new THREE.Group();door.position.set(-4.12,0,2.55);door.rotation.y=Math.PI/2;g.add(door);
+    stringLights(3.32,-(half-0.02),true);
+    stringLights(3.32,-(half-0.02),false);
+    /* 木門（靠後左牆角錨定，擴建後位置不變） */
+    var door=new THREE.Group();door.position.set(-(half+0.12),0,6.55-half);door.rotation.y=Math.PI/2;g.add(door);
     put(door,tbox3(1.14,2.38,0.09,"#fff3dd","wood",0.04,0.7),0,1.19,-0.03);
     put(door,tbox3(1.02,2.28,0.1,"#b98a5a","wood",0.05,0.72),0,1.15,0.02);
     [1.68,0.6].forEach(function(y){
@@ -3335,11 +3352,11 @@ function buildRoomShell(roomId){
       door.add(ddObj);
     }
     /* 門口地墊 */
-    var mat=put(g,cyl3(0.52,0.52,0.03,"#c9a86a",28),-3.62,0.035,2.55);
+    var mat=put(g,cyl3(0.52,0.52,0.03,"#c9a86a",28),-(half-0.38),0.035,6.55-half);
     mat.material=texMat("#c9a86a","weave",0.95);
     mat.scale.z=1.25;mat.castShadow=false;
     /* 藤編吊燈 */
-    var pendant=new THREE.Group();pendant.position.set(-1.7,0,-2.3);g.add(pendant);
+    var pendant=new THREE.Group();pendant.position.set(2.3-half,0,1.7-half);g.add(pendant);
     put(pendant,cyl3(0.02,0.02,0.74,"#8a6a4a",8),0,3.2,0);
     put(pendant,cyl3(0.07,0.1,0.08,"#b98a5a",16),0,3.56,0)
       .material=m3("#b98a5a",0.35,{metalness:0.5});
@@ -3554,7 +3571,7 @@ function buildCat3D(){
   put(bob,collar,0,0.64,0.05,Math.PI/2-0.3);
   var bell=put(bob,sph3(0.075,"#f5b84c",0.3),0,0.53,0.31);
   bell.material=m3("#f5b84c",0.28,{metalness:0.75});
-  contactShadow(cat,1.05,0.95,0.34);
+  var shadow=contactShadow(cat,1.05,0.95,0.34);
   /* 毛線球（玩耍時出現） */
   var yarn=new THREE.Group();yarn.position.set(0.52,0.14,0.42);cat.add(yarn);
   put(yarn,sph3(0.15,patchD,0.9),0,0,0);
@@ -3565,7 +3582,8 @@ function buildCat3D(){
   yarn.visible=false;
   cat.traverse(function(o){if(o.isMesh&&!(o.material&&o.material.transparent&&o.material.isMeshBasicMaterial))o.castShadow=true});
   return {group:cat,bob:bob,head:head,tail:tail,legL:legL,legR:legR,
-    armL:armL,armR:armR,eyeL:eyeL,eyeR:eyeR,earL:earL,earR:earR,yarn:yarn,body:body};
+    armL:armL,armR:armR,eyeL:eyeL,eyeR:eyeR,earL:earL,earR:earR,yarn:yarn,body:body,
+    shadow:shadow};
 }
 function bowl3D(x,z,body,rim,isFood){
   var g=new THREE.Group();g.position.set(x,0,z);
@@ -3584,17 +3602,20 @@ function bowl3D(x,z,body,rim,isFood){
 }
 
 /* ---- 3D 場景啟動 / 互動 / 動畫迴圈 ---- */
-function gridToWorld(gx,gy){return {x:gx-4,z:gy-4}}
+function gridToWorld(gx,gy){
+  var half=roomGridSize(ui.gameRoom)/2;
+  return {x:gx-half,z:gy-half};
+}
 /* 取景距離：依舞台比例算出能看見房間全貌的鏡頭距離，
    底座四角與牆頂都入鏡，四周各留約 7% 空白，不再被畫面裁切 */
 function roomFrameRadius(aspect,roomId,az,pol,target){
-  var pts=[],i,j;
+  var pts=[],i,j,half=roomGridSize(roomId)/2,edge=half+0.45,wallTop=half+0.39;
   for(i=0;i<2;i++)for(j=0;j<2;j++){
-    var cx=i?4.45:-4.45,cz=j?4.45:-4.45;
+    var cx=i?edge:-edge,cz=j?edge:-edge;
     pts.push([cx,-0.58,cz],[cx,0,cz]);
   }
-  pts.push([-4.39,3.65,-4.39],[4.39,3.65,-4.39],
-           [-4.39,3.65,4.39],[-4.39,0,4.39],[4.39,0,-4.39]);
+  pts.push([-wallTop,3.65,-wallTop],[wallTop,3.65,-wallTop],
+           [-wallTop,3.65,wallTop],[-wallTop,0,wallTop],[wallTop,0,-wallTop]);
   if(roomId==="attic") /* 斜屋頂比牆更高、更外擴 */
     pts.push([-5.0,5.0,-4.35],[-5.0,5.0,4.35],
              [-4.35,4.65,-4.95],[4.35,4.65,-4.95]);
@@ -3693,9 +3714,10 @@ function initRoom3D(host){
   sun.position.set(8.5,11,2.5);
   sun.castShadow=true;
   sun.shadow.mapSize.set(R3_SOFTWARE?1024:1536,R3_SOFTWARE?1024:1536);
-  sun.shadow.camera.left=-8;sun.shadow.camera.right=8;
-  sun.shadow.camera.top=8;sun.shadow.camera.bottom=-8;
-  sun.shadow.camera.near=2;sun.shadow.camera.far=34;
+  var shadowHalf=roomGridSize(roomId)/2+4;
+  sun.shadow.camera.left=-shadowHalf;sun.shadow.camera.right=shadowHalf;
+  sun.shadow.camera.top=shadowHalf;sun.shadow.camera.bottom=-shadowHalf;
+  sun.shadow.camera.near=2;sun.shadow.camera.far=34+roomGridSize(roomId)-8;
   sun.shadow.bias=-0.0003;sun.shadow.normalBias=0.025;
   scene.add(sun);
   var fill=new THREE.DirectionalLight(0xdcecfb,0.42);
@@ -3717,7 +3739,7 @@ function initRoom3D(host){
       skyTexs:[],patches:[],celestial:null},
     daylightInfo:null,daylightAt:0,
     reduced:!!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches),
-    lastTs:performance.now(),catYaw:0.5,catBaseY:0,blinkAt:0};
+    lastTs:performance.now(),catYaw:0.5,catBaseY:0,catLie:0,blinkAt:0};
   var savedCam=savedRoomCams[roomId];
   if(savedCam){
     R3.az=savedCam.az;R3.azT=savedCam.azT;
@@ -3730,8 +3752,9 @@ function initRoom3D(host){
   }
   scene.add(buildRoomShell(roomId));
   /* 食物 / 水碗 */
-  var fb=gridToWorld(FOOD_BOWL[0],FOOD_BOWL[1]);
-  var wb=gridToWorld(WATER_BOWL[0],WATER_BOWL[1]);
+  var foodBowl=bowlPos("food"),waterBowl=bowlPos("water");
+  var fb=gridToWorld(foodBowl[0],foodBowl[1]);
+  var wb=gridToWorld(waterBowl[0],waterBowl[1]);
   var fbObj=bowl3D(fb.x,fb.z,"#ef6a8a","#ffd9e4",true);fbObj.scale.setScalar(0.88);scene.add(fbObj);
   var wbObj=bowl3D(wb.x,wb.z,"#7fc4e8","#bfe6f7",false);wbObj.scale.setScalar(0.88);scene.add(wbObj);
   contactShadow(fbObj,0.85,0.85,0.3);
@@ -3760,10 +3783,11 @@ function initRoom3D(host){
   updateSelRing();
   /* 漂浮微塵 */
   var moteCount=90,motePos=new Float32Array(moteCount*3);
+  var moteHalf=roomGridSize(roomId)/2-0.2;
   for(var mi=0;mi<moteCount;mi++){
-    motePos[mi*3]=-3.8+Math.random()*7.6;
+    motePos[mi*3]=-moteHalf+Math.random()*moteHalf*2;
     motePos[mi*3+1]=0.4+Math.random()*2.8;
-    motePos[mi*3+2]=-3.8+Math.random()*7.6;
+    motePos[mi*3+2]=-moteHalf+Math.random()*moteHalf*2;
   }
   var moteGeo=new THREE.BufferGeometry();
   moteGeo.setAttribute("position",new THREE.BufferAttribute(motePos,3));
@@ -3831,8 +3855,9 @@ function syncPlacedObj3D(obj,it,entry){
   if(it.cat==="wall"){
     var s=wallSlotWorld(entry.wall||0,entry.slot||0);
     obj.position.set(s.x,it.arch==="chandelier"?2.45:s.y,s.z);
-    if(it.arch==="chandelier")obj.position.z=(entry.wall||0)?s.z:-1.6;
-    if(it.arch==="chandelier"&&(entry.wall||0))obj.position.x=-1.6;
+    var chandOff=-(roomGridSize(ui.gameRoom)/2-2.4);
+    if(it.arch==="chandelier")obj.position.z=(entry.wall||0)?s.z:chandOff;
+    if(it.arch==="chandelier"&&(entry.wall||0))obj.position.x=chandOff;
     obj.rotation.y=it.arch==="chandelier"?0:s.ry;
   }else{
     var sz=effSize(it,entry);
@@ -3898,9 +3923,10 @@ function panCamBy(dx,dy){
   var up=new THREE.Vector3().crossVectors(right,fwd);
   R3.targetT.addScaledVector(right,-dx*wpp);
   R3.targetT.addScaledVector(up,dy*wpp);
-  R3.targetT.x=Math.max(-4.2,Math.min(4.2,R3.targetT.x));
+  var panLim=roomGridSize(R3.roomId)/2+0.2;
+  R3.targetT.x=Math.max(-panLim,Math.min(panLim,R3.targetT.x));
   R3.targetT.y=Math.max(0.1,Math.min(3.4,R3.targetT.y));
-  R3.targetT.z=Math.max(-4.2,Math.min(4.2,R3.targetT.z));
+  R3.targetT.z=Math.max(-panLim,Math.min(panLim,R3.targetT.z));
   /* 平移要跟手：直接到位，不等緩動（緩動只用在按 ⌂ 回正時） */
   R3.target.copy(R3.targetT);
   R3.userPan=true;
@@ -4046,9 +4072,10 @@ function bindRoom3DPointer(canvas){
           var pit=gameItem(p.id);
           return pit&&pit.cat==="wall"&&(p.wall||0)===best.wall&&(p.slot||0)===best.slot;
         });
+        var chandOff2=-(roomGridSize(R3.roomId)/2-2.4);
         drag.obj.position.set(best.pos.x,it.arch==="chandelier"?2.45:best.pos.y,
-          it.arch==="chandelier"?(best.wall?best.pos.z:-1.6):best.pos.z);
-        if(it.arch==="chandelier"&&best.wall)drag.obj.position.x=-1.6;
+          it.arch==="chandelier"?(best.wall?best.pos.z:chandOff2):best.pos.z);
+        if(it.arch==="chandelier"&&best.wall)drag.obj.position.x=chandOff2;
         drag.obj.rotation.y=it.arch==="chandelier"?0:best.pos.ry;
       }else{
         var sz=effSize(it,drag.entry);
@@ -4056,9 +4083,10 @@ function bindRoom3DPointer(canvas){
         var plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
         var hit=new THREE.Vector3();
         if(ray.ray.intersectPlane(plane,hit)){
-          var gx=Math.round(hit.x+4-sz.fw/2),gy=Math.round(hit.z+4-sz.fd/2);
-          gx=Math.max(0,Math.min(8-sz.fw,gx));
-          gy=Math.max(0,Math.min(8-sz.fd,gy));
+          var roomN=roomGridSize(R3.roomId),halfN=roomN/2;
+          var gx=Math.round(hit.x+halfN-sz.fw/2),gy=Math.round(hit.z+halfN-sz.fd/2);
+          gx=Math.max(0,Math.min(roomN-sz.fw,gx));
+          gy=Math.max(0,Math.min(roomN-sz.fd,gy));
           drag.cand={x:gx,y:gy};
           drag.valid=canPlaceAt(R3.roomId,it,gx,gy,drag.uid,sz);
           var w=gridToWorld(gx+sz.fw/2,gy+sz.fd/2);
@@ -4146,9 +4174,14 @@ function syncCat3D(dt,ts){
     var dx=catState.tx-catState.x,dz=catState.ty-catState.y;
     if(Math.hypot(dx,dz)>0.05)wantYaw=Math.atan2(dx,dz);
   }else if(mode==="eat"){
-    wantYaw=Math.atan2(FOOD_BOWL[0]-catState.x,FOOD_BOWL[1]-catState.y);
+    var eatBowl=bowlPos("food");
+    wantYaw=Math.atan2(eatBowl[0]-catState.x,eatBowl[1]-catState.y);
   }else if(mode==="drink"){
-    wantYaw=Math.atan2(WATER_BOWL[0]-catState.x,WATER_BOWL[1]-catState.y);
+    var drinkBowl=bowlPos("water");
+    wantYaw=Math.atan2(drinkBowl[0]-catState.x,drinkBowl[1]-catState.y);
+  }else if(mode==="sleep"){
+    /* 睡著就不跟著鏡頭轉：在床上沿床的長邊躺，地板上朝躺下當下的方向 */
+    if(catState.sleepYaw!=null)wantYaw=catState.sleepYaw;
   }else if(mode==="pet"||mode==="play"||mode==="sit"){
     wantYaw=R3.az+0.12;
   }
@@ -4159,6 +4192,12 @@ function syncCat3D(dt,ts){
   cat.group.rotation.y=R3.catYaw;
   /* 動作 */
   var t=ts/1000;
+  /* 躺下程度：睡覺時慢慢側躺蜷起來，醒來再慢慢坐起（0=站/坐，1=躺平） */
+  if(R3.catLie===undefined)R3.catLie=0;
+  var lieTarget=mode==="sleep"?1:0;
+  R3.catLie+=(lieTarget-R3.catLie)*Math.min(1,dt*(R3.reduced?30:2.4)+0.008);
+  if(Math.abs(R3.catLie-lieTarget)<0.002)R3.catLie=lieTarget;
+  var lie=R3.catLie*R3.catLie*(3-2*R3.catLie); /* smoothstep，躺下/起身兩頭都緩 */
   var bobY=0,headRx=0,headRz=0,legSwing=0,armSwing=0;
   cat.yarn.visible=mode==="play";
   if(R3.bowls){
@@ -4173,7 +4212,8 @@ function syncCat3D(dt,ts){
     headRz=Math.sin(t*11)*0.045;
   }else if(mode==="sleep"){
     bobY=Math.sin(t*1.7)*0.012;
-    headRx=0.34;headRz=0.12;
+    headRx=0.34-0.52*lie; /* 躺平後臉微微朝上，睡顏看得見 */
+    headRz=0.12-0.3*lie;  /* 頭枕在側邊，不跟著身體完全側過去 */
   }else if(mode==="eat"||mode==="drink"){
     var dip=Math.max(0,Math.sin(t*3.4));
     headRx=0.18+dip*0.42;
@@ -4189,12 +4229,23 @@ function syncCat3D(dt,ts){
     bobY=Math.sin(t*2.1)*0.014;
     headRz=Math.sin(t*0.9)*0.05;
   }
-  cat.bob.position.y=bobY;
-  cat.bob.rotation.z=mode==="walk"?Math.sin(t*11)*0.035:0;
+  /* 側躺：整隻往右邊倒下，身體往反方向挪一點，躺平後還在原地中央；
+     抬高一點讓身體貼著床面而不是陷進去，再壓扁一點像陷進軟床裡 */
+  cat.bob.position.x=lie*0.48;
+  cat.bob.position.y=bobY*(1-lie)+lie*(0.32+Math.sin(t*1.7)*0.01);
+  cat.bob.rotation.z=(mode==="walk"?Math.sin(t*11)*0.035:0)*(1-lie)+lie*1.3;
+  cat.bob.scale.set(1-0.06*lie,1,1);
+  if(cat.shadow){
+    cat.shadow.scale.set(1+0.55*lie,1-0.08*lie,1);
+    cat.shadow.position.x=-0.14*lie;
+  }
+  /* 睡著時肚肚跟著呼吸輕輕起伏 */
+  var breathe=mode==="sleep"?1+Math.sin(t*1.7)*0.028*lie:1;
+  cat.body.scale.set(1.02*breathe,1.06,0.92*breathe);
   cat.head.rotation.x+=(headRx-cat.head.rotation.x)*Math.min(1,dt*8+0.05);
   cat.head.rotation.z=headRz;
-  cat.legL.rotation.x=legSwing;
-  cat.legR.rotation.x=-legSwing;
+  cat.legL.rotation.x=legSwing*(1-lie)-0.5*lie;  /* 腳腳蜷起來 */
+  cat.legR.rotation.x=-legSwing*(1-lie)-0.72*lie;
   if(mode==="play"){
     cat.armR.rotation.x=-2.1+Math.sin(t*13)*0.65;
     cat.armR.rotation.z=-0.4;
@@ -4202,15 +4253,16 @@ function syncCat3D(dt,ts){
     cat.yarn.position.y=0.14+Math.abs(Math.sin(t*6.5))*0.1;
     cat.yarn.rotation.x=t*2.4;
   }else{
-    cat.armL.rotation.x=-armSwing;
-    cat.armR.rotation.x=armSwing;
+    cat.armL.rotation.x=-armSwing*(1-lie)-0.85*lie; /* 手手收在胸前 */
+    cat.armR.rotation.x=armSwing*(1-lie)-1.2*lie;   /* 上面的手手搭過來 */
     cat.armL.rotation.z=0.32;
     cat.armR.rotation.z=-0.32;
   }
-  cat.tail.rotation.y=Math.sin(t*(mode==="walk"?5.5:2.2))*0.24;
+  cat.tail.rotation.y=Math.sin(t*(mode==="walk"?5.5:2.2))*0.24*(1-0.75*lie);
   cat.tail.rotation.x=mode==="sleep"?0.22:Math.sin(t*1.8)*0.06;
-  cat.earL.rotation.x=mode==="sleep"?0.35:0;
-  cat.earR.rotation.x=mode==="sleep"?0.35:0;
+  cat.tail.rotation.z=-0.55*lie; /* 尾巴捲回身邊 */
+  cat.earL.rotation.x=0.35*lie;
+  cat.earR.rotation.x=0.35*lie;
   /* 眨眼 / 閉眼 */
   var eyeScale=1;
   if(mode==="sleep")eyeScale=0.1;
@@ -4228,7 +4280,10 @@ function syncCat3D(dt,ts){
     bubble.style.display=show?"flex":"none";
     if(show){
       if(bubble.textContent!==catState.bubble)bubble.textContent=catState.bubble;
-      var headPos=new THREE.Vector3(w.x,R3.catBaseY+1.78,w.z).project(R3.camera);
+      var headPos=new THREE.Vector3(
+        w.x-Math.cos(R3.catYaw)*0.44*lie,
+        R3.catBaseY+1.78-1.02*lie,
+        w.z+Math.sin(R3.catYaw)*0.44*lie).project(R3.camera);
       var host=R3.host;
       bubble.style.left=((headPos.x*0.5+0.5)*host.clientWidth)+"px";
       bubble.style.top=((-headPos.y*0.5+0.5)*host.clientHeight)+"px";

@@ -142,7 +142,7 @@ var ui={
   chartMonth:currentPeriodKey(),chartKind:"expense",chartMode:"month",chartYear:+currentPeriodKey().slice(0,4),
   chartLevel:"parent",chartDrills:{},
   gameTab:"room",gameRoom:"main",gameTheme:-1,gameCat:"all",gameSearch:"",
-  gameShopPage:"menu",gameShopFilter:"theme",
+  gameShopPage:"menu",
   gameShopLimit:60,gameCatalogTheme:0,gameSel:null,gameEdit:false,radialPos:null,gameSpeech:null,
   accountEdit:false,accountDetail:null,accountMonth:null,loanPerson:null,loanPlanId:null,
   investAccountId:null,investSymbol:null
