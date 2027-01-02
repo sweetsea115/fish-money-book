@@ -628,6 +628,9 @@ function handleClick(ev){
       if(!popNav()){ui.accountDetail=null;ui.accountMonth=null;render()}
       break;
     case "account-month":ui.accountMonth=el.getAttribute("data-v");render();break;
+    case "account-month-shift":
+      ui.accountMonth=addMonths(ui.accountMonth||currentPeriodKey(),+el.getAttribute("data-n"));
+      render({keepScroll:true});break;
     case "account-month-back":ui.accountMonth=null;render();break;
     case "loan-new-account":
       openAccountEditor(null,{type:"loan",name:"信用"});break;

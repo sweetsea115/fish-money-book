@@ -164,8 +164,8 @@ h1 .hint-btn,h2 .hint-btn,h3 .hint-btn{margin-left:2px}
 .acc-sub .val{font-size:1rem;margin-top:2px}
 @media(max-width:640px){.acc-net{padding:11px 10px}.acc-net .val{font-size:.95rem}
   .acc-sub .sumcard{padding:9px 10px}.acc-sub .val{font-size:.86rem}}
-/* 帳戶月份明細上方三個合計 block：收支合計／轉帳合計／合計，下面小字拆明細 */
-.acc-period{font-weight:900;margin:2px 2px 8px}
+/* 帳戶月份明細上方三個合計 block：收支合計／轉帳合計／合計，下面小字拆明細；
+   月份標題用跟圖表相同的 .monthbar，‹ › 切前後月 */
 .acc-blocks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
 .acc-blocks .sumcard{padding:11px 12px}
 .acc-blocks .lab{flex-wrap:wrap;gap:0;line-height:1.35}

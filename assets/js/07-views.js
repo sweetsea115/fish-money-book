@@ -719,7 +719,9 @@ function viewAccountDetail(acc){
   });
   function signedNum(v){return (v>0?"+":v<0?"-":"")+fmtNum(Math.abs(v),acc.currency)}
   var months=monthsAsc.slice().reverse();
-  var selMonth=ui.accountMonth?months.filter(function(m){return m.ym===ui.accountMonth})[0]:null;
+  /* 進某月後可用 ‹ › 切前後月；切到沒有紀錄的月份也停在明細頁，合計歸零 */
+  var selMonth=ui.accountMonth?(months.filter(function(m){return m.ym===ui.accountMonth})[0]||
+    {ym:ui.accountMonth,inc:0,exp:0,net:0,tin:0,tout:0,tnet:0,total:0,count:0}):null;
   var title='<h1 class="viewtitle">'+
     (selMonth
       ?'<button class="btn ghost sm" data-action="account-month-back" style="margin-left:0" aria-label="回到每月結餘">'+icon("chevronLeft")+' 每月</button>'
@@ -747,8 +749,13 @@ function viewAccountDetail(acc){
         groups[date].map(function(t){return accountTxRow(t,acc,balAfter[t.id])}).join("")+"</div>";
     }).join("");
     var earliest=months.length?months[months.length-1].ym:null;
+    var accMonthTitle=esc((+selMonth.ym.slice(0,4))+" 年 "+(+selMonth.ym.slice(5))+" 月")+
+      (selMonth.ym===curPk?"（本期）":"")+
+      (isCalendarMonthPeriod()?"":'<span class="mtitle-range num">（'+esc(periodRangeLabel(selMonth.ym))+"）</span>");
     return title+
-    '<div class="acc-period">'+esc(periodLabel(selMonth.ym))+"</div>"+
+    '<div class="monthbar card" style="padding:10px 14px"><button class="iconbtn" data-action="account-month-shift" data-n="-1" aria-label="上個月">'+icon("chevronLeft")+'</button>'+
+      '<div class="mtitle num">'+accMonthTitle+"</div>"+
+      '<button class="iconbtn" data-action="account-month-shift" data-n="1" aria-label="下個月">'+icon("chevronRight")+"</button></div>"+
     '<div class="acc-blocks">'+
       '<div class="sumcard"><div class="lab">收支合計<span class="lab-note">（不含轉帳）</span></div>'+
         '<div class="val num '+(selMonth.net>0?"pos":selMonth.net<0?"neg":"")+'">'+esc(signedNum(selMonth.net))+"</div>"+

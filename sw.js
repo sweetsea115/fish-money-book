@@ -4,7 +4,7 @@
    Google Drive／登入／匯率 API 不攔截、不進快取。
    改版時把 CACHE 版本號 +1，舊快取會在 activate 時清掉。 */
 "use strict";
-const CACHE = "fish-money-book-v27";
+const CACHE = "fish-money-book-v28";
 const PRECACHE = [
   "./",
   "index.html",
