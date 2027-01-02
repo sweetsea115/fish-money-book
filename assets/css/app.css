@@ -164,6 +164,21 @@ h1 .hint-btn,h2 .hint-btn,h3 .hint-btn{margin-left:2px}
 .acc-sub .val{font-size:1rem;margin-top:2px}
 @media(max-width:640px){.acc-net{padding:11px 10px}.acc-net .val{font-size:.95rem}
   .acc-sub .sumcard{padding:9px 10px}.acc-sub .val{font-size:.86rem}}
+/* 帳戶月份明細上方三個合計 block：收支合計／轉帳合計／合計，下面小字拆明細 */
+.acc-period{font-weight:900;margin:2px 2px 8px}
+.acc-blocks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.acc-blocks .sumcard{padding:11px 12px}
+.acc-blocks .lab{flex-wrap:wrap;gap:0;line-height:1.35}
+.acc-blocks .lab-note{font-size:.88em;opacity:.8}
+.acc-blocks .val{font-size:1.08rem}
+.acc-block-sub{margin-top:5px;font-size:.74rem;line-height:1.6;color:var(--muted)}
+.acc-block-sub span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc-blocks .hero .acc-block-sub{color:rgba(255,255,255,.85)}
+@media(max-width:640px){.acc-blocks{gap:7px}
+  .acc-blocks .sumcard{padding:9px 8px}
+  .acc-blocks .lab{font-size:.72rem;min-height:2.7em;align-content:flex-start}
+  .acc-blocks .val{font-size:.86rem}
+  .acc-block-sub{font-size:.68rem}}
 .viewtitle .title-actions{margin-left:auto;display:flex;gap:8px;flex:none}
 .viewtitle .title-actions .btn{margin-left:0}
 

@@ -673,7 +673,7 @@ function accountTxRow(t,acc,balAfter){
     '<span class="ta"><b class="num '+(d>0?"pos":d<0?"neg":"")+'">'+(d>0?"+":d<0?"-":"")+
     esc(fmtMoney(Math.abs(d),acc.currency))+"</b>"+balNote+orig+"</span></button>");
 }
-/* 非編輯模式點帳戶：先看每月收支與月底結餘，點月份再看明細 */
+/* 非編輯模式點帳戶：先看每月合計，點月份再看明細與三個合計 block */
 function viewAccountDetail(acc){
   var bal=accountBalance(acc);
   var list=sortedTx(state.transactions.filter(function(t){
@@ -692,26 +692,32 @@ function viewAccountDetail(acc){
     '<span class="ta"><b class="num '+(opening>0?"pos":"neg")+'">'+(opening>0?"+":"-")+
     esc(fmtMoney(Math.abs(opening),acc.currency))+'</b><span class="bal num">餘額 '+
     esc(fmtMoney(opening,acc.currency))+"</span></span></div>":"";
-  /* 依期別（月開始日）彙總每月收入／支出（含轉帳進出）與月底結餘 */
+  /* 依期別（月開始日）彙總每月三個合計：
+     收支合計＝收入－支出（不含轉帳）；轉帳合計＝轉入－轉出（不含收支，
+     type==="transfer"，含信用借還、旅遊結算等轉帳明細）；
+     合計＝收支合計＋轉帳合計，也就是這個月帳戶實際增減。 */
   var byPeriod={};
   list.forEach(function(t){
     var pk=periodKeyOfDate(t.date);
-    var b=byPeriod[pk]||(byPeriod[pk]={ym:pk,inc:0,exp:0,count:0});
+    var b=byPeriod[pk]||(byPeriod[pk]={ym:pk,inc:0,exp:0,tin:0,tout:0,count:0});
     var d=accountTxDelta(t,acc);
-    if(d>0)b.inc+=d;else b.exp-=d;
+    if(t.type==="transfer"){
+      if(d>0)b.tin+=d;else b.tout-=d;
+    }else{
+      if(d>0)b.inc+=d;else b.exp-=d;
+    }
     b.count++;
   });
   var curPk=currentPeriodKey();
-  if(list.length&&!byPeriod[curPk])byPeriod[curPk]={ym:curPk,inc:0,exp:0,count:0};
-  /* 月底結餘由舊到新累加各期淨額（byPeriod 含全部有紀錄的期別），
-     不再每個月重掃全部紀錄 */
-  var runningBal=opening;
+  if(list.length&&!byPeriod[curPk])byPeriod[curPk]={ym:curPk,inc:0,exp:0,tin:0,tout:0,count:0};
   var monthsAsc=Object.keys(byPeriod).sort().map(function(pk){
     var b=byPeriod[pk];
-    runningBal=round2(runningBal+b.inc-b.exp);
-    b.inc=round2(b.inc);b.exp=round2(b.exp);b.endBal=runningBal;
+    b.inc=round2(b.inc);b.exp=round2(b.exp);b.net=round2(b.inc-b.exp);
+    b.tin=round2(b.tin);b.tout=round2(b.tout);b.tnet=round2(b.tin-b.tout);
+    b.total=round2(b.net+b.tnet);
     return b;
   });
+  function signedNum(v){return (v>0?"+":v<0?"-":"")+fmtNum(Math.abs(v),acc.currency)}
   var months=monthsAsc.slice().reverse();
   var selMonth=ui.accountMonth?months.filter(function(m){return m.ym===ui.accountMonth})[0]:null;
   var title='<h1 class="viewtitle">'+
@@ -731,6 +737,7 @@ function viewAccountDetail(acc){
     var body=order.map(function(date){
       var inc=0,exp=0;
       groups[date].forEach(function(t){
+        if(t.type==="transfer")return;
         var d=accountTxDelta(t,acc);
         if(d>0)inc+=d;else exp-=d;
       });
@@ -741,11 +748,20 @@ function viewAccountDetail(acc){
     }).join("");
     var earliest=months.length?months[months.length-1].ym:null;
     return title+
-    '<div class="sumcard hero acc-net"><div class="lab">'+esc(periodLabel(selMonth.ym))+' · 月底結餘</div>'+
-      '<div class="val num">'+esc(fmtMoney(selMonth.endBal,acc.currency))+"</div></div>"+
-    '<div class="acc-sub">'+
-      '<div class="sumcard"><div class="lab">收入（含轉入）</div><div class="val num pos">+'+esc(fmtNum(selMonth.inc,acc.currency))+"</div></div>"+
-      '<div class="sumcard"><div class="lab">支出（含轉出）</div><div class="val num neg">-'+esc(fmtNum(selMonth.exp,acc.currency))+"</div></div></div>"+
+    '<div class="acc-period">'+esc(periodLabel(selMonth.ym))+"</div>"+
+    '<div class="acc-blocks">'+
+      '<div class="sumcard"><div class="lab">收支合計<span class="lab-note">（不含轉帳）</span></div>'+
+        '<div class="val num '+(selMonth.net>0?"pos":selMonth.net<0?"neg":"")+'">'+esc(signedNum(selMonth.net))+"</div>"+
+        '<div class="acc-block-sub"><span class="pos">收入 +'+esc(fmtNum(selMonth.inc,acc.currency))+"</span>"+
+        '<span class="neg">支出 -'+esc(fmtNum(selMonth.exp,acc.currency))+"</span></div></div>"+
+      '<div class="sumcard"><div class="lab">轉帳合計<span class="lab-note">（不含收支）</span></div>'+
+        '<div class="val num '+(selMonth.tnet>0?"pos":selMonth.tnet<0?"neg":"")+'">'+esc(signedNum(selMonth.tnet))+"</div>"+
+        '<div class="acc-block-sub"><span class="pos">轉入 +'+esc(fmtNum(selMonth.tin,acc.currency))+"</span>"+
+        '<span class="neg">轉出 -'+esc(fmtNum(selMonth.tout,acc.currency))+"</span></div></div>"+
+      '<div class="sumcard hero"><div class="lab">合計</div>'+
+        '<div class="val num">'+esc(signedNum(selMonth.total))+"</div>"+
+        '<div class="acc-block-sub"><span>收支 '+esc(signedNum(selMonth.net))+"</span>"+
+        '<span>轉帳 '+esc(signedNum(selMonth.tnet))+"</span></div></div></div>"+
 
     '<section class="card">'+(body||'<div class="empty"><span class="big">'+icon("fish")+'</span>這個月還沒有紀錄</div>')+
       (selMonth.ym===earliest?openingRow:"")+"</section>";
@@ -755,9 +771,10 @@ function viewAccountDetail(acc){
       '" aria-label="查看 '+esc(periodLabel(m.ym))+' 明細">'+
       '<span class="grow"><span class="mt'+(m.ym>curPk?" mf":"")+'">'+esc(periodLabel(m.ym))+(m.ym===curPk?"（本期）":"")+"</span>"+
       '<span class="ms"><span class="pos">收入 +'+esc(fmtNum(m.inc,acc.currency))+'</span> · '+
-      '<span class="neg">支出 -'+esc(fmtNum(m.exp,acc.currency))+"</span> · "+m.count+" 筆</span></span>"+
-      '<span class="mend"><span class="lab">月底結餘</span><b class="num '+(m.endBal<0?"neg":"")+'">'+
-      esc(fmtMoney(m.endBal,acc.currency))+"</b></span>"+
+      '<span class="neg">支出 -'+esc(fmtNum(m.exp,acc.currency))+'</span> · 轉帳合計 '+
+      esc(signedNum(m.tnet))+" · "+m.count+" 筆</span></span>"+
+      '<span class="mend"><span class="lab">合計</span><b class="num '+(m.total>0?"pos":m.total<0?"neg":"")+'">'+
+      esc(signedNum(m.total))+"</b></span>"+
       '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+icon("chevronRight")+'</span></button>';
   }).join("");
   return title+
