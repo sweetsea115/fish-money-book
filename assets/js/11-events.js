@@ -1084,6 +1084,22 @@ document.addEventListener("change",function(ev){
   }else if(el.getAttribute&&el.getAttribute("data-change")==="rec-toggle"){
     var r=state.recurring.filter(function(x){return x.id===el.getAttribute("data-id")})[0];
     if(r){r.active=el.checked;commit();toast(r.active?"週期收支已啟用":"週期收支已暫停")}
+  }else if(el.getAttribute&&el.getAttribute("data-change")==="auto-fullscreen-toggle"){
+    state.settings.autoFullscreen=!!el.checked;
+    commit({keepScroll:true});
+    if(el.checked){
+      if(!fullscreenSupported()&&!isFullscreenNow())
+        toast("這個瀏覽器不支援全螢幕（iPhone Safari 就是這樣），請改用加入主畫面 📲");
+      else{
+        /* 這次開啟也算：下一次點按就進全螢幕，先讓使用者試到效果 */
+        autoFullscreenDone=false;
+        armAutoFullscreen();
+        toast("已開啟自動全螢幕：點按畫面任何處就會進入全螢幕 ✨");
+      }
+    }else{
+      disarmAutoFullscreen();
+      toast("已關閉自動全螢幕");
+    }
   }else if(el.getAttribute&&el.getAttribute("data-change")==="auto-prices-toggle"){
     state.settings.autoStockPrices=!!el.checked;
     if(el.checked&&autoPriceDataReady()){
@@ -1121,11 +1137,27 @@ document.addEventListener("change",function(ev){
   }else if(el.id==="csvImportFile"&&el.files&&el.files[0]){
     handleCsvImportFile(el.files[0]);
     el.value="";
+  }else if(el.classList&&el.classList.contains("csv-acc-map")&&csvImportCtx){
+    /* 選建立新帳戶才顯示類型選擇；選擇先存回 ctx，切帳本重繪不遺失 */
+    var accIdx=el.getAttribute("data-idx");
+    var accSrc=csvImportCtx.accounts[+accIdx];
+    if(accSrc)accSrc.defaultTarget=el.value;
+    var typeWrap=document.querySelector(
+      '.imp-acc-type-wrap[data-idx="'+accIdx+'"]');
+    if(typeWrap){
+      typeWrap.style.display=el.value==="new"?"":"none";
+      var controls=typeWrap.parentNode;
+      if(controls&&controls.classList)
+        controls.classList.toggle("no-type",el.value!=="new");
+    }
+  }else if(el.classList&&el.classList.contains("csv-acc-type")&&csvImportCtx){
+    var typeSrc=csvImportCtx.accounts[+el.getAttribute("data-idx")];
+    if(typeSrc&&ACCOUNT_TYPES[el.value])typeSrc.newType=el.value;
+  }else if(el.classList&&el.classList.contains("csv-cat-map")&&csvImportCtx){
+    var catItem=(csvImportCtx.catMaps||[])[+el.getAttribute("data-idx")];
+    if(catItem)catItem.choice=el.value;
   }else if(el.id==="csvLedger"&&csvImportCtx){
-    $$(".csv-acc-map").forEach(function(sel){
-      var src=csvImportCtx.accounts[+sel.getAttribute("data-idx")];
-      if(src)src.defaultTarget=sel.value;
-    });
+    syncCsvImportChoices();
     csvImportCtx.skipDup=!!($("#csvSkipDup")||{}).checked;
     csvImportCtx.parentTag=!!($("#csvParentTag")||{}).checked;
     csvImportCtx.ledgerId=el.value;
@@ -1282,6 +1314,8 @@ document.addEventListener("visibilitychange",function(){
   try{saveLocal()}catch(e){}
   try{restartIntervalTimer()}catch(e){}
   render();
+  /* 開啟時自動全螢幕：先掛好，第一次點按畫面才進（瀏覽器手勢限制） */
+  try{armAutoFullscreen()}catch(e){}
   try{restoreFromIDB()}catch(e){}
   try{fetchAutoStockPrices()}catch(e){}
   if(navigator.storage&&navigator.storage.persist){

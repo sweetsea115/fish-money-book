@@ -505,7 +505,14 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:7px;p
 .imp-acc{display:grid;grid-template-columns:1fr;gap:6px;padding:10px 2px;border-bottom:1px dashed var(--line)}
 .imp-acc:last-child{border-bottom:0}
 .imp-acc select{width:100%;min-width:0;border:1.5px solid var(--line);background:var(--surface2);border-radius:11px;padding:9px 10px;font-weight:700;height:46px}
-@media(min-width:560px){.imp-acc{grid-template-columns:1fr 1.2fr;align-items:center}}
+.imp-acc-controls{display:grid;grid-template-columns:1fr;gap:6px;min-width:0}
+.imp-acc-type-wrap{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px;min-width:0}
+.imp-acc-type-wrap label{white-space:nowrap;font-weight:700}
+@media(min-width:480px){
+  .imp-acc-controls{grid-template-columns:1.35fr 1fr}
+  .imp-acc-controls.no-type{grid-template-columns:1fr}
+}
+@media(min-width:560px){.imp-cat{grid-template-columns:1fr 1.2fr;align-items:center}}
 .imp-sample{font-size:.86rem}
 .imp-sample .row{padding:7px 2px;border-bottom:1px dashed var(--line)}
 .imp-sample .row:last-child{border-bottom:0}

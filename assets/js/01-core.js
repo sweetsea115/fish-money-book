@@ -243,12 +243,15 @@ function applyAppTheme(){
     root.style.setProperty(THEME_CSS_VARS[k],info.palette[k]);
   });
   root.style.colorScheme=info.dark?"dark":"light";
-  /* 手機瀏覽器/主畫面 App 的外框顏色跟著主題底色走（淺色/深色都用 bg）。
-     不要用主色 teal：三星瀏覽器會拿 theme-color 染下方工具列/系統導覽列，
-     淺色模式用招牌紫就會在畫面底下多出一條紫色（空間版沒有瀏覽器外框所以看不到）。 */
+  /* 手機瀏覽器/主畫面 App 的外框顏色跟下方導覽列同色（surface），
+     不要用主色 teal、也不要用頁面底色 bg：三星瀏覽器會拿 theme-color
+     染下方工具列/系統導覽列，用招牌紫或帶紫的 bg 都會在畫面底下
+     多出一條紫色；跟貼著底邊的導覽列同色就看不出接縫。
+     （空間版沒有瀏覽器外框所以看不到；主畫面舊捷徑記住的是加入
+     當時的顏色，要刪掉重新加入才會換新色。） */
   var metas=document.querySelectorAll('meta[name="theme-color"]');
   metas.forEach(function(m){
-    m.setAttribute("content",info.palette.bg);
+    m.setAttribute("content",info.palette.surface);
   });
   return info;
 }
@@ -498,7 +501,7 @@ function seedState(){
     investments:[],loans:[],loanPlans:[],travel:[],stockPrices:{},
     settings:{
       activeLedgerId:ledgerId,syncMode:"auto",intervalMin:5,
-      travelMode:false,travelAccountId:"",
+      travelMode:false,travelAccountId:"",autoFullscreen:false,
       appTheme:"taro",appThemeMode:"system",appThemeColor:"#7c5cbf",
       monthStartDay:1,weekStartDay:0,monthStartAdjust:"none",
       investmentFees:defaultFeeConfig(),settlementHolidays:[],autoStockPrices:true,

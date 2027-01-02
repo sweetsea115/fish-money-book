@@ -2384,27 +2384,71 @@ function syncFullscreenButtons(){
   });
 }
 document.addEventListener("fullscreenchange",syncFullscreenButtons);
+function fullscreenSupported(){
+  var el=document.documentElement;
+  return !!(el&&(el.requestFullscreen||el.webkitRequestFullscreen));
+}
+function isFullscreenNow(){
+  return !!document.fullscreenElement||
+    !!(window.matchMedia&&
+      window.matchMedia("(display-mode: fullscreen)").matches);
+}
+/* 進全螢幕。silent=true 時失敗不跳提示（自動全螢幕用，
+   不要在使用者第一次點按時跳錯誤訊息干擾操作）。 */
+function enterFullscreen(silent){
+  if(isFullscreenNow())return true;
+  var el=document.documentElement;
+  var req=el.requestFullscreen||el.webkitRequestFullscreen;
+  if(!req){
+    if(!silent)toast(isStandaloneApp()
+      ?"目前已經是 App 模式，沒有瀏覽器工具列囉"
+      :"這個瀏覽器不支援全螢幕按鈕（iPhone Safari 就是這樣），可以先「加入主畫面」再從圖示開啟，畫面會大很多 📲");
+    return false;
+  }
+  try{
+    var r=req.call(el);
+    if(r&&r.catch)r.catch(function(){
+      if(!silent)toast("全螢幕被瀏覽器擋下來了，加入主畫面後開啟效果一樣好 📲");
+    });
+    return true;
+  }catch(e){
+    if(!silent)toast("全螢幕被瀏覽器擋下來了，加入主畫面後開啟效果一樣好 📲");
+    return false;
+  }
+}
 function toggleFullscreen(){
   if(document.fullscreenElement){
     if(document.exitFullscreen)document.exitFullscreen();
     return;
   }
-  var el=document.documentElement;
-  var req=el.requestFullscreen||el.webkitRequestFullscreen;
-  if(!req){
-    toast(isStandaloneApp()
-      ?"目前已經是 App 模式，沒有瀏覽器工具列囉"
-      :"這個瀏覽器不支援全螢幕按鈕（iPhone Safari 就是這樣），可以先「加入主畫面」再從圖示開啟，畫面會大很多 📲");
+  enterFullscreen(false);
+}
+/* ---- 開啟時自動全螢幕（設定 → 顯示與主畫面）----
+   瀏覽器規定 requestFullscreen 必須來自使用者手勢，沒辦法一打開
+   就全螢幕；開啟這個設定後，第一次點按畫面任何處就自動進全螢幕。
+   只觸發一次（手動離開後這次開啟不再自動進）、不 preventDefault
+   不擋操作：click 先讓 App 自己的處理器跑完（本監聽器後註冊），
+   再進全螢幕，點按的動作照常完成。 */
+var autoFullscreenArmed=false,autoFullscreenDone=false;
+function autoFullscreenEnabled(){
+  return !!(state.settings&&state.settings.autoFullscreen);
+}
+function onAutoFullscreenClick(){
+  disarmAutoFullscreen();
+  autoFullscreenDone=true;
+  if(autoFullscreenEnabled())enterFullscreen(true);
+}
+function armAutoFullscreen(){
+  if(autoFullscreenArmed||autoFullscreenDone||!autoFullscreenEnabled())
     return;
-  }
-  try{
-    var r=req.call(el);
-    if(r&&r.catch)r.catch(function(){
-      toast("全螢幕被瀏覽器擋下來了，加入主畫面後開啟效果一樣好 📲");
-    });
-  }catch(e){
-    toast("全螢幕被瀏覽器擋下來了，加入主畫面後開啟效果一樣好 📲");
-  }
+  if(isFullscreenNow()||!fullscreenSupported())return;
+  autoFullscreenArmed=true;
+  document.addEventListener("click",onAutoFullscreenClick);
+}
+function disarmAutoFullscreen(){
+  if(!autoFullscreenArmed)return;
+  autoFullscreenArmed=false;
+  document.removeEventListener("click",onAutoFullscreenClick);
 }
 function installApp(){
   if(isStandaloneApp()){
@@ -2523,11 +2567,17 @@ function viewMore(){
     '<button class="btn ghost sm" data-action="inv-download-symbols">'+icon("download")+' 下載 stock-symbols.json</button>'+
     '</div></section>'+
     '<section class="card" aria-label="顯示與主畫面"><h2>'+icon("phone")+' 顯示與主畫面'+
-    hintBtn(isStandaloneApp()
+    hintBtn((isStandaloneApp()
       ?"目前是從主畫面開啟的 App 模式，已經沒有瀏覽器工具列囉。"
-      :"加入主畫面後，可以像 App 一樣從桌面圖示開啟，沒有瀏覽器工具列，小屋畫面更大。第一次開啟會把程式快取到裝置，之後沒網路也能打開記帳。","顯示與主畫面")+"</h2>"+
+      :"加入主畫面後，可以像 App 一樣從桌面圖示開啟，沒有瀏覽器工具列，小屋畫面更大。第一次開啟會把程式快取到裝置，之後沒網路也能打開記帳。")+
+      "如果下方還是有一條舊顏色的邊，多半是舊捷徑記住了加入當時的顏色：刪掉主畫面上的舊捷徑、重新加入一次就會換新。","顯示與主畫面")+"</h2>"+
     '<p class="small muted" id="offlineCacheStatus" style="margin:0 2px 10px">'+
     offlineCacheStatusHtml()+"</p>"+
+    '<div class="date-setting-row"><span class="dsl"><b>開啟時自動全螢幕</b>'+
+      hintBtn("瀏覽器規定全螢幕一定要使用者點一下才能進，沒辦法一打開就全螢幕。開啟後，每次打開記帳本第一次點按畫面任何處就會自動進入全螢幕，只觸發一次、不擋操作；手動離開全螢幕後，這次開啟不會再自動進。iPhone Safari 不支援全螢幕，請改用加入主畫面。","開啟時自動全螢幕")+"</span>"+
+      '<label class="switch" style="justify-self:end" aria-label="開啟時自動全螢幕">'+
+      '<input type="checkbox" data-change="auto-fullscreen-toggle"'+
+      (autoFullscreenEnabled()?' checked':'')+'><i></i></label></div>'+
     '<div class="row wrap">'+
     '<button class="btn" data-action="toggle-fullscreen"><span data-fs-label>'+
     (document.fullscreenElement?icon("x")+"離開全螢幕":icon("expand")+"全螢幕")+"</span></button>"+

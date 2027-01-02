@@ -402,7 +402,9 @@ function prepareCsvImport(parsed,fileName){
     if(!accMap[name]){
       var exact=ledgerAccounts(activeLedger().id).filter(function(a){return a.name===name})[0];
       accMap[name]={name:name,count:0,currencies:{},
-        defaultTarget:exact?exact.id:"new",exact:!!exact};
+        defaultTarget:exact?exact.id:"new",exact:!!exact,
+        /* 新建帳戶的類型：預設照名稱猜（現行行為），預覽畫面可逐項改 */
+        newType:guessAccountMeta(name).type};
       accList.push(accMap[name]);
     }
     accMap[name].count++;
@@ -449,44 +451,79 @@ function prepareCsvImport(parsed,fileName){
     if(!parentSeen[pkey]){
       var pExists=state.categories.some(function(c){
         return c.type===type&&c.name===name&&!c.parentId});
+      var willPromote=false;
       if(!pExists&&name!==UNGROUPED_CATEGORY_NAME){
         /* 未分類底下的同名小類別會被升為大類別，不算新建 */
         var ung=state.categories.filter(function(c){
           return c.type===type&&c.name===UNGROUPED_CATEGORY_NAME&&!c.parentId})[0];
         if(ung&&state.categories.some(function(c){
-          return c.type===type&&c.name===name&&c.parentId===ung.id}))pExists=true;
+          return c.type===type&&c.name===name&&c.parentId===ung.id})){
+          pExists=true;willPromote=true;
+        }
       }
-      parentSeen[pkey]={name:name,type:type,count:0,exists:pExists};
+      parentSeen[pkey]={name:name,type:type,count:0,exists:pExists,
+        willPromote:willPromote};
       if(!pExists)newParents.push(parentSeen[pkey]);
     }
     parentSeen[pkey].count++;
+    return parentSeen[pkey];
+  };
+  /* 分類對應項目（逐項可改歸屬）：每個「類型＋CSV 大類別＋類別」一項，
+     choice 預設 "csv" = 現行行為（依 CSV 大類別新建／使用大類別，
+     類別建成它底下的小類別）。預覽只列 needsChoice 的項目：
+     會新建大／小類別、或會收編／升格既有分類的；已存在且歸屬相同的
+     不列、照舊匯入。choice 其他值：
+     "parent:<大類別id>" 放到現有大類別下當小類別、
+     "cat:<小類別id>" 對應到現有小類別、
+     "selfparent" 類別本身新建（或使用）為大類別。 */
+  var catMapSeen={},catMaps=[];
+  var noteCatMap=function(r,parentEntry,subExists){
+    var key=r.type+"|"+(r.effParent||"")+"|"+r.category;
+    if(catMapSeen[key]){catMapSeen[key].count++;return}
+    var item={key:key,name:r.category,parent:r.effParent||"",type:r.type,
+      count:1,choice:"csv",
+      parentExists:!!(parentEntry&&parentEntry.exists),
+      willPromote:!!(parentEntry&&parentEntry.willPromote),
+      needsChoice:!parentEntry||!parentEntry.exists||
+        !!parentEntry.willPromote||!subExists};
+    catMapSeen[key]=item;
+    catMaps.push(item);
   };
   parsed.rows.forEach(function(r){
     if(r.type==="transfer")return;
     if(!r.effParent){
-      noteParent(r.category,r.type); /* 類別本身就是大類別 */
+      var selfEntry=noteParent(r.category,r.type); /* 類別本身就是大類別 */
+      noteCatMap(r,selfEntry,true);
       return;
     }
-    noteParent(r.effParent,r.type);
+    var parentEntry=noteParent(r.effParent,r.type);
     var key=r.type+"|"+r.effParent+"|"+r.category;
-    if(catSeen[key]){catSeen[key].count++;return}
+    if(catSeen[key]){
+      catSeen[key].count++;
+      noteCatMap(r,parentEntry,catSeen[key].subExists);
+      return;
+    }
+    var subExists=false;
     var exists=state.categories.some(function(c){
       if(c.type!==r.type||c.name!==r.category)return false;
       if(c.parentId){
         var par=categoryById(c.parentId);
-        return !!(par&&par.name===r.effParent&&par.type===r.type);
+        if(par&&par.name===r.effParent&&par.type===r.type)subExists=true;
+        return subExists;
       }
       /* 已有同名單層分類會被收編到這個大類別底下，不算新建 */
       return !state.categories.some(function(k){return k.parentId===c.id});
     });
-    catSeen[key]={name:r.category,parent:r.effParent,type:r.type,count:1,exists:exists};
+    catSeen[key]={name:r.category,parent:r.effParent,type:r.type,count:1,
+      exists:exists,subExists:subExists};
     if(!exists)newCats.push(catSeen[key]);
+    noteCatMap(r,parentEntry,subExists);
   });
   return {
     fileName:fileName,rows:parsed.rows,issues:parsed.issues,
     kind:parsed.kind||"records",
     totalRows:parsed.totalRows,dupCount:dupCount,
-    accounts:accList,newCats:newCats,newParents:newParents,
+    accounts:accList,newCats:newCats,newParents:newParents,catMaps:catMaps,
     otherMemberCount:parsed.rows.filter(function(r){return r.member&&r.member!=="自己"}).length
   };
 }
@@ -516,6 +553,82 @@ function csvStatsHtml(stats){
   if(stats.counts.transfer)lines.push("轉帳合計（轉出）："+esc(stats.transferText));
   return lines.join("<br>");
 }
+/* 新建帳戶的類型選項（全部九種，順序跟帳戶頁分組一致） */
+function csvAccountTypeOptions(selected){
+  return ACCOUNT_TYPE_ORDER.map(function(k){
+    return '<option value="'+k+'"'+(selected===k?" selected":"")+">"+
+      ACCOUNT_TYPE_ICONS[k]+" "+ACCOUNT_TYPES[k]+"</option>";
+  }).join("");
+}
+/* 單一分類對應項目的歸屬選項：第一項是預設（依 CSV，現行行為），
+   之後可改成放到現有大類別下、對應到現有小類別，或本身新建大類別。
+   已封存的大／小類別不列（除非目前選的就是它，避免重繪時遺失選擇）。 */
+function csvCategoryOptions(item){
+  var choice=item.choice||"csv";
+  var csvLabel;
+  if(!item.parent){
+    csvLabel=item.willPromote
+      ?"預設：依 CSV 把「"+item.name+"」升為大類別"
+      :item.parentExists
+        ?"預設：使用現有大類別「"+item.name+"」"
+        :"預設：依 CSV 新建大類別「"+item.name+"」";
+  }else if(item.parent===UNGROUPED_CATEGORY_NAME){
+    csvLabel="預設：放到「未分類」下「"+item.name+"」";
+  }else if(item.parentExists&&!item.willPromote){
+    csvLabel="預設：依 CSV 在「"+item.parent+"」下「"+item.name+"」";
+  }else{
+    csvLabel="預設：依 CSV 新建大類別「"+item.parent+"」›「"+item.name+"」";
+  }
+  var opts='<option value="csv"'+(choice==="csv"?" selected":"")+">"+
+    esc(csvLabel)+"</option>";
+  if(item.parent){
+    var selfExists=state.categories.some(function(c){
+      return c.type===item.type&&c.name===item.name&&!c.parentId});
+    opts+='<option value="selfparent"'+(choice==="selfparent"?" selected":"")+">"+
+      esc(selfExists
+        ?"使用現有大類別「"+item.name+"」本身"
+        :"新建大類別「"+item.name+"」（本身就是大類別）")+"</option>";
+  }
+  var parentOpts=parentCategories(item.type).filter(function(p){
+    return p.name!==item.parent&&p.name!==item.name&&
+      (!p.archived||choice==="parent:"+p.id);
+  }).map(function(p){
+    return '<option value="parent:'+esc(p.id)+'"'+
+      (choice==="parent:"+p.id?" selected":"")+">"+
+      esc(p.icon)+" "+esc(p.name)+" › "+esc(item.name)+"</option>";
+  }).join("");
+  if(parentOpts)
+    opts+='<optgroup label="放到現有大類別下（新增小類別）">'+parentOpts+"</optgroup>";
+  var subGroups=parentCategories(item.type).map(function(p){
+    var kids=childCategories(p.id).filter(function(c){
+      return !c.archived||choice==="cat:"+c.id});
+    if(!kids.length)return "";
+    return '<optgroup label="對應到現有小類別 · '+esc(p.name)+'">'+
+      kids.map(function(c){
+        return '<option value="cat:'+esc(c.id)+'"'+
+          (choice==="cat:"+c.id?" selected":"")+">"+
+          esc(c.icon)+" "+esc(p.name)+" › "+esc(c.name)+"</option>";
+      }).join("")+"</optgroup>";
+  }).join("");
+  return opts+subGroups;
+}
+/* 把預覽畫面上的帳戶對應／新帳戶類型／分類歸屬選擇收回 ctx，
+   切換帳本重繪與確認匯入前都先呼叫，選擇才不會遺失。 */
+function syncCsvImportChoices(){
+  if(!csvImportCtx)return;
+  $$(".csv-acc-map").forEach(function(sel){
+    var src=csvImportCtx.accounts[+sel.getAttribute("data-idx")];
+    if(src)src.defaultTarget=sel.value;
+  });
+  $$(".csv-acc-type").forEach(function(sel){
+    var src=csvImportCtx.accounts[+sel.getAttribute("data-idx")];
+    if(src&&ACCOUNT_TYPES[sel.value])src.newType=sel.value;
+  });
+  $$(".csv-cat-map").forEach(function(sel){
+    var item=(csvImportCtx.catMaps||[])[+sel.getAttribute("data-idx")];
+    if(item)item.choice=sel.value;
+  });
+}
 function openCsvImportPreview(ctx){
   csvImportCtx=ctx;
   if(!ctx.ledgerId)ctx.ledgerId=activeLedger().id;
@@ -541,23 +654,33 @@ function openCsvImportPreview(ctx){
         return '<option value="'+esc(acc.id)+'"'+(target===acc.id?" selected":"")+">"+
           esc(accountIcon(acc))+" "+esc(acc.name)+"（"+esc(acc.currency)+"）</option>";
       }).join("");
+    if(!ACCOUNT_TYPES[a.newType])a.newType=guessAccountMeta(a.name).type;
     return '<div class="imp-acc"><div><b>'+esc(a.name)+'</b> <span class="small muted">'+a.count+" 筆"+
       (exact?" · 這個帳本已有同名帳戶":"")+'</span></div>'+
-      '<select class="csv-acc-map" data-idx="'+idx+'" aria-label="帳戶 '+esc(a.name)+' 的對應">'+opts+"</select></div>";
+      '<div class="imp-acc-controls'+(target==="new"?"":" no-type")+'">'+
+      '<select class="csv-acc-map" data-idx="'+idx+'" aria-label="帳戶 '+esc(a.name)+' 的對應">'+opts+"</select>"+
+      '<div class="imp-acc-type-wrap" data-idx="'+idx+'"'+
+        (target==="new"?"":' style="display:none"')+'>'+
+        '<label class="small muted" for="csvAccType'+idx+'">新帳戶類型</label>'+
+        '<select class="csv-acc-type" id="csvAccType'+idx+'" data-idx="'+idx+
+        '" aria-label="新帳戶 '+esc(a.name)+' 的類型">'+
+        csvAccountTypeOptions(a.newType)+"</select></div></div></div>";
   }).join("");
-  var parentHtml=(ctx.newParents&&ctx.newParents.length)
-    ?'<div class="row wrap" style="margin-bottom:8px">'+ctx.newParents.slice(0,30).map(function(c){
-        return '<span class="chip" style="cursor:default;min-height:36px;background:var(--teal-soft)">'+
-          esc(guessCategoryIcon(c.name,c.type))+" "+esc(c.name)+' <span class="muted">大類別 ×'+c.count+"</span></span>";
-      }).join("")+"</div>"
-    :"";
-  var catHtml=parentHtml+(ctx.newCats.length
-    ?'<div class="row wrap">'+ctx.newCats.slice(0,30).map(function(c){
-        return '<span class="chip" style="cursor:default;min-height:36px">'+esc(guessCategoryIcon(c.name,c.type))+" "+
-          esc(c.parent&&c.parent!==c.name?c.parent+" › "+c.name:c.name)+
-          ' <span class="muted">×'+c.count+"</span></span>";
-      }).join("")+(ctx.newCats.length>30?'<span class="small muted">…還有 '+(ctx.newCats.length-30)+" 個</span>":"")+"</div>"
-    :'<p class="small muted" style="margin:0">小類別都已存在，不需新建。</p>');
+  /* 需新建／收編的分類逐項列出歸屬選擇；已存在且歸屬相同的照舊不列 */
+  var catItems=(ctx.catMaps||[]).filter(function(c){return c.needsChoice});
+  var catHtml=catItems.length
+    ?catItems.map(function(c){
+        var idx=ctx.catMaps.indexOf(c);
+        var label=c.parent?c.parent+" › "+c.name:c.name+"（大類別）";
+        return '<div class="imp-acc imp-cat"><div><b>'+
+          esc(guessCategoryIcon(c.name,c.type))+" "+esc(label)+
+          '</b> <span class="small muted">'+(c.type==="income"?"收入":"支出")+
+          " ×"+c.count+'</span></div>'+
+          '<select class="csv-cat-map" data-idx="'+idx+
+          '" aria-label="分類 '+esc(label)+' 的歸屬">'+
+          csvCategoryOptions(c)+"</select></div>";
+      }).join("")
+    :'<p class="small muted" style="margin:0">分類都已存在，不需新建。</p>';
   var sample=ctx.rows.slice(0,5).map(function(r){
     if(r.type==="transfer"){
       var diff=(r.toCurrency!==r.currency||r.toAmount!==r.amount)
@@ -579,8 +702,8 @@ function openCsvImportPreview(ctx){
   var catSection=ctx.kind==="transfer"
     ?'<h3 style="margin-top:16px">轉帳分類'+
       hintBtn("轉帳紀錄不需要分類，會直接建立「轉出帳戶 → 轉入帳戶」的轉帳；跨幣別時轉出、轉入金額會照 CSV 的數字各自保留。房貸這類轉帳匯入後會正確扣轉出帳戶、加轉入帳戶，不會被算成支出。","轉帳分類")+"</h3>"
-    :"<h3 style=\"margin-top:16px\">將自動建立的分類（大類別 "+(ctx.newParents?ctx.newParents.length:0)+" 個、小類別 "+ctx.newCats.length+" 個）"+
-      hintBtn("CSV 的「大類別」會建成大類別、「類別」建成它底下的小類別，之後圖表就能依大類別看花費。沒有大類別的類別會放到「未分類」底下，不會自己變成大類別。","將自動建立的分類")+"</h3>"+catHtml;
+    :"<h3 style=\"margin-top:16px\">分類對應"+(catItems.length?"（"+catItems.length+" 項可調整）":"")+
+      hintBtn("預設依 CSV：「大類別」建成大類別、「類別」建成它底下的小類別，沒有大類別的放到「未分類」底下。每一項也可以改成放到現有大類別下當小類別、對應到現有小類別，或本身新建大類別；同一個 CSV 大類別底下的小類別全部改走時，那個大類別就不會建立。已經存在且歸屬相同的分類不列出，照舊匯入。","分類對應")+"</h3>"+catHtml;
   openModal("<h2>"+icon("inbox")+" 匯入天天記帳"+(ctx.kind==="transfer"?"轉帳":"")+
     '<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>'+
     '<p class="small muted" style="margin:0">'+esc(ctx.fileName)+" · 共 "+ctx.totalRows+" 列</p>"+
@@ -596,7 +719,7 @@ function openCsvImportPreview(ctx){
       "匯入的紀錄與新建帳戶都會進這個帳本。先預覽筆數與帳戶對應，確認才寫入，不會直接覆蓋任何資料。")+
       '<select id="csvLedger" aria-label="匯入到哪個帳本">'+ledgerOptions(importLedger.id)+"</select></div>"+
     "<h3>帳戶對應"+
-    hintBtn("CSV 裡的每個帳戶對應到記帳本的哪個帳戶；選建立新帳戶的話，期初餘額為 0，餘額依匯入的歷史紀錄計算，若和實際餘額有差，匯入後到「帳戶」調整期初餘額即可。","帳戶對應")+
+    hintBtn("CSV 裡的每個帳戶對應到記帳本的哪個帳戶；選建立新帳戶的話，可以再選新帳戶的類型（現金／銀行／信用卡／電子錢包／旅遊／投資／理財／信用／其他，預設依名稱猜）。期初餘額為 0，餘額依匯入的歷史紀錄計算，若和實際餘額有差，匯入後到「帳戶」調整期初餘額即可。","帳戶對應")+
     "</h3>"+(accHtml||'<p class="small muted">沒有可匯入的紀錄。</p>')+
     catSection+
     '<div class="radio-card" style="margin-top:14px"><label class="rc-main"><input type="checkbox" id="csvSkipDup" aria-label="略過重複紀錄"'+(ctx.skipDup!==false?" checked":"")+'>'+
@@ -626,19 +749,24 @@ function confirmCsvImport(){
   var ledger=ledgerById(($("#csvLedger")||{}).value||activeLedger().id);
   var skipDup=!!($("#csvSkipDup")||{}).checked;
   var parentTag=!!($("#csvParentTag")||{}).checked;
+  syncCsvImportChoices();
   var accBySourceName={};
-  $$(".csv-acc-map").forEach(function(sel){
-    var src=ctx.accounts[+sel.getAttribute("data-idx")];
-    if(!src)return;
-    if(sel.value==="new"){
-      var meta=guessAccountMeta(src.name);
-      var acc={id:uid("acc"),ledgerId:ledger.id,name:src.name,type:meta.type,currency:src.mainCurrency,
-        opening:0,icon:meta.icon,color:PALETTE[state.accounts.length%PALETTE.length],
+  ctx.accounts.forEach(function(src){
+    if(src.defaultTarget==="new"){
+      var accType=ACCOUNT_TYPES[src.newType]?src.newType
+        :guessAccountMeta(src.name).type;
+      var acc={id:uid("acc"),ledgerId:ledger.id,name:src.name,type:accType,currency:src.mainCurrency,
+        opening:0,icon:ACCOUNT_TYPE_ICONS[accType],color:PALETTE[state.accounts.length%PALETTE.length],
         archived:false,includeInAssets:true};
+      if(accType==="investment"){
+        /* 跟新增帳戶編輯器一致的預設：交割未設定、手續費跟隨全域 */
+        acc.settlementAccountId=null;acc.settlementAccountNo="";
+        acc.feeMode="global";
+      }
       state.accounts.push(acc);
       accBySourceName[src.name]=acc;
     }else{
-      accBySourceName[src.name]=accountById(sel.value);
+      accBySourceName[src.name]=accountById(src.defaultTarget);
     }
   });
   var catCache={};
@@ -666,21 +794,19 @@ function confirmCsvImport(){
     catCache[key]=par;
     return par;
   };
-  /* effParent 是預覽時算好的歸屬大類別：空字串表示類別本身就是大類別，
-     「未分類」表示 CSV 沒有給大類別，放到未分類底下而不是變大類別。 */
-  var findOrCreateCat=function(name,type,effParent){
-    if(!effParent)return findOrCreateParent(name,type);
-    var parent=findOrCreateParent(effParent,type);
+  /* 在指定大類別底下找／建同名小類別。已有同名單層分類就收編進來
+     （本身已有小類別的除外，收編會變三層；adoptExplicit=false 時，
+     明確建立的大類別也不收編——CSV 預設放到未分類時保護它，
+     使用者親自選歸屬時才允許收編）。 */
+  var findOrCreateSub=function(parent,name,type,adoptExplicit){
     var key=type+"|"+parent.id+"|"+name;
     if(catCache[key])return catCache[key];
     var cat=state.categories.filter(function(c){
       return c.type===type&&c.name===name&&c.parentId===parent.id})[0];
     if(!cat){
-      /* 已有同名單層分類就收編到這個大類別底下（本身已有小類別的除外；
-         目標是未分類時，明確建立的大類別不收編） */
       var flat=state.categories.filter(function(c){
-        return c.type===type&&c.name===name&&!c.parentId&&
-          !(effParent===UNGROUPED_CATEGORY_NAME&&c.explicitParent)&&
+        return c.type===type&&c.name===name&&!c.parentId&&c.id!==parent.id&&
+          (adoptExplicit||!c.explicitParent)&&
           !state.categories.some(function(k){return k.parentId===c.id})})[0];
       if(flat){flat.parentId=parent.id;flat.explicitParent=false;cat=flat}
     }
@@ -690,8 +816,43 @@ function confirmCsvImport(){
         parentId:parent.id,explicitParent:false};
       state.categories.push(cat);
     }else if(cat.archived)cat.archived=false;
+    if(parent.archived)parent.archived=false;
     catCache[key]=cat;
     return cat;
+  };
+  /* effParent 是預覽時算好的歸屬大類別：空字串表示類別本身就是大類別，
+     「未分類」表示 CSV 沒有給大類別，放到未分類底下而不是變大類別。 */
+  var findOrCreateCat=function(name,type,effParent){
+    if(!effParent)return findOrCreateParent(name,type);
+    var parent=findOrCreateParent(effParent,type);
+    return findOrCreateSub(parent,name,type,
+      effParent!==UNGROUPED_CATEGORY_NAME);
+  };
+  /* 依預覽逐項選的歸屬解析分類；選項失效（分類已被刪／類型不符）
+     就退回 CSV 預設，不讓整批匯入失敗。 */
+  var catMapByKey={};
+  (ctx.catMaps||[]).forEach(function(c){catMapByKey[c.key]=c});
+  var resolveCsvCategory=function(r){
+    var effParent=r.effParent!=null?r.effParent:
+      ((r.parent&&r.parent!==r.category)?r.parent:UNGROUPED_CATEGORY_NAME);
+    var item=catMapByKey[r.type+"|"+(r.effParent||"")+"|"+r.category];
+    var choice=item?item.choice:"csv";
+    if(choice&&choice.indexOf("parent:")===0){
+      var parent=categoryById(choice.slice(7));
+      if(parent&&!parent.parentId&&parent.type===r.type)
+        return findOrCreateSub(parent,r.category,r.type,true);
+    }else if(choice&&choice.indexOf("cat:")===0){
+      var target=categoryById(choice.slice(4));
+      if(target&&target.parentId&&target.type===r.type){
+        if(target.archived)target.archived=false;
+        var targetParent=categoryById(target.parentId);
+        if(targetParent&&targetParent.archived)targetParent.archived=false;
+        return target;
+      }
+    }else if(choice==="selfparent"){
+      return findOrCreateParent(r.category,r.type);
+    }
+    return findOrCreateCat(r.category,r.type,effParent);
   };
   var made=0,skippedSame=0,now=Date.now();
   ctx.rows.forEach(function(r,idx){
@@ -722,9 +883,7 @@ function confirmCsvImport(){
       made++;
       return;
     }
-    var cat=findOrCreateCat(r.category,r.type,
-      r.effParent!=null?r.effParent:
-        ((r.parent&&r.parent!==r.category)?r.parent:UNGROUPED_CATEGORY_NAME));
+    var cat=resolveCsvCategory(r);
     var tags=r.tags.slice();
     if(parentTag&&r.parent&&tags.indexOf(r.parent)<0)tags.push(r.parent);
     if(r.member&&r.member!=="自己"&&tags.indexOf("成員:"+r.member)<0)tags.push("成員:"+r.member);
@@ -813,6 +972,7 @@ function applyImportedState(obj,sourceLabel){
   obj.settings.lastDriveModifiedTime=state.settings.lastDriveModifiedTime;
   state=obj;
   applyAppTheme(); /* 主題跟著備份/雲端資料一起過來 */
+  try{armAutoFullscreen()}catch(e){} /* 自動全螢幕設定也跟著過來 */
   if(!state.ledgers.some(function(l){return l.id===state.settings.activeLedgerId}))
     state.settings.activeLedgerId=state.ledgers[0].id;
   ui.month=monthKey(todayStr());ui.selectedDate=todayStr();ui.chartMonth=currentPeriodKey();ui.navStack=[];ui.accountMonth=null;ui.accountDetail=null;ui.loanPerson=null;ui.loanPlanId=null;ui.chartDrills={};
