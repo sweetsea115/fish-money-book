@@ -678,9 +678,12 @@ function viewCharts(){
       '</span><span class="num neg">-'+esc(fmtNum(x.exp,base))+'</span><b class="num '+(x.inc-x.exp>=0?"pos":"neg")+'">'+
       esc(fmtMoney(x.inc-x.exp,base))+"</b></div>";
   }).join("");
+  /* 切月份標題：年月一行，統計期別區間換到下一行、字級約主標題的 60% */
+  var chartMonthTitle=esc((+ym.slice(0,4))+" 年 "+(+ym.slice(5))+" 月")+
+    (isCalendarMonthPeriod()?"":'<span class="mtitle-range num">（'+esc(periodRangeLabel(ym))+"）</span>");
   return modeSeg+
   '<div class="monthbar card" style="padding:10px 14px"><button class="iconbtn" data-action="chart-month" data-n="-1" aria-label="上個月">'+icon("chevronLeft")+'</button>'+
-    '<div class="mtitle num">'+esc(periodLabel(ym))+"</div>"+
+    '<div class="mtitle num">'+chartMonthTitle+"</div>"+
     '<button class="iconbtn" data-action="chart-month" data-n="1" aria-label="下個月">'+icon("chevronRight")+'</button></div>'+
   monthReportCard(ledger,base,ym)+
   '<section class="card"><div class="row" style="margin-bottom:10px"><h2 class="grow">分類佔比'+
@@ -2166,10 +2169,16 @@ function viewBudgets(){
   function spentOf(catId){
     return round2(catId?(spentByCat[catId]||0):spentTotal);
   }
-  function budgetRow(cat,budget){
+  function budgetFor(catId){
+    return list.filter(function(b){return (b.categoryId||null)===(catId||null)})[0]||null;
+  }
+  /* level：total 每月總預算／parent 大類別／child 小類別（縮排在大類別底下）／
+     extra 不在上面清單裡的舊預算（標題顯示完整路徑） */
+  function budgetRow(cat,budget,level){
     var catId=cat?cat.id:null;
     var spent=spentOf(catId);
-    var titleHtml=cat?esc(cat.icon+" "+categoryPathLabel(cat)):icon("target")+" 每月總預算";
+    var titleHtml=!cat?icon("target")+" 每月總預算"
+      :esc(cat.icon+" "+(level==="extra"?categoryPathLabel(cat):cat.name));
     var head='<span class="budget-row-head"><b class="grow">'+titleHtml+"</b>"+
       (budget
         ?'<span class="num small"><b>'+esc(fmtMoney(spent,base))+"</b> / "+esc(fmtMoney(budget.amount,base))+"</span>"
@@ -2186,32 +2195,42 @@ function viewBudgets(){
       body='<span class="small muted" style="margin:7px 0 0;display:block">本期已花 '+
         esc(fmtMoney(spent,base))+"</span>";
     }
-    return '<button class="budget-row" data-action="edit-budget"'+
+    return '<button class="budget-row'+(level==="child"?" budget-row-child"
+        :level==="parent"?" budget-row-parent":"")+'" data-action="edit-budget"'+
       (budget?' data-id="'+esc(budget.id)+'"':' data-cat="'+esc(catId||"")+'"')+
-      ' aria-label="'+(budget?"編輯":"新增")+"預算："+esc(cat?cat.name:"每月總預算")+'">'+
+      ' aria-label="'+(budget?"編輯":"設定")+"預算："+
+        esc(cat?categoryPathLabel(cat):"每月總預算")+'">'+
       head+body+"</button>";
   }
-  /* 每月總預算＋全部支出大類別都列出來，沒設定的顯示「未設定」，
-     點任一列直接編輯／新增該範圍的預算。
-     已設定在小類別或已封存大類別的舊預算也補列在後面，不會不見。 */
+  /* 每月總預算＋全部支出大類別、以及每個大類別底下的小類別都列出來，
+     沒設定的顯示「未設定」，點任一列直接設定／編輯該範圍的預算，
+     不需要另外的「新增預算」按鈕。
+     已封存但還留著預算的分類也照列，舊預算不會不見。 */
   var shownCatIds={};
-  var rows=budgetRow(null,list.filter(function(b){return !b.categoryId})[0]||null);
-  parentCategories("expense").filter(function(c){return !c.archived}).forEach(function(cat){
+  var rows=budgetRow(null,budgetFor(null),"total");
+  parentCategories("expense").forEach(function(cat){
+    var kids=childCategories(cat.id).filter(function(c){
+      return c.type==="expense"&&(!c.archived||budgetFor(c.id))});
+    if(cat.archived&&!budgetFor(cat.id)&&!kids.length)return;
     shownCatIds[cat.id]=true;
-    rows+=budgetRow(cat,list.filter(function(b){return b.categoryId===cat.id})[0]||null);
+    rows+=budgetRow(cat,budgetFor(cat.id),"parent");
+    kids.forEach(function(kid){
+      shownCatIds[kid.id]=true;
+      rows+=budgetRow(kid,budgetFor(kid.id),"child");
+    });
   });
   list.forEach(function(b){
     if(!b.categoryId||shownCatIds[b.categoryId])return;
     var cat=categoryById(b.categoryId);
-    if(cat)rows+=budgetRow(cat,b);
+    if(cat)rows+=budgetRow(cat,b,"extra");
   });
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">'+icon("chevronLeft")+' 設定</button>預算<button class="btn sm" data-action="edit-budget">'+icon("plus")+' 新增預算</button></h1>'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">'+icon("chevronLeft")+' 設定</button>預算</h1>'+
   '<div class="summary sum3">'+
     '<div class="sumcard"><div class="lab">本月已支出</div><div class="val num neg">'+esc(fmtMoney(tot.expense,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">每日平均</div><div class="val num">'+esc(fmtMoney(dailyAvg,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">月底預估</div><div class="val num">'+esc(fmtMoney(projected,base))+"</div></div></div>"+
   '<section class="card"><h2>'+esc(ledger.name)+" · 每月預算"+
-  hintBtn("預算每月自動套用，本期是 "+periodLabel(ym)+"。全部大類別都列在下面，還沒設定的顯示「未設定」，點任一列就能設定或編輯；大類別預算涵蓋它全部的小類別，想幫單一小類別設上限用右上角「新增預算」。","每月預算")+"</h2>"+
+  hintBtn("預算每月自動套用，本期是 "+periodLabel(ym)+"。每月總預算、全部大類別與小類別都列在下面，還沒設定的顯示「未設定」，點任一列就能設定或編輯；大類別預算涵蓋它全部的小類別，小類別也可以另外設自己的上限。","每月預算")+"</h2>"+
   rows+"</section>";
 }
 
@@ -2457,11 +2476,13 @@ function viewMore(){
     ?"尚無旅遊帳戶，先到「記帳 → 帳戶」新增。"
     :(tmAcc.ledgerId===activeLedger().id?""
       :"主要帳戶在「"+ledgerById(tmAcc.ledgerId).name+"」帳本，記一筆會開在那本。");
+  /* 設定頁不放「匯入天天記帳」：匯入統一到雲端同步的「備份與搬移」。
+     選單共 7 項，最後一項跨滿整列，格子才不會空一格。 */
   return '<h1 class="viewtitle">設定</h1><div class="menu-grid">'+
-    items.map(function(i){
-      return '<button class="menu-item" data-action="setting-goto" data-view="'+i[0]+'"><span class="mi">'+icon(i[1])+"</span>"+i[2]+"</button>";
+    items.map(function(i,idx){
+      return '<button class="menu-item"'+(idx===items.length-1?' style="grid-column:1/-1"':"")+
+        ' data-action="setting-goto" data-view="'+i[0]+'"><span class="mi">'+icon(i[1])+"</span>"+i[2]+"</button>";
     }).join("")+
-    '<button class="menu-item" style="grid-column:1/-1;min-height:0" data-action="import-csv"><span class="mi">'+icon("inbox")+'</span>匯入天天記帳</button>'+
     "</div>"+
     '<section class="card theme-card" style="margin-top:14px;" aria-label="旅遊模式"><h2>'+icon("planeSolid")+' 旅遊模式'+
     hintBtn("出國期間開啟：先選主要帳戶（旅遊帳戶），開啟後不切換帳本，右下角 ＋ 的預設帳戶就是該旅遊帳戶，幣別跟著帳戶走，帳戶頁也會把它置頂顯示（不改原本排序）。帳本照常在畫面上方切換。回國後回這裡關閉，＋ 就恢復原本的預設帳戶。設定會存起來，重新開啟程式還在。","旅遊模式")+"</h2>"+

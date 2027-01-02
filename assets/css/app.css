@@ -167,7 +167,9 @@ h1 .hint-btn,h2 .hint-btn,h3 .hint-btn{margin-left:2px}
 
 /* ---------- calendar ---------- */
 .monthbar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
-.monthbar .mtitle{font-size:1.25rem;font-weight:900;flex:1;text-align:center}
+.monthbar .mtitle{font-size:1.25rem;font-weight:900;flex:1;text-align:center;line-height:1.25}
+/* 月圖表切月份的統計區間：換行顯示，字級約主標題的 60% */
+.monthbar .mtitle-range{display:block;font-size:.6em;font-weight:700;color:var(--muted);line-height:1.35;margin-top:1px}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
 .cal .dow{text-align:center;font-size:.74rem;font-weight:900;color:var(--muted);padding:4px 0}
 .cal .dow.sun{color:var(--coral)} .cal .dow.sat{color:var(--teal)}
@@ -970,11 +972,16 @@ button.yt-row:hover{background:var(--surface2)}
 .rec-bottom .iconbtn{flex:none}
 @media(max-width:430px){.rec-bottom{padding-left:0}}
 
-/* ---------- 預算列表（全部大類別，未設定可點） ---------- */
+/* ---------- 預算列表（總預算＋全部大／小類別，未設定可點） ---------- */
 .budget-row{display:block;width:100%;text-align:left;padding:12px 2px;border-bottom:1px solid var(--line);min-height:0}
 .budget-row:last-child{border-bottom:0}
 .budget-row-head{display:flex;align-items:center;gap:10px;min-width:0}
 .budget-row-head .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+/* 大類別是分組標題、小類別縮排在底下且較緊湊，整份清單才掃得完 */
+.budget-row-parent{padding-top:16px}
+.budget-row-parent .budget-row-head .grow{font-size:1.02rem}
+.budget-row-child{padding:9px 2px 9px 26px}
+.budget-row-child .budget-row-head .grow{font-weight:700;font-size:.94rem}
 .budget-unset{flex:none;font-size:.8rem;font-weight:900;color:var(--muted);
   background:var(--surface2);border:1px dashed var(--line);border-radius:999px;padding:3px 11px}
 

@@ -2276,7 +2276,7 @@ function openBudgetEditor(id,presetCategoryId){
   var selCat=b?b.categoryId:(presetCategoryId||null);
   var catOpts='<option value=""'+(!selCat?" selected":"")+'>🎯 每月總預算</option>'+
     groupedCategoryOptions("expense",selCat,true);
-  openModal("<h2>"+(b?"編輯預算":"新增預算")+'<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>'+
+  openModal("<h2>"+(b?"編輯預算":"設定預算")+'<button class="iconbtn x" data-action="close-modal" aria-label="關閉">'+icon("x")+'</button></h2>'+
     '<div class="field">'+fieldHead("fCategory","預算範圍（"+esc(ledger.name)+"）",
       "每月總預算管全部支出；選大類別涵蓋它全部的小類別；也可以只幫單一小類別設上限。預算每月自動套用。")+
     '<select id="fCategory">'+catOpts+"</select></div>"+
