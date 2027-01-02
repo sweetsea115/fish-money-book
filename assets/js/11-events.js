@@ -240,6 +240,127 @@ document.addEventListener("touchend",function(ev){
 },{passive:true});
 document.addEventListener("touchcancel",function(){calSwipe=null},{passive:true});
 
+/* ---------------- 帳戶拖曳排序（編輯模式） ----------------
+   按住帳戶列右邊的把手上下拖：被拖的列跟著手指走，同群組其他列
+   讓位滑開，放開才把新順序寫回 state.accounts 並存檔；中途取消
+   （pointercancel）不動順序。只在同一類型群組內排，旅遊模式置頂
+   的主要帳戶沒有把手、不參與。鍵盤聚焦把手後上下方向鍵也能移。
+   寫回時只換這組帳戶在 state.accounts 裡原本占的位置，封存／
+   置頂／其他群組的帳戶位置不被動到。 */
+var accDrag=null;
+function applyAccountOrder(ids){
+  var slots=[],byId={};
+  state.accounts.forEach(function(a,i){
+    if(ids.indexOf(a.id)>=0){slots.push(i);byId[a.id]=a}
+  });
+  if(slots.length!==ids.length)return false;
+  var changed=false;
+  slots.forEach(function(slot,k){
+    if(state.accounts[slot].id!==ids[k])changed=true;
+    state.accounts[slot]=byId[ids[k]];
+  });
+  return changed;
+}
+function moveAccountBy(id,dir){
+  var acc=accountById(id);if(!acc)return;
+  var peers=state.accounts.filter(function(a){
+    return !a.archived&&a.ledgerId===acc.ledgerId&&
+      accountTypeKey(a)===accountTypeKey(acc)});
+  var i=peers.indexOf(acc),j=i+dir;
+  if(i<0||j<0||j>=peers.length)return;
+  var ids=peers.map(function(a){return a.id});
+  var tmp=ids[i];ids[i]=ids[j];ids[j]=tmp;
+  if(applyAccountOrder(ids))commit({keepScroll:true});
+}
+document.addEventListener("keydown",function(ev){
+  var h=ev.target.closest?ev.target.closest(".acc-drag-handle"):null;
+  if(!h)return;
+  if(ev.key==="ArrowUp"||ev.key==="ArrowDown"){
+    ev.preventDefault();
+    moveAccountBy(h.getAttribute("data-id"),ev.key==="ArrowUp"?-1:1);
+    /* 重繪後把焦點還給同一個把手，連續按方向鍵不用重新 Tab */
+    var nh=document.querySelector(
+      '.acc-drag-handle[data-id="'+h.getAttribute("data-id")+'"]');
+    if(nh)nh.focus();
+  }
+});
+document.addEventListener("pointerdown",function(ev){
+  if(ev.button>0||accDrag)return;
+  var handle=ev.target.closest?ev.target.closest(".acc-drag-handle"):null;
+  if(!handle)return;
+  var row=handle.closest(".accrow");
+  var card=row?row.closest("section.card"):null;
+  if(!row||!card)return;
+  var rows=Array.prototype.slice.call(card.querySelectorAll(".accrow"));
+  if(rows.length<2||rows.indexOf(row)<0)return;
+  ev.preventDefault(); /* 不讓把手取得焦點引發捲動，拖曳意圖明確 */
+  var rects=rows.map(function(r){return r.getBoundingClientRect()});
+  accDrag={pointerId:ev.pointerId,handle:handle,row:row,rows:rows,
+    startY:ev.clientY,startScrollY:window.scrollY,
+    from:rows.indexOf(row),to:rows.indexOf(row),
+    height:rects[rows.indexOf(row)].height,
+    mids:rects.map(function(r){return r.top+r.height/2}),
+    moved:false};
+  row.classList.add("acc-dragging");
+  document.body.classList.add("acc-dragging");
+  rows.forEach(function(r){
+    if(r!==row)r.style.transition="transform .18s ease";
+  });
+  try{handle.setPointerCapture(ev.pointerId)}catch(e){}
+  if(navigator.vibrate)try{navigator.vibrate(8)}catch(e){}
+});
+document.addEventListener("pointermove",function(ev){
+  var d=accDrag;
+  if(!d||ev.pointerId!==d.pointerId)return;
+  ev.preventDefault();
+  /* 靠近畫面上下緣自動捲動，長清單不用放開重拖 */
+  if(ev.clientY<84)window.scrollBy(0,-14);
+  else if(ev.clientY>window.innerHeight-84)window.scrollBy(0,14);
+  var dy=ev.clientY-d.startY+(window.scrollY-d.startScrollY);
+  if(Math.abs(dy)>3)d.moved=true;
+  /* 夾在群組範圍內：不拖出第一列上方／最後一列下方太多 */
+  var minDy=d.mids[0]-d.mids[d.from]-d.height/2;
+  var maxDy=d.mids[d.rows.length-1]-d.mids[d.from]+d.height/2;
+  dy=Math.max(minDy,Math.min(maxDy,dy));
+  d.row.style.transform="translateY("+dy+"px)";
+  var center=d.mids[d.from]+dy,to=d.from;
+  d.mids.forEach(function(mid,i){
+    if(i<d.from&&center<mid&&i<to)to=i;
+    if(i>d.from&&center>mid&&i>to)to=i;
+  });
+  if(to!==d.to){
+    d.to=to;
+    if(navigator.vibrate)try{navigator.vibrate(4)}catch(e){}
+  }
+  d.rows.forEach(function(r,i){
+    if(r===d.row)return;
+    var shift=0;
+    if(d.from<d.to&&i>d.from&&i<=d.to)shift=-d.height;
+    else if(d.from>d.to&&i<d.from&&i>=d.to)shift=d.height;
+    r.style.transform=shift?"translateY("+shift+"px)":"";
+  });
+},{passive:false});
+function endAccDrag(cancelled){
+  var d=accDrag;if(!d)return;
+  accDrag=null;
+  document.body.classList.remove("acc-dragging");
+  d.rows.forEach(function(r){
+    r.style.transform="";r.style.transition="";
+    r.classList.remove("acc-dragging");
+  });
+  if(cancelled||!d.moved||d.to===d.from)return;
+  var ids=d.rows.map(function(r){return r.getAttribute("data-acc-id")});
+  var movedId=ids.splice(d.from,1)[0];
+  ids.splice(d.to,0,movedId);
+  if(applyAccountOrder(ids))commit({keepScroll:true});
+}
+document.addEventListener("pointerup",function(ev){
+  if(accDrag&&ev.pointerId===accDrag.pointerId)endAccDrag(false);
+});
+document.addEventListener("pointercancel",function(ev){
+  if(accDrag&&ev.pointerId===accDrag.pointerId)endAccDrag(true);
+});
+
 /* ---------------- events ---------------- */
 function handleClick(ev){
   /* 左滑放開觸發的 click 不算點按，不要跳進編輯 */
@@ -288,18 +409,6 @@ function handleClick(ev){
       ui.selectedDate=d;ui.month=monthKey(d);render({keepScroll:true});break}
     case "month-move":moveCalendarMonth(+el.getAttribute("data-n"));break;
     case "month-today":ui.month=monthKey(todayStr());ui.selectedDate=todayStr();render({keepScroll:true});break;
-    case "goto-inbox":ui.view="inbox";render();break;
-    case "inbox-back":ui.view="calendar";render();break;
-    case "inbox-advance-person":
-      pushNav();ui.view="accounts";ui.accountDetail=el.getAttribute("data-id");
-      ui.loanPerson=el.getAttribute("data-v");ui.loanPlanId=null;render();
-      break;
-    case "inbox-recurring":
-      pushNav();ui.view="recurring";render();break;
-    case "inbox-plan":
-      pushNav();ui.view="accounts";ui.accountDetail=el.getAttribute("data-id");
-      ui.loanPerson=null;ui.loanPlanId=el.getAttribute("data-v");render();
-      break;
     case "report-credit":
       pushNav();ui.view="accounts";ui.accountDetail=el.getAttribute("data-id");
       ui.accountMonth=null;ui.loanPerson=null;ui.loanPlanId=null;render();
@@ -609,21 +718,6 @@ function handleClick(ev){
           interestPart:paySt.next.interest,
           cashAccountId:payPlan.cashAccountId||undefined
         });
-      }
-      break}
-    case "account-move":{
-      var mvId=el.getAttribute("data-id"),mvDir=+el.getAttribute("data-dir");
-      var mvAcc=accountById(mvId);
-      if(mvAcc){
-        var peers=state.accounts.filter(function(a){
-          return !a.archived&&a.ledgerId===mvAcc.ledgerId&&
-            accountTypeKey(a)===accountTypeKey(mvAcc)});
-        var peerIdx=peers.indexOf(mvAcc),swapWith=peers[peerIdx+mvDir];
-        if(swapWith){
-          var i1=state.accounts.indexOf(mvAcc),i2=state.accounts.indexOf(swapWith);
-          state.accounts[i1]=swapWith;state.accounts[i2]=mvAcc;
-          commit({keepScroll:true});
-        }
       }
       break}
     case "unarchive-account":{

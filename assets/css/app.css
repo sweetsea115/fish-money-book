@@ -916,10 +916,21 @@ button.yt-row:hover{background:var(--surface2)}
 .accrow{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line)}
 .accrow:last-child{border-bottom:0}
 .accrow .listrow{border-bottom:0;flex:1;min-width:0}
-.move-btns{display:flex;flex-direction:column;gap:4px;flex:none}
-.move-btns button{width:38px;height:30px;min-height:30px;border-radius:9px;background:var(--surface2);
-  border:1px solid var(--line);font-size:.8rem;font-weight:900;color:var(--teal-dark)}
-.move-btns button:disabled{opacity:.35;cursor:not-allowed}
+/* 帳戶拖曳排序把手（編輯模式）：按住上下拖，放開才存新順序。
+   touch-action:none 讓手指拖曳不被頁面捲動搶走；寬度 28px（原 46px 縮小約 40%） */
+.acc-drag-handle{flex:none;width:28px;align-self:stretch;min-height:52px;
+  display:flex;align-items:center;justify-content:center;border-radius:12px;
+  background:var(--surface2);border:1px solid var(--line);color:var(--muted);
+  cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;
+  -webkit-tap-highlight-color:transparent}
+.acc-drag-handle .ic-svg{width:20px;height:20px;pointer-events:none}
+.acc-drag-handle:active{cursor:grabbing;color:var(--teal-dark)}
+.accrow{position:relative;background:var(--surface)}
+.accrow.acc-dragging{z-index:6;border-radius:14px;border-bottom-color:transparent;
+  box-shadow:0 10px 26px rgba(30,20,60,.22)}
+.accrow.acc-dragging .acc-drag-handle{background:var(--teal-soft, var(--surface2));color:var(--teal-dark)}
+body.acc-dragging{cursor:grabbing}
+body.acc-dragging *{cursor:grabbing !important}
 .monthrow{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px 4px;border-bottom:1px solid var(--line)}
 .monthrow:last-child{border-bottom:0}
 .monthrow .grow{min-width:0}
@@ -1080,8 +1091,6 @@ h1 .ic-svg,h2 .ic-svg,h3 .ic-svg{color:var(--teal-dark);vertical-align:-.16em}
 .legend-line{display:inline-block;width:17px;height:0;border-top:3px solid var(--teal);border-radius:2px;vertical-align:middle;position:relative;margin-right:2px}
 .legend-line::after{content:"";position:absolute;left:50%;top:50%;width:7px;height:7px;border-radius:50%;background:var(--surface);border:2.5px solid var(--teal);transform:translate(-50%,-50%)}
 .theme-check .ic-svg{width:12px;height:12px;stroke-width:3}
-.move-btns button{display:inline-flex;align-items:center;justify-content:center}
-.move-btns .ic-svg{width:15px;height:15px}
 .budget-row-head .ic-svg{width:16px;height:16px}
 /* 小屋 */
 .curpill .ic-svg,.hud-pill .ic-svg{width:16px;height:16px}
@@ -1136,24 +1145,6 @@ h1 .ic-svg,h2 .ic-svg,h3 .ic-svg{color:var(--teal-dark);vertical-align:-.16em}
 .travel-row .grow{min-width:150px}
 .travel-row-btns{display:flex;gap:6px;align-items:center;margin-left:auto}
 .travel-row-btns .iconbtn{width:38px;height:38px}
-
-/* 待處理收件匣：行事曆上方入口列＋數字徽章（下方記帳／側欄） */
-.inbox-entry{display:flex;align-items:center;gap:11px;width:100%;text-align:left;
-  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
-  box-shadow:var(--shadow-sm);padding:10px 13px;margin-bottom:12px;min-height:56px}
-.inbox-entry .ic{width:40px;height:40px;flex:none;border-radius:13px;display:flex;
-  align-items:center;justify-content:center;background:var(--amber-soft);color:var(--amber)}
-.inbox-entry .ic .ic-svg{width:22px;height:22px}
-.inbox-entry .grow{flex:1;min-width:0}
-.countbadge{position:absolute;top:3px;right:calc(50% - 24px);min-width:19px;height:19px;
-  padding:0 5px;border-radius:999px;background:var(--coral);color:#fff;
-  font-size:.7rem;font-weight:900;line-height:19px;text-align:center;
-  border:2px solid var(--surface);font-variant-numeric:tabular-nums}
-.countbadge.static{position:static;border:0;flex:none}
-.viewtitle .countbadge.static{margin-left:2px}
-.navitem .navcount{margin-left:auto;min-width:21px;height:21px;padding:0 6px;
-  border-radius:999px;background:var(--coral);color:#fff;font-size:.72rem;
-  font-weight:900;line-height:21px;text-align:center;font-variant-numeric:tabular-nums}
 
 /* 月結小報告（圖表月頁） */
 .month-report .mr-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}

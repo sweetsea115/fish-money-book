@@ -153,7 +153,7 @@ document.addEventListener("keydown",function(ev){
 var ui={
   view:"game",
   month:monthKey(todayStr()), /* 行事曆自然月，與統計期別分開 */
-  navStack:[], /* 跨頁跳轉的返回堆疊（旅遊→信用、待處理→信用等） */
+  navStack:[], /* 跨頁跳轉的返回堆疊（旅遊→信用、月結報告→信用等） */
   calSlideDir:0,
   selectedDate:todayStr(),
   search:"",listType:"all",listMonth:"all",
@@ -166,8 +166,8 @@ var ui={
   investAccountId:null,investSymbol:null
 };
 /* ---------------- 返回路徑（導覽堆疊） ----------------
-   從 A 頁點進 B 頁（例如旅遊帳戶點代墊進信用某人、待處理點進
-   信用／週期）時，先把目前位置壓進堆疊，B 頁的返回鍵就回到 A，
+   從 A 頁點進 B 頁（例如旅遊帳戶點代墊進信用某人、月結報告點進
+   信用）時，先把目前位置壓進堆疊，B 頁的返回鍵就回到 A，
    不會被丟回帳戶列表。同一帳戶內的上下層（信用名單↔某人↔分期、
    帳戶每月↔某月）不壓堆疊，照原本的層級返回。
    用下方主要導覽切頁（goto）會清空堆疊，重新開始。 */
@@ -198,7 +198,7 @@ function navBackLabel(fallback){
     if(acc)return acc.name;
   }
   var names={calendar:"行事曆",list:"明細",accounts:"帳戶",
-    investment:"投資",inbox:"待處理",charts:"圖表",more:"設定",
+    investment:"投資",charts:"圖表",more:"設定",
     recurring:"週期收支",budgets:"預算",manage:"帳本與分類",
     sync:"雲端同步",game:"小屋",tasks:"任務"};
   return names[s.view]||fallback;
@@ -293,6 +293,7 @@ var ICONS={
   redo:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>',
   arrowUp:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg>',
   arrowDown:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5.5 12.5L12 19l6.5-6.5"/></svg>',
+  grip:'<svg class="ic-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="9" cy="5.5" r="1.7"/><circle cx="15" cy="5.5" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18.5" r="1.7"/><circle cx="15" cy="18.5" r="1.7"/></svg>',
   arrowLeft:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5M11.5 5.5L5 12l6.5 6.5"/></svg>',
   arrowRight:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M12.5 5.5L19 12l-6.5 6.5"/></svg>',
   crown:'<svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 18.5h16M4.5 18.5L3 8.5l6 4 3-7 3 7 6-4-1.5 10z"/></svg>',
@@ -330,7 +331,6 @@ var NAV=[
   {view:"game",label:"小屋・我的微縮世界",icon:"home"},
   {view:"tasks",label:"任務",icon:"target"},
   {view:"calendar",label:"行事曆",icon:"calendar"},
-  {view:"inbox",label:"待處理",icon:"inbox"},
   {view:"list",label:"明細",icon:"list"},
   {view:"accounts",label:"帳戶",icon:"wallet"},
   {view:"investment",label:"投資",icon:"trend"},
@@ -355,7 +355,7 @@ function subNavItems(){
     {label:"商店",icon:"bag",tab:"shop",on:ui.gameTab==="shop"},
     {label:"圖鑑",icon:"book",tab:"catalog",on:ui.gameTab==="catalog"}
   ];
-  if(["calendar","list","accounts","investment","inbox"].indexOf(ui.view)>=0)return [
+  if(["calendar","list","accounts","investment"].indexOf(ui.view)>=0)return [
     {label:"行事曆",icon:"calendar",view:"calendar",on:ui.view==="calendar"},
     {label:"明細",icon:"receipt",view:"list",on:ui.view==="list"},
     {label:"帳戶",icon:"wallet",view:"accounts",on:ui.view==="accounts"},
@@ -369,21 +369,17 @@ function renderChrome(){
     return '<option value="'+esc(l.id)+'"'+(l.id===activeLedger().id?" selected":"")+">"+esc(l.icon||"🐟")+" "+esc(l.name)+"</option>";
   }).join("");
   $("#ledgerDot").style.background=activeLedger().color||"#0e7c86";
-  var inboxCount=0;
-  try{inboxCount=pendingInbox().total}catch(e){}
   $("#sideNav").innerHTML=NAV.map(function(n){
-    return '<button class="navitem'+(ui.view===n.view?" on":"")+'" data-action="goto" data-view="'+n.view+'">'+icon(n.icon)+esc(n.label)+
-      (n.view==="inbox"&&inboxCount?'<span class="navcount" aria-label="待處理 '+inboxCount+' 件">'+inboxCount+"</span>":"")+"</button>";
+    return '<button class="navitem'+(ui.view===n.view?" on":"")+'" data-action="goto" data-view="'+n.view+'">'+icon(n.icon)+esc(n.label)+"</button>";
   }).join("");
   var claimable=0;
   try{claimable=claimableCount()}catch(e){}
   $("#bottomNav").innerHTML=BOTTOM_NAV.map(function(n){
     var on=ui.view===n.view
-      ||(n.view==="calendar"&&["list","accounts","investment","inbox"].indexOf(ui.view)>=0)
+      ||(n.view==="calendar"&&["list","accounts","investment"].indexOf(ui.view)>=0)
       ||(n.view==="more"&&["more","budgets","theme","","investmentFee","recurring","manage","sync"].indexOf(ui.view)>=0);
     return '<button class="bnav'+(on?" on":"")+'" data-action="goto" data-view="'+n.view+'">'+icon(n.icon)+"<span>"+esc(n.label)+"</span>"+
-      (n.view==="tasks"&&claimable?'<span class="dotbadge" aria-label="有獎勵可領"></span>':"")+
-      (n.view==="calendar"&&inboxCount?'<span class="countbadge" aria-label="待處理 '+inboxCount+' 件">'+inboxCount+"</span>":"")+"</button>";
+      (n.view==="tasks"&&claimable?'<span class="dotbadge" aria-label="有獎勵可領"></span>':"")+"</button>";
   }).join("");
   var subs=subNavItems();
   var subEl=$("#subNav");
@@ -423,7 +419,7 @@ function render(opts){
   try{disposeRoom3D()}catch(e){}
   try{renderChrome()}catch(e){if(window.console)console.warn(e)}
   var app=$("#app");
-  var views={calendar:viewCalendar,inbox:viewInbox,list:viewList,charts:viewCharts,accounts:viewAccounts,investment:viewInvestment,
+  var views={calendar:viewCalendar,list:viewList,charts:viewCharts,accounts:viewAccounts,investment:viewInvestment,
     budgets:viewBudgets,theme:viewTheme,sealAccount:viewSealAccount,investmentFee:viewInvestmentFee,recurring:viewRecurring,manage:viewManage,sync:viewSync,more:viewMore,
     game:viewGame,tasks:viewTasks};
   try{

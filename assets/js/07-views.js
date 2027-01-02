@@ -3,153 +3,6 @@
    assets/js/07-views.js（7/11）— 各頁面畫面：行事曆、明細、圖表、帳戶、信用頁、投資頁、預算、週期、管理、設定、同步頁。
    載入順序就是檔名編號順序，不要調換；全部檔案共用全域變數。
    ============================================================ */
-/* ---------------- 待處理收件匣 ----------------
-   待結算刷卡、待退稅、代墊／應收未收回、7 天內到期的週期收支與
-   分期，集中在一個入口（行事曆上方一列＋下方「記帳」數字徽章），
-   不用各頁翻找有沒有漏結的。只看目前帳本，點進去就能處理，
-   返回會回到待處理（導覽堆疊）。 */
-function pendingInbox(){
-  var ledger=activeLedger(),today=todayStr(),soon=addDays(today,7);
-  var cards=travelEntries().filter(function(e){
-    return e.kind==="card"&&e.status==="pending"&&e.ledgerId===ledger.id})
-    .sort(function(a,b){return a.date<b.date?-1:1});
-  var refunds=travelEntries().filter(function(e){
-    return e.kind==="refund"&&e.status==="pending"&&e.ledgerId===ledger.id})
-    .sort(function(a,b){return a.date<b.date?-1:1});
-  var advances=[];
-  ledgerAccounts(ledger.id).filter(function(a){return a.type==="loan"})
-    .forEach(function(acc){
-      loanSummary(acc).people.forEach(function(p){
-        var owed=(p.currencies||[]).filter(function(x){return x.balance>0});
-        if(p.balance>0||owed.length)
-          advances.push({acc:acc,person:p.person,balance:p.balance,
-            currencies:owed,overdue:p.overdue,lastDate:p.lastDate});
-      });
-    });
-  advances.sort(function(a,b){return b.balance-a.balance});
-  var dueRecurring=(state.recurring||[]).filter(function(r){
-    if(!r.active||r.ledgerId!==ledger.id||!r.nextDate)return false;
-    if(r.byPeriods&&(+r.donePeriods||0)>=(+r.totalPeriods||0))return false;
-    if(!r.byPeriods&&r.endDate&&r.nextDate>r.endDate)return false;
-    return adjustHolidayDate(r.nextDate,r.holidayAdjust)<=soon;
-  }).map(function(r){
-    return {rec:r,dueDate:adjustHolidayDate(r.nextDate,r.holidayAdjust)};
-  }).sort(function(a,b){return a.dueDate<b.dueDate?-1:1});
-  var duePlans=[];
-  ledgerAccounts(ledger.id).filter(function(a){return a.type==="loan"})
-    .forEach(function(acc){
-      loanPlansOf(acc.id).forEach(function(plan){
-        var st=loanPlanStatus(plan);
-        if(st.next&&st.next.date<=soon)
-          duePlans.push({acc:acc,plan:plan,next:st.next});
-      });
-    });
-  duePlans.sort(function(a,b){return a.next.date<b.next.date?-1:1});
-  return {ledger:ledger,cards:cards,refunds:refunds,advances:advances,
-    dueRecurring:dueRecurring,duePlans:duePlans,
-    total:cards.length+refunds.length+advances.length+
-      dueRecurring.length+duePlans.length};
-}
-function inboxEntryHtml(inbox){
-  var parts=[];
-  if(inbox.cards.length)parts.push("待結算 "+inbox.cards.length);
-  if(inbox.refunds.length)parts.push("待退稅 "+inbox.refunds.length);
-  if(inbox.advances.length)parts.push("未收回 "+inbox.advances.length+" 人");
-  var due=inbox.dueRecurring.length+inbox.duePlans.length;
-  if(due)parts.push("7 天內到期 "+due);
-  return '<button class="inbox-entry" data-action="goto-inbox" '+
-    'aria-label="待處理'+(inbox.total?"，共 "+inbox.total+" 件":"，目前沒有")+'，點按查看">'+
-    '<span class="ic">'+icon("inbox")+"</span>"+
-    '<span class="grow"><b>待處理</b>'+
-    '<span class="small muted" style="display:block">'+
-    (parts.length?esc(parts.join(" · ")):"都處理完了")+"</span></span>"+
-    (inbox.total?'<span class="countbadge static">'+inbox.total+"</span>":"")+
-    '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+
-    icon("chevronRight")+"</span></button>";
-}
-function viewInbox(){
-  var inbox=pendingInbox(),ledger=inbox.ledger;
-  var sections="";
-  if(inbox.cards.length)
-    sections+='<section class="card"><h2>'+icon("card")+" 待結算刷卡（"+
-      inbox.cards.length+"）</h2>"+
-      inbox.cards.map(travelCardRow).join("")+"</section>";
-  if(inbox.refunds.length)
-    sections+='<section class="card"><h2>'+icon("undo")+" 待退稅（"+
-      inbox.refunds.length+"）</h2>"+
-      inbox.refunds.map(travelRefundRow).join("")+"</section>";
-  if(inbox.advances.length)
-    sections+='<section class="card"><h2>'+icon("receipt")+
-      " 代墊／應收未收回（"+inbox.advances.length+" 人）</h2>"+
-      inbox.advances.map(function(a){
-        return '<button class="listrow" data-action="inbox-advance-person" '+
-          'data-id="'+esc(a.acc.id)+'" data-v="'+esc(a.person)+
-          '" aria-label="查看 '+esc(a.person)+' 的信用紀錄，可收回借款">'+
-          '<span class="person-ic owed" aria-hidden="true">'+
-            esc(a.person.slice(0,1))+"</span>"+
-          '<span class="grow"><b>'+esc(a.person)+"</b>"+
-          '<span class="small muted" style="display:block">'+
-            esc(a.acc.name)+(a.lastDate?" · 最近 "+esc(a.lastDate):"")+
-            (a.overdue?" · 有到期未結清":"")+"</span></span>"+
-          '<span style="text-align:right">'+
-          (a.currencies.length
-            ?a.currencies.map(function(x){
-                return '<b class="num pos" style="display:block">'+
-                  esc(fmtMoney(x.balance,x.currency))+" "+esc(x.currency)+
-                  "</b>"}).join("")
-            :'<b class="num pos">'+esc(fmtMoney(a.balance,a.acc.currency))+
-              "</b>")+
-          "</span>"+
-          '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+
-          icon("chevronRight")+"</span></button>";
-      }).join("")+"</section>";
-  var dueRows=inbox.dueRecurring.map(function(d){
-    var r=d.rec,cat=categoryById(r.categoryId),acc=accountById(r.accountId);
-    var title=r.type==="transfer"?"轉帳":(cat?categoryPathLabel(cat):"週期收支");
-    return '<button class="listrow" data-action="inbox-recurring" data-id="'+
-      esc(r.id)+'" aria-label="查看週期收支「'+esc(title)+'」">'+
-      '<span class="ic" style="background:var(--teal-soft)">'+icon("repeat")+"</span>"+
-      '<span class="grow"><b>'+esc(title)+"</b>"+
-      '<span class="small muted" style="display:block">'+
-        (d.dueDate<todayStr()?"已到期 ":d.dueDate===todayStr()?"今天到期 ":"")+
-        esc(d.dueDate)+(acc?" · "+esc(acc.name):"")+
-        (r.note?" · "+esc(r.note):"")+"</span></span>"+
-      '<b class="num '+(r.type==="expense"?"neg":r.type==="income"?"pos":"")+'">'+
-        (r.type==="expense"?"-":r.type==="income"?"+":"")+
-        esc(fmtMoney(r.amount,r.currency))+"</b>"+
-      '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+
-      icon("chevronRight")+"</span></button>";
-  }).join("")+inbox.duePlans.map(function(d){
-    var owe=d.plan.direction!=="owed";
-    return '<button class="listrow" data-action="inbox-plan" data-id="'+
-      esc(d.acc.id)+'" data-v="'+esc(d.plan.id)+
-      '" aria-label="查看還款計畫「'+esc(d.plan.name||"分期")+'」">'+
-      '<span class="ic" style="background:var(--amber-soft)">'+icon("home")+"</span>"+
-      '<span class="grow"><b>'+esc(d.plan.name||"分期計畫")+" · "+
-        esc(d.plan.person)+"</b>"+
-      '<span class="small muted" style="display:block">第 '+d.next.no+" 期 · "+
-        (d.next.date<todayStr()?"已到期 ":d.next.date===todayStr()?"今天到期 ":"")+
-        esc(d.next.date)+"</span></span>"+
-      '<b class="num '+(owe?"neg":"pos")+'">'+
-        esc(fmtMoney(d.next.payment,d.acc.currency))+"</b>"+
-      '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+
-      icon("chevronRight")+"</span></button>";
-  }).join("");
-  if(dueRows)
-    sections+='<section class="card"><h2>'+icon("clock")+
-      " 7 天內到期（"+(inbox.dueRecurring.length+inbox.duePlans.length)+
-      "）</h2>"+dueRows+"</section>";
-  return '<h1 class="viewtitle">'+
-    '<button class="btn ghost sm" data-action="inbox-back" style="margin-left:0" '+
-      'aria-label="回到行事曆">'+icon("chevronLeft")+" 行事曆</button>"+
-    icon("inbox")+" 待處理"+
-    (inbox.total?'<span class="countbadge static">'+inbox.total+"</span>":"")+
-    "</h1>"+
-    (sections||'<section class="card"><div class="empty"><span class="big">'+
-      icon("checkCircle")+"</span>都處理完了，沒有待結算、待退稅、"+
-      "未收回或快到期的項目</div></section>");
-}
-
 /* ---------------- calendar view ---------------- */
 function viewCalendar(){
   var ledger=activeLedger(),base=ledger.baseCurrency;
@@ -210,7 +63,6 @@ function viewCalendar(){
   var slideCls=ui.calSlideDir>0?" cal-slide-next":ui.calSlideDir<0?" cal-slide-prev":"";
   ui.calSlideDir=0;
   return '<div class="cal-page">'+
-  inboxEntryHtml(pendingInbox())+
   '<div class="summary cal-summary">'+
     '<div class="sumcard hero"><div class="lab">'+icon("fish")+' '+mon+' 月結餘（'+esc(base)+'）</div><div class="val num">'+esc(fmtMoney(tot.balance,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">收入</div><div class="val num pos">+'+esc(fmtNum(tot.income,base))+"</div></div>"+
@@ -1515,15 +1367,13 @@ function viewAccounts(){
           :"")+"</span></span>"+
       '<span style="text-align:right"><b class="num '+(bal<0?"neg":"")+'">'+esc(fmtMoney(bal,a.currency))+"</b>"+conv+"</span>"+
       '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+(edit?icon("edit"):icon("chevronRight"))+"</span></button>";
-    /* 置頂列不給排序箭頭：它只是顯示置頂，原本排序不被動到 */
-    if(!edit||pinned)return main;
-    return '<div class="accrow">'+main+
-      '<span class="move-btns">'+
-      '<button data-action="account-move" data-id="'+esc(a.id)+'" data-dir="-1" '+(idx===0?"disabled":"")+
-        ' aria-label="把 '+esc(a.name)+' 往上移">'+icon("arrowUp")+'</button>'+
-      '<button data-action="account-move" data-id="'+esc(a.id)+'" data-dir="1" '+(idx===groupLen-1?"disabled":"")+
-        ' aria-label="把 '+esc(a.name)+' 往下移">'+icon("arrowDown")+'</button>'+
-      "</span></div>";
+    /* 置頂列不給拖曳把手：它只是顯示置頂，原本排序不被動到。
+       同群組只有一個帳戶也沒得排，不顯示把手 */
+    if(!edit||pinned||groupLen<2)return main;
+    return '<div class="accrow" data-acc-id="'+esc(a.id)+'">'+main+
+      '<button type="button" class="acc-drag-handle" data-id="'+esc(a.id)+'" '+
+        'aria-label="拖曳調整 '+esc(a.name)+' 的排序（按住上下拖，或用上下方向鍵移動）">'+
+        icon("grip")+"</button></div>";
   }
   var pinnedCard=pinnedAcc
     ?'<section class="card travel-pin-card" aria-label="旅遊模式主要帳戶（置頂）">'+
@@ -1547,7 +1397,7 @@ function viewAccounts(){
       "</section>";
   }).join("");
   return '<h1 class="viewtitle">帳戶'+
-    hintBtn("編輯模式：點帳戶進設定，上下箭頭調整同群組排序（旅遊模式置頂的主要帳戶不參與排序）。已封存帳戶在「設定 → 已封存帳戶」管理。","帳戶")+
+    hintBtn("編輯模式：點帳戶進設定，按住右邊把手上下拖曳調整同群組排序（旅遊模式置頂的主要帳戶不參與排序）。已封存帳戶在「設定 → 已封存帳戶」管理。","帳戶")+
     '<span class="title-actions">'+
     '<button class="btn sm" data-action="edit-account">'+icon("plus")+' 新增帳戶</button>'+
     '<button class="btn '+(edit?"":"ghost ")+'sm" data-action="account-edit-toggle" aria-pressed="'+edit+'">'+
