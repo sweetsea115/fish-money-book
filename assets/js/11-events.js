@@ -219,6 +219,27 @@ document.addEventListener("keydown",function(ev){
     setTxWrapOpen(row.parentElement,false);ev.stopImmediatePropagation()}
 });
 
+/* ---------------- 行事曆左右滑切換上下月 ----------------
+   在月曆格子／月份列上左右滑：左滑下個月、右滑上個月。
+   明顯垂直就放給頁面捲動；滑完放開的那一下 click 不算點選日期。 */
+var calSwipe=null,calSwipeSuppressUntil=0;
+document.addEventListener("touchstart",function(ev){
+  if(ui.view!=="calendar"||ev.touches.length!==1){calSwipe=null;return}
+  if(!ev.target.closest||!ev.target.closest(".cal-card .cal,.cal-card .monthbar")){
+    calSwipe=null;return}
+  var t=ev.touches[0];
+  calSwipe={x:t.clientX,y:t.clientY};
+},{passive:true});
+document.addEventListener("touchend",function(ev){
+  if(!calSwipe||ui.view!=="calendar")return;
+  var t=ev.changedTouches[0],dx=t.clientX-calSwipe.x,dy=t.clientY-calSwipe.y;
+  calSwipe=null;
+  if(Math.abs(dx)<56||Math.abs(dx)<Math.abs(dy)*1.6)return;
+  calSwipeSuppressUntil=Date.now()+400;
+  moveCalendarMonth(dx<0?1:-1);
+},{passive:true});
+document.addEventListener("touchcancel",function(){calSwipe=null},{passive:true});
+
 /* ---------------- events ---------------- */
 function handleClick(ev){
   /* 左滑放開觸發的 click 不算點按，不要跳進編輯 */
@@ -262,10 +283,27 @@ function handleClick(ev){
          txActFiredKey==="tx-delete-row:"+el.getAttribute("data-id"))break;
       doTxDeleteRow(el.getAttribute("data-id"));break;
     case "pick-day":{
+      if(Date.now()<calSwipeSuppressUntil)break; /* 左右滑換月放開的那一下不算點選日期 */
       var d=el.getAttribute("data-date");
-      ui.selectedDate=d;ui.month=periodKeyOfDate(d);render({keepScroll:true});break}
-    case "month-move":ui.month=addMonths(ui.month,+el.getAttribute("data-n"));render({keepScroll:true});break;
-    case "month-today":ui.month=currentPeriodKey();ui.selectedDate=todayStr();render({keepScroll:true});break;
+      ui.selectedDate=d;ui.month=monthKey(d);render({keepScroll:true});break}
+    case "month-move":moveCalendarMonth(+el.getAttribute("data-n"));break;
+    case "month-today":ui.month=monthKey(todayStr());ui.selectedDate=todayStr();render({keepScroll:true});break;
+    case "goto-inbox":ui.view="inbox";render();break;
+    case "inbox-back":ui.view="calendar";render();break;
+    case "inbox-advance-person":
+      pushNav();ui.view="accounts";ui.accountDetail=el.getAttribute("data-id");
+      ui.loanPerson=el.getAttribute("data-v");ui.loanPlanId=null;render();
+      break;
+    case "inbox-recurring":
+      pushNav();ui.view="recurring";render();break;
+    case "inbox-plan":
+      pushNav();ui.view="accounts";ui.accountDetail=el.getAttribute("data-id");
+      ui.loanPerson=null;ui.loanPlanId=el.getAttribute("data-v");render();
+      break;
+    case "report-credit":
+      pushNav();ui.view="accounts";ui.accountDetail=el.getAttribute("data-id");
+      ui.accountMonth=null;ui.loanPerson=null;ui.loanPlanId=null;render();
+      break;
     case "list-type":ui.listType=el.getAttribute("data-type");render({keepScroll:true});break;
     case "chart-month":ui.chartMonth=addMonths(ui.chartMonth,+el.getAttribute("data-n"));ui.chartDrills={};render({keepScroll:true});break;
     case "chart-kind":ui.chartKind=el.getAttribute("data-kind");ui.chartDrills={};render({keepScroll:true});break;
@@ -449,12 +487,12 @@ function handleClick(ev){
         },true);
       break}
     case "travel-goto":
-      closeModal();ui.view="accounts";
+      closeModal();pushNav();ui.view="accounts";
       ui.accountDetail=el.getAttribute("data-id")||null;
       ui.accountMonth=null;ui.loanPerson=null;ui.loanPlanId=null;render();
       break;
     case "travel-advance-person":
-      ui.view="accounts";ui.accountDetail=el.getAttribute("data-id");
+      pushNav();ui.view="accounts";ui.accountDetail=el.getAttribute("data-id");
       ui.loanPerson=el.getAttribute("data-v");ui.loanPlanId=null;render();
       break;
     case "travel-new-account":
@@ -477,14 +515,18 @@ function handleClick(ev){
     case "edit-account":openAccountEditor(el.getAttribute("data-id"));break;
     case "account-edit-toggle":ui.accountEdit=!ui.accountEdit;render({keepScroll:true});break;
     case "account-detail":ui.accountDetail=el.getAttribute("data-id");ui.accountMonth=null;render();break;
-    case "account-back":ui.accountDetail=null;ui.accountMonth=null;render();break;
+    case "account-back":
+      if(!popNav()){ui.accountDetail=null;ui.accountMonth=null;render()}
+      break;
     case "account-month":ui.accountMonth=el.getAttribute("data-v");render();break;
     case "account-month-back":ui.accountMonth=null;render();break;
     case "loan-new-account":
       openAccountEditor(null,{type:"loan",name:"信用"});break;
     case "loan-person":
-      ui.loanPerson=el.getAttribute("data-v");ui.loanPlanId=null;render();break;
-    case "loan-person-back":ui.loanPerson=null;ui.loanPlanId=null;render();break;
+      pushNav();ui.loanPerson=el.getAttribute("data-v");ui.loanPlanId=null;render();break;
+    case "loan-person-back":
+      if(!popNav()){ui.loanPerson=null;ui.loanPlanId=null;render()}
+      break;
     case "loan-person-rename":{
       var renameAcc=accountById(ui.accountDetail);
       if(renameAcc&&ui.loanPerson)openLoanRename(renameAcc,ui.loanPerson);
@@ -534,7 +576,7 @@ function handleClick(ev){
       openLoanEditor(ui.accountDetail,{entryId:el.getAttribute("data-id")});break;
     case "loan-entry-delete":deleteLoanEntry();break;
     case "loan-goto":
-      closeModal();ui.view="accounts";
+      closeModal();pushNav();ui.view="accounts";
       ui.accountDetail=el.getAttribute("data-id")||null;
       ui.loanPerson=null;ui.loanPlanId=null;render();
       break;
@@ -543,8 +585,10 @@ function handleClick(ev){
         {person:el.getAttribute("data-v")||ui.loanPerson||""});
       break;
     case "loan-plan":
-      ui.loanPlanId=el.getAttribute("data-id");render();break;
-    case "loan-plan-back":ui.loanPlanId=null;render();break;
+      pushNav();ui.loanPlanId=el.getAttribute("data-id");render();break;
+    case "loan-plan-back":
+      if(!popNav()){ui.loanPlanId=null;render()}
+      break;
     case "loan-plan-edit":
       openLoanPlanEditor(ui.accountDetail,el.getAttribute("data-id"));break;
     case "loan-plan-direction":
@@ -591,7 +635,9 @@ function handleClick(ev){
       }
       break}
     case "setting-goto":goto(el.getAttribute("data-view"));break;
-    case "setting-back":ui.view="more";ui.settingSel=null;render();break;
+    case "setting-back":
+      if(!popNav()){ui.view="more";ui.settingSel=null;render()}
+      break;
     case "inv-account":
       ui.investAccountId=el.getAttribute("data-id");ui.investSymbol=null;render();break;
     case "inv-back":ui.investAccountId=null;ui.investSymbol=null;render();break;
@@ -623,7 +669,7 @@ function handleClick(ev){
       }else toast("請輸入大於 0 的現價");
       break}
     case "inv-goto-trade":
-      closeModal();ui.view="investment";
+      closeModal();pushNav();ui.view="investment";
       ui.investAccountId=el.getAttribute("data-id")||null;ui.investSymbol=null;render();
       break;
     case "inv-settings-save":{
@@ -961,7 +1007,7 @@ function handleClick(ev){
             appThemeColor:state.settings.appThemeColor};
           state=seedState();state.settings.clientId=cid;
           Object.assign(state.settings,keepTheme);applyAppTheme();
-          ui.view="game";ui.gameTab="room";ui.month=currentPeriodKey();ui.chartMonth=ui.month;
+          ui.view="game";ui.gameTab="room";ui.navStack=[];ui.month=monthKey(todayStr());ui.chartMonth=currentPeriodKey();
           ui.selectedDate=todayStr();ui.accountDetail=null;ui.accountMonth=null;ui.loanPerson=null;ui.loanPlanId=null;ui.chartDrills={};
           ui.investAccountId=null;ui.investSymbol=null;
           commit();toast("已清除，重新開始");
@@ -996,7 +1042,7 @@ document.addEventListener("change",function(ev){
     }else renderLoanEditor();
   }else if(el.id==="ledgerSelect"){
     state.settings.activeLedgerId=el.value;
-    ui.accountDetail=null;ui.accountMonth=null;ui.accountEdit=false;ui.loanPerson=null;ui.loanPlanId=null;
+    ui.navStack=[];ui.accountDetail=null;ui.accountMonth=null;ui.accountEdit=false;ui.loanPerson=null;ui.loanPlanId=null;
     ui.investAccountId=null;ui.investSymbol=null;
     commit();
     toast("已切換到「"+activeLedger().name+"」，帳戶只顯示這個帳本的");
@@ -1030,10 +1076,11 @@ document.addEventListener("change",function(ev){
       state.settings.weekStartDay=(wv>=0&&wv<=6)?wv:0;
     }else if(dkey==="monthStartAdjust")
       state.settings.monthStartAdjust=["none","early","late"].indexOf(el.value)>=0?el.value:"none";
-    ui.month=currentPeriodKey();ui.chartMonth=ui.month;ui.listMonth="all";
+    ui.chartMonth=currentPeriodKey();ui.listMonth="all";
     ui.accountMonth=null;ui.chartDrills={};
     commit({keepScroll:true});
-    toast("日期設定已儲存，目前這一期是 "+periodLabel(ui.month));
+    toast("日期設定已儲存，目前這一期是 "+periodLabel(ui.chartMonth)+
+      (dkey==="weekStartDay"?"":"（行事曆維持自然月）"));
   }else if(el.getAttribute&&el.getAttribute("data-change")==="rec-toggle"){
     var r=state.recurring.filter(function(x){return x.id===el.getAttribute("data-id")})[0];
     if(r){r.active=el.checked;commit();toast(r.active?"週期收支已啟用":"週期收支已暫停")}

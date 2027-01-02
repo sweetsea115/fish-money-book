@@ -815,7 +815,7 @@ function applyImportedState(obj,sourceLabel){
   applyAppTheme(); /* 主題跟著備份/雲端資料一起過來 */
   if(!state.ledgers.some(function(l){return l.id===state.settings.activeLedgerId}))
     state.settings.activeLedgerId=state.ledgers[0].id;
-  ui.month=currentPeriodKey();ui.selectedDate=todayStr();ui.chartMonth=ui.month;ui.accountMonth=null;ui.accountDetail=null;ui.loanPerson=null;ui.loanPlanId=null;ui.chartDrills={};
+  ui.month=monthKey(todayStr());ui.selectedDate=todayStr();ui.chartMonth=currentPeriodKey();ui.navStack=[];ui.accountMonth=null;ui.accountDetail=null;ui.loanPerson=null;ui.loanPlanId=null;ui.chartDrills={};
   var auto=generateAutoEntries();
   commit();
   if(applyAutoStockPrices())render({keepScroll:true});

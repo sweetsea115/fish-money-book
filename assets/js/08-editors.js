@@ -123,6 +123,44 @@ function ledgerOptions(selected){
 
 /* ---------------- transaction editor ---------------- */
 var draft=null;
+/* 記一筆加速：常用分類依使用次數（拆帳各列都算）排，同次數比最近
+   使用；上次帳戶直接看最近一筆同類型紀錄用的帳戶，不另外存設定，
+   舊存檔、雲端同步都不用改格式。信用／投資／旅遊同步紀錄不算，
+   免得預設帳戶被同步轉帳帶偏。 */
+function frequentCategories(type,ledgerId,limit){
+  var counts={},last={};
+  ledgerTx(ledgerId).forEach(function(t){
+    if(t.type!==type||t.loanEntryId)return;
+    txSplitRows(t).forEach(function(r){
+      if(!r.categoryId)return;
+      counts[r.categoryId]=(counts[r.categoryId]||0)+1;
+      if((t.createdAt||0)>(last[r.categoryId]||0))
+        last[r.categoryId]=t.createdAt||0;
+    });
+  });
+  return Object.keys(counts).map(function(id){
+      return {cat:categoryById(id),n:counts[id],last:last[id]||0};
+    })
+    .filter(function(x){return x.cat&&x.cat.type===type&&!x.cat.archived})
+    .sort(function(a,b){return b.n-a.n||b.last-a.last})
+    .slice(0,limit||8)
+    .map(function(x){return x.cat});
+}
+function lastUsedAccountIds(ledgerId,type){
+  var list=ledgerTx(ledgerId).filter(function(t){
+    return t.type===type&&!t.loanEntryId&&!t.investmentTradeId&&
+      !t.travelEntryId&&!t.travelRefundId;
+  }).sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0)});
+  for(var i=0;i<list.length;i++){
+    var t=list[i],acc=accountById(t.accountId);
+    if(!acc||acc.archived||acc.type==="loan"||acc.ledgerId!==ledgerId)continue;
+    var toAcc=t.toAccountId?accountById(t.toAccountId):null;
+    return {accountId:acc.id,
+      toAccountId:(toAcc&&!toAcc.archived&&toAcc.type!=="loan"&&
+        toAcc.ledgerId===ledgerId&&toAcc.id!==acc.id)?toAcc.id:null};
+  }
+  return null;
+}
 function openTxEditor(txId,preset){
   preset=preset||{};
   /* preset.copyFrom：左滑複製，帶入原紀錄內容開新的一筆（id 不帶，存檔就是新紀錄） */
@@ -180,6 +218,14 @@ function openTxEditor(txId,preset){
     firstAcc=accountById(preset.accountId);
   var type=t?t.type:(preset.type||"expense");
   var cats=pickableCategories(type==="income"?"income":"expense");
+  /* 新的一筆預設最常用組合：最常用分類＋上次用的帳戶
+     （旅遊模式／旅遊頁指定帳戶時以指定為準） */
+  var freqCats=t?[]:frequentCategories(
+    type==="income"?"income":"expense",ledger.id,8);
+  var lastAccIds=(!t&&!preset.accountId)
+    ?lastUsedAccountIds(ledger.id,type):null;
+  if(lastAccIds&&accountById(lastAccIds.accountId))
+    firstAcc=accountById(lastAccIds.accountId);
   /* 代墊紀錄的整筆金額＝自己部分（t.amount）＋各列代墊加總，
      編輯時還原總額與每一列（舊單筆資料自動轉成一列） */
   var advRows=t?txAdvances(t):[];
@@ -193,9 +239,10 @@ function openTxEditor(txId,preset){
     amount:t?String(round2((+t.amount||0)+advTotal)):"",
     currency:t?t.currency:(firstAcc?firstAcc.currency:ledger.baseCurrency),
     rate:t&&t.amount?round2(t.baseAmount/t.amount*10000)/10000:null,
-    categoryId:t?t.categoryId:(cats[0]?cats[0].id:null),
+    categoryId:t?t.categoryId:((freqCats[0]||cats[0])?(freqCats[0]||cats[0]).id:null),
     accountId:t?t.accountId:(firstAcc?firstAcc.id:null),
-    toAccountId:t?t.toAccountId:(preset.toAccountId||null),
+    toAccountId:t?t.toAccountId:(preset.toAccountId||
+      (lastAccIds?lastAccIds.toAccountId:null)),
     /* 旅遊：付款方式（現金／刷卡待結算）、代墊、退稅登記 */
     payMethod:preset.payMethod==="card"?"card":"cash",
     cardAccountId:preset.cardAccountId||
@@ -806,6 +853,17 @@ function renderTxEditor(){
         '" aria-label="'+esc(categoryPathLabel(c))+'">'+
         '<span class="ci">'+esc(c.icon)+"</span>"+esc(label||c.name)+"</button>";
     };
+    /* 常用分類置頂：最常用的先出現，不用每次捲到大類別裡找 */
+    var freqHtml=frequentCategories(
+      draft.type==="income"?"income":"expense",draft.ledgerId,8)
+      .filter(function(c){return cats.some(function(x){return x.id===c.id})})
+      .map(function(c){return catBtn(c)}).join("");
+    if(freqHtml)
+      freqHtml='<div class="catgroup freq-cats"><div class="catgroup-head">'+
+        icon("star")+'<span class="gname">常用分類</span>'+
+        '<span class="gcount">依使用次數</span></div>'+
+        '<div class="catgrid" role="listbox" aria-label="常用分類">'+
+        freqHtml+"</div></div>";
     var groupsHtml=parentCategories(draft.type==="income"?"income":"expense").map(function(p){
       var kids=childCategories(p.id).filter(function(c){return !c.archived||c.id===draft.categoryId});
       var btns=kids.map(function(c){return catBtn(c)}).join("");
@@ -820,7 +878,7 @@ function renderTxEditor(){
       '<button class="pickrow" data-action="tx-cat-back"><span class="pic" style="background:var(--teal-soft)">'+icon("chevronLeft")+'</span>'+
       '<span><span class="plab">選擇'+(draft.type==="income"?"收入":"支出")+'分類（大類別 › 小類別）</span>'+
       '<span class="pval">目前：'+esc(selCat?selCat.icon+" "+categoryPathLabel(selCat):"未選")+'</span></span></button>'+
-      '<div class="catpicker">'+(groupsHtml||'<div class="empty">還沒有分類，請先到「帳本與分類」新增</div>')+"</div>","txsheet");
+      '<div class="catpicker">'+freqHtml+(groupsHtml||'<div class="empty">還沒有分類，請先到「帳本與分類」新增</div>')+"</div>","txsheet");
     bindTxEditorEvents();
     return;
   }
@@ -941,6 +999,22 @@ function setTxType(type){
   }
   draft.type=type;draft.showCats=false;
   if(type!=="expense"){draft.payMethod="cash";draft.advanceOn=false;draft.refundOn=false}
+  /* 新的一筆切換類型：分類與帳戶換成該類型最常用／上次用的組合
+     （編輯舊紀錄、拆帳中不動，避免蓋掉已選的） */
+  if(!draft.id&&!draft.isCopy&&!draft.travelEntryId&&!draft.split){
+    if(type!=="transfer"){
+      var freq=frequentCategories(type,draft.ledgerId,1)[0];
+      if(freq)draft.categoryId=freq.id;
+    }
+    var lastIds=lastUsedAccountIds(draft.ledgerId,type);
+    if(lastIds&&accountById(lastIds.accountId)){
+      draft.accountId=lastIds.accountId;
+      draft.currency=accountById(lastIds.accountId).currency;
+      draft.rate=null;
+      if(type==="transfer"&&lastIds.toAccountId)
+        draft.toAccountId=lastIds.toAccountId;
+    }
+  }
   if(type==="transfer"){
     var a=accountById(draft.accountId);
     if(a)draft.currency=a.currency;
@@ -1150,7 +1224,7 @@ function saveTx(){
     if(draft.id)
       state.transactions=state.transactions.filter(function(x){
         return x.id!==draft.id});
-    ui.selectedDate=draft.date;ui.month=periodKeyOfDate(draft.date);
+    ui.selectedDate=draft.date;ui.month=monthKey(draft.date);
     var cardReward=isNewEntry?gameRewardForTx({type:"expense"}):null;
     closeModal();commit({scrollY:modalReturnScrollY||0});
     toast(cardReward||("已掛待結算 "+fmtMoney(amount,draft.currency)+
@@ -1243,7 +1317,7 @@ function saveTx(){
   if(draft.travelEntryId)
     state.travel=travelEntries().filter(function(e){
       return e.id!==draft.travelEntryId});
-  ui.selectedDate=draft.date;ui.month=periodKeyOfDate(draft.date);
+  ui.selectedDate=draft.date;ui.month=monthKey(draft.date);
   var rewardMsg=draft.id?null:gameRewardForTx(tx);
   var wasCopy=!!draft.isCopy;
   closeModal();commit({scrollY:modalReturnScrollY||0});

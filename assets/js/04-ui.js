@@ -49,6 +49,22 @@ function periodLabel(ym){
   var p=ym.split("-"),base=(+p[0])+" 年 "+(+p[1])+" 月";
   return isCalendarMonthPeriod()?base:base+"（"+periodRangeLabel(ym)+"）";
 }
+/* 行事曆固定自然月（1–31 日），不跟月開始日走：月開始日只影響
+   帳戶每月結餘、圖表、預算、明細月份等統計期別。行事曆上方的
+   結餘／收入／支出也跟著顯示的自然月算，預算條仍看統計期別。 */
+function naturalMonthRange(ym){
+  var p=ym.split("-"),last=new Date(+p[0],+p[1],0).getDate();
+  return {start:ym+"-01",end:ym+"-"+pad(last),days:last};
+}
+function naturalMonthTotals(ledgerId,ym){
+  var inc=0,exp=0;
+  ledgerTx(ledgerId).forEach(function(t){
+    if(monthKey(t.date)!==ym)return;
+    if(t.type==="income")inc+=txBaseTotal(t);
+    else if(t.type==="expense")exp+=txBaseTotal(t);
+  });
+  return {income:round2(inc),expense:round2(exp),balance:round2(inc-exp)};
+}
 function monthTotals(ledgerId,ym){
   var inc=0,exp=0,r=periodRange(ym);
   ledgerTx(ledgerId).forEach(function(t){
@@ -136,7 +152,9 @@ document.addEventListener("keydown",function(ev){
 /* ---------------- UI state ---------------- */
 var ui={
   view:"game",
-  month:currentPeriodKey(),
+  month:monthKey(todayStr()), /* 行事曆自然月，與統計期別分開 */
+  navStack:[], /* 跨頁跳轉的返回堆疊（旅遊→信用、待處理→信用等） */
+  calSlideDir:0,
   selectedDate:todayStr(),
   search:"",listType:"all",listMonth:"all",
   chartMonth:currentPeriodKey(),chartKind:"expense",chartMode:"month",chartYear:+currentPeriodKey().slice(0,4),
@@ -147,6 +165,54 @@ var ui={
   accountEdit:false,accountDetail:null,accountMonth:null,loanPerson:null,loanPlanId:null,
   investAccountId:null,investSymbol:null
 };
+/* ---------------- 返回路徑（導覽堆疊） ----------------
+   從 A 頁點進 B 頁（例如旅遊帳戶點代墊進信用某人、待處理點進
+   信用／週期）時，先把目前位置壓進堆疊，B 頁的返回鍵就回到 A，
+   不會被丟回帳戶列表。同一帳戶內的上下層（信用名單↔某人↔分期、
+   帳戶每月↔某月）不壓堆疊，照原本的層級返回。
+   用下方主要導覽切頁（goto）會清空堆疊，重新開始。 */
+function navSnapshot(){
+  return {view:ui.view,accountDetail:ui.accountDetail,
+    accountMonth:ui.accountMonth,loanPerson:ui.loanPerson,
+    loanPlanId:ui.loanPlanId,investAccountId:ui.investAccountId,
+    investSymbol:ui.investSymbol,scrollY:window.scrollY};
+}
+function pushNav(){ui.navStack.push(navSnapshot())}
+function peekNav(){return ui.navStack[ui.navStack.length-1]||null}
+function popNav(){
+  var s=ui.navStack.pop();
+  if(!s)return false;
+  ui.view=s.view;ui.accountDetail=s.accountDetail;
+  ui.accountMonth=s.accountMonth;ui.loanPerson=s.loanPerson;
+  ui.loanPlanId=s.loanPlanId;ui.investAccountId=s.investAccountId;
+  ui.investSymbol=s.investSymbol;
+  render({scrollY:s.scrollY||0});
+  return true;
+}
+/* 返回鍵要寫回到哪裡：堆疊頂是帳戶就寫帳戶名，是頁面就寫頁名 */
+function navBackLabel(fallback){
+  var s=peekNav();
+  if(!s)return fallback;
+  if(s.accountDetail){
+    var acc=accountById(s.accountDetail);
+    if(acc)return acc.name;
+  }
+  var names={calendar:"行事曆",list:"明細",accounts:"帳戶",
+    investment:"投資",inbox:"待處理",charts:"圖表",more:"設定",
+    recurring:"週期收支",budgets:"預算",manage:"帳本與分類",
+    sync:"雲端同步",game:"小屋",tasks:"任務"};
+  return names[s.view]||fallback;
+}
+/* 行事曆換月（按鈕與左右滑共用）：選取日跟著換到新月份的同一天
+   （月底自動夾到最後一天），下方當日明細不會停在舊月份 */
+function moveCalendarMonth(n){
+  ui.month=addMonths(ui.month,n);
+  ui.calSlideDir=n>0?1:-1;
+  var day=Math.min(+ui.selectedDate.slice(8),
+    naturalMonthRange(ui.month).days);
+  ui.selectedDate=ui.month+"-"+pad(day);
+  render({keepScroll:true});
+}
 /* 介面圖示：全部手寫 inline SVG（24 viewBox、stroke currentColor、線寬 2、圓角線端），
    跟主要 nav 同一套風格，離線也顯示。用 icon("名稱") 取用，可帶第二個參數加 class 變色。
    分類／帳戶／帳本圖示是使用者自選的 emoji，不在這裡；芋圓對話與 toast 文案的表情符號也保留。 */
@@ -264,6 +330,7 @@ var NAV=[
   {view:"game",label:"小屋・我的微縮世界",icon:"home"},
   {view:"tasks",label:"任務",icon:"target"},
   {view:"calendar",label:"行事曆",icon:"calendar"},
+  {view:"inbox",label:"待處理",icon:"inbox"},
   {view:"list",label:"明細",icon:"list"},
   {view:"accounts",label:"帳戶",icon:"wallet"},
   {view:"investment",label:"投資",icon:"trend"},
@@ -288,7 +355,7 @@ function subNavItems(){
     {label:"商店",icon:"bag",tab:"shop",on:ui.gameTab==="shop"},
     {label:"圖鑑",icon:"book",tab:"catalog",on:ui.gameTab==="catalog"}
   ];
-  if(["calendar","list","accounts","investment"].indexOf(ui.view)>=0)return [
+  if(["calendar","list","accounts","investment","inbox"].indexOf(ui.view)>=0)return [
     {label:"行事曆",icon:"calendar",view:"calendar",on:ui.view==="calendar"},
     {label:"明細",icon:"receipt",view:"list",on:ui.view==="list"},
     {label:"帳戶",icon:"wallet",view:"accounts",on:ui.view==="accounts"},
@@ -302,17 +369,21 @@ function renderChrome(){
     return '<option value="'+esc(l.id)+'"'+(l.id===activeLedger().id?" selected":"")+">"+esc(l.icon||"🐟")+" "+esc(l.name)+"</option>";
   }).join("");
   $("#ledgerDot").style.background=activeLedger().color||"#0e7c86";
+  var inboxCount=0;
+  try{inboxCount=pendingInbox().total}catch(e){}
   $("#sideNav").innerHTML=NAV.map(function(n){
-    return '<button class="navitem'+(ui.view===n.view?" on":"")+'" data-action="goto" data-view="'+n.view+'">'+icon(n.icon)+esc(n.label)+"</button>";
+    return '<button class="navitem'+(ui.view===n.view?" on":"")+'" data-action="goto" data-view="'+n.view+'">'+icon(n.icon)+esc(n.label)+
+      (n.view==="inbox"&&inboxCount?'<span class="navcount" aria-label="待處理 '+inboxCount+' 件">'+inboxCount+"</span>":"")+"</button>";
   }).join("");
   var claimable=0;
   try{claimable=claimableCount()}catch(e){}
   $("#bottomNav").innerHTML=BOTTOM_NAV.map(function(n){
     var on=ui.view===n.view
-      ||(n.view==="calendar"&&["list","accounts","investment"].indexOf(ui.view)>=0)
+      ||(n.view==="calendar"&&["list","accounts","investment","inbox"].indexOf(ui.view)>=0)
       ||(n.view==="more"&&["more","budgets","theme","","investmentFee","recurring","manage","sync"].indexOf(ui.view)>=0);
     return '<button class="bnav'+(on?" on":"")+'" data-action="goto" data-view="'+n.view+'">'+icon(n.icon)+"<span>"+esc(n.label)+"</span>"+
-      (n.view==="tasks"&&claimable?'<span class="dotbadge" aria-label="有獎勵可領"></span>':"")+"</button>";
+      (n.view==="tasks"&&claimable?'<span class="dotbadge" aria-label="有獎勵可領"></span>':"")+
+      (n.view==="calendar"&&inboxCount?'<span class="countbadge" aria-label="待處理 '+inboxCount+' 件">'+inboxCount+"</span>":"")+"</button>";
   }).join("");
   var subs=subNavItems();
   var subEl=$("#subNav");
@@ -352,7 +423,7 @@ function render(opts){
   try{disposeRoom3D()}catch(e){}
   try{renderChrome()}catch(e){if(window.console)console.warn(e)}
   var app=$("#app");
-  var views={calendar:viewCalendar,list:viewList,charts:viewCharts,accounts:viewAccounts,investment:viewInvestment,
+  var views={calendar:viewCalendar,inbox:viewInbox,list:viewList,charts:viewCharts,accounts:viewAccounts,investment:viewInvestment,
     budgets:viewBudgets,theme:viewTheme,sealAccount:viewSealAccount,investmentFee:viewInvestmentFee,recurring:viewRecurring,manage:viewManage,sync:viewSync,more:viewMore,
     game:viewGame,tasks:viewTasks};
   try{
@@ -369,7 +440,7 @@ function render(opts){
   window.scrollTo(0,keepY);
   try{startRoom()}catch(e){if(window.console)console.warn(e)}
 }
-function goto(view){ui.view=view;ui.settingItem=null;ui.gameSel=null;ui.gameEdit=false;ui.accountEdit=false;ui.accountDetail=null;ui.accountMonth=null;ui.loanPerson=null;ui.loanPlanId=null;
+function goto(view){ui.view=view;ui.navStack=[];ui.settingItem=null;ui.gameSel=null;ui.gameEdit=false;ui.accountEdit=false;ui.accountDetail=null;ui.accountMonth=null;ui.loanPerson=null;ui.loanPlanId=null;
   if(view==="investment"){ui.investAccountId=null;ui.investSymbol=null}
   if(view==="game")ui.gameTab="room";render();
   if(view==="investment"&&(autoPriceState.status==="idle"||

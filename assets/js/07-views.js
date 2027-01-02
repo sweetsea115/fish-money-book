@@ -3,15 +3,164 @@
    assets/js/07-views.js（7/11）— 各頁面畫面：行事曆、明細、圖表、帳戶、信用頁、投資頁、預算、週期、管理、設定、同步頁。
    載入順序就是檔名編號順序，不要調換；全部檔案共用全域變數。
    ============================================================ */
+/* ---------------- 待處理收件匣 ----------------
+   待結算刷卡、待退稅、代墊／應收未收回、7 天內到期的週期收支與
+   分期，集中在一個入口（行事曆上方一列＋下方「記帳」數字徽章），
+   不用各頁翻找有沒有漏結的。只看目前帳本，點進去就能處理，
+   返回會回到待處理（導覽堆疊）。 */
+function pendingInbox(){
+  var ledger=activeLedger(),today=todayStr(),soon=addDays(today,7);
+  var cards=travelEntries().filter(function(e){
+    return e.kind==="card"&&e.status==="pending"&&e.ledgerId===ledger.id})
+    .sort(function(a,b){return a.date<b.date?-1:1});
+  var refunds=travelEntries().filter(function(e){
+    return e.kind==="refund"&&e.status==="pending"&&e.ledgerId===ledger.id})
+    .sort(function(a,b){return a.date<b.date?-1:1});
+  var advances=[];
+  ledgerAccounts(ledger.id).filter(function(a){return a.type==="loan"})
+    .forEach(function(acc){
+      loanSummary(acc).people.forEach(function(p){
+        var owed=(p.currencies||[]).filter(function(x){return x.balance>0});
+        if(p.balance>0||owed.length)
+          advances.push({acc:acc,person:p.person,balance:p.balance,
+            currencies:owed,overdue:p.overdue,lastDate:p.lastDate});
+      });
+    });
+  advances.sort(function(a,b){return b.balance-a.balance});
+  var dueRecurring=(state.recurring||[]).filter(function(r){
+    if(!r.active||r.ledgerId!==ledger.id||!r.nextDate)return false;
+    if(r.byPeriods&&(+r.donePeriods||0)>=(+r.totalPeriods||0))return false;
+    if(!r.byPeriods&&r.endDate&&r.nextDate>r.endDate)return false;
+    return adjustHolidayDate(r.nextDate,r.holidayAdjust)<=soon;
+  }).map(function(r){
+    return {rec:r,dueDate:adjustHolidayDate(r.nextDate,r.holidayAdjust)};
+  }).sort(function(a,b){return a.dueDate<b.dueDate?-1:1});
+  var duePlans=[];
+  ledgerAccounts(ledger.id).filter(function(a){return a.type==="loan"})
+    .forEach(function(acc){
+      loanPlansOf(acc.id).forEach(function(plan){
+        var st=loanPlanStatus(plan);
+        if(st.next&&st.next.date<=soon)
+          duePlans.push({acc:acc,plan:plan,next:st.next});
+      });
+    });
+  duePlans.sort(function(a,b){return a.next.date<b.next.date?-1:1});
+  return {ledger:ledger,cards:cards,refunds:refunds,advances:advances,
+    dueRecurring:dueRecurring,duePlans:duePlans,
+    total:cards.length+refunds.length+advances.length+
+      dueRecurring.length+duePlans.length};
+}
+function inboxEntryHtml(inbox){
+  var parts=[];
+  if(inbox.cards.length)parts.push("待結算 "+inbox.cards.length);
+  if(inbox.refunds.length)parts.push("待退稅 "+inbox.refunds.length);
+  if(inbox.advances.length)parts.push("未收回 "+inbox.advances.length+" 人");
+  var due=inbox.dueRecurring.length+inbox.duePlans.length;
+  if(due)parts.push("7 天內到期 "+due);
+  return '<button class="inbox-entry" data-action="goto-inbox" '+
+    'aria-label="待處理'+(inbox.total?"，共 "+inbox.total+" 件":"，目前沒有")+'，點按查看">'+
+    '<span class="ic">'+icon("inbox")+"</span>"+
+    '<span class="grow"><b>待處理</b>'+
+    '<span class="small muted" style="display:block">'+
+    (parts.length?esc(parts.join(" · ")):"都處理完了")+"</span></span>"+
+    (inbox.total?'<span class="countbadge static">'+inbox.total+"</span>":"")+
+    '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+
+    icon("chevronRight")+"</span></button>";
+}
+function viewInbox(){
+  var inbox=pendingInbox(),ledger=inbox.ledger;
+  var sections="";
+  if(inbox.cards.length)
+    sections+='<section class="card"><h2>'+icon("card")+" 待結算刷卡（"+
+      inbox.cards.length+"）</h2>"+
+      inbox.cards.map(travelCardRow).join("")+"</section>";
+  if(inbox.refunds.length)
+    sections+='<section class="card"><h2>'+icon("undo")+" 待退稅（"+
+      inbox.refunds.length+"）</h2>"+
+      inbox.refunds.map(travelRefundRow).join("")+"</section>";
+  if(inbox.advances.length)
+    sections+='<section class="card"><h2>'+icon("receipt")+
+      " 代墊／應收未收回（"+inbox.advances.length+" 人）</h2>"+
+      inbox.advances.map(function(a){
+        return '<button class="listrow" data-action="inbox-advance-person" '+
+          'data-id="'+esc(a.acc.id)+'" data-v="'+esc(a.person)+
+          '" aria-label="查看 '+esc(a.person)+' 的信用紀錄，可收回借款">'+
+          '<span class="person-ic owed" aria-hidden="true">'+
+            esc(a.person.slice(0,1))+"</span>"+
+          '<span class="grow"><b>'+esc(a.person)+"</b>"+
+          '<span class="small muted" style="display:block">'+
+            esc(a.acc.name)+(a.lastDate?" · 最近 "+esc(a.lastDate):"")+
+            (a.overdue?" · 有到期未結清":"")+"</span></span>"+
+          '<span style="text-align:right">'+
+          (a.currencies.length
+            ?a.currencies.map(function(x){
+                return '<b class="num pos" style="display:block">'+
+                  esc(fmtMoney(x.balance,x.currency))+" "+esc(x.currency)+
+                  "</b>"}).join("")
+            :'<b class="num pos">'+esc(fmtMoney(a.balance,a.acc.currency))+
+              "</b>")+
+          "</span>"+
+          '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+
+          icon("chevronRight")+"</span></button>";
+      }).join("")+"</section>";
+  var dueRows=inbox.dueRecurring.map(function(d){
+    var r=d.rec,cat=categoryById(r.categoryId),acc=accountById(r.accountId);
+    var title=r.type==="transfer"?"轉帳":(cat?categoryPathLabel(cat):"週期收支");
+    return '<button class="listrow" data-action="inbox-recurring" data-id="'+
+      esc(r.id)+'" aria-label="查看週期收支「'+esc(title)+'」">'+
+      '<span class="ic" style="background:var(--teal-soft)">'+icon("repeat")+"</span>"+
+      '<span class="grow"><b>'+esc(title)+"</b>"+
+      '<span class="small muted" style="display:block">'+
+        (d.dueDate<todayStr()?"已到期 ":d.dueDate===todayStr()?"今天到期 ":"")+
+        esc(d.dueDate)+(acc?" · "+esc(acc.name):"")+
+        (r.note?" · "+esc(r.note):"")+"</span></span>"+
+      '<b class="num '+(r.type==="expense"?"neg":r.type==="income"?"pos":"")+'">'+
+        (r.type==="expense"?"-":r.type==="income"?"+":"")+
+        esc(fmtMoney(r.amount,r.currency))+"</b>"+
+      '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+
+      icon("chevronRight")+"</span></button>";
+  }).join("")+inbox.duePlans.map(function(d){
+    var owe=d.plan.direction!=="owed";
+    return '<button class="listrow" data-action="inbox-plan" data-id="'+
+      esc(d.acc.id)+'" data-v="'+esc(d.plan.id)+
+      '" aria-label="查看還款計畫「'+esc(d.plan.name||"分期")+'」">'+
+      '<span class="ic" style="background:var(--amber-soft)">'+icon("home")+"</span>"+
+      '<span class="grow"><b>'+esc(d.plan.name||"分期計畫")+" · "+
+        esc(d.plan.person)+"</b>"+
+      '<span class="small muted" style="display:block">第 '+d.next.no+" 期 · "+
+        (d.next.date<todayStr()?"已到期 ":d.next.date===todayStr()?"今天到期 ":"")+
+        esc(d.next.date)+"</span></span>"+
+      '<b class="num '+(owe?"neg":"pos")+'">'+
+        esc(fmtMoney(d.next.payment,d.acc.currency))+"</b>"+
+      '<span aria-hidden="true" style="flex:none;color:var(--muted)">'+
+      icon("chevronRight")+"</span></button>";
+  }).join("");
+  if(dueRows)
+    sections+='<section class="card"><h2>'+icon("clock")+
+      " 7 天內到期（"+(inbox.dueRecurring.length+inbox.duePlans.length)+
+      "）</h2>"+dueRows+"</section>";
+  return '<h1 class="viewtitle">'+
+    '<button class="btn ghost sm" data-action="inbox-back" style="margin-left:0" '+
+      'aria-label="回到行事曆">'+icon("chevronLeft")+" 行事曆</button>"+
+    icon("inbox")+" 待處理"+
+    (inbox.total?'<span class="countbadge static">'+inbox.total+"</span>":"")+
+    "</h1>"+
+    (sections||'<section class="card"><div class="empty"><span class="big">'+
+      icon("checkCircle")+"</span>都處理完了，沒有待結算、待退稅、"+
+      "未收回或快到期的項目</div></section>");
+}
+
 /* ---------------- calendar view ---------------- */
 function viewCalendar(){
   var ledger=activeLedger(),base=ledger.baseCurrency;
-  var ym=ui.month,tot=monthTotals(ledger.id,ym);
+  /* 行事曆固定自然月 1–31，不跟月開始日變；上方結餘／收入／支出
+     跟著顯示的自然月，預算條仍依統計期別（月開始日）計算 */
+  var ym=ui.month,tot=naturalMonthTotals(ledger.id,ym);
   var assets=totalAssets(base,ledger.id);
   var p=ym.split("-"),year=+p[0],mon=+p[1];
-  var range=periodRange(ym),weekStart=dateSettings().weekStartDay;
+  var range=naturalMonthRange(ym),weekStart=dateSettings().weekStartDay;
   var lead=(parseDate(range.start).getDay()-weekStart+7)%7;
-  var periodDays=periodLength(ym);
+  var periodDays=range.days;
   /* 每日收支類型（綠點收入、紅點支出、灰點轉帳；0 元也算一筆紀錄） */
   var flags={};
   ledgerTx(ledger.id).forEach(function(t){
@@ -47,26 +196,33 @@ function viewCalendar(){
   var budget=state.budgets.filter(function(b){return b.ledgerId===ledger.id&&!b.categoryId})[0];
   var budgetHtml="";
   if(budget&&budget.amount>0){
-    var pct=Math.min(100,tot.expense/budget.amount*100);
-    budgetHtml='<div class="budget-strip"><div class="row"><span class="small" style="font-weight:900">'+icon("target")+' 本月預算</span>'+
-      '<span class="small num" style="margin-left:auto"><b>'+esc(fmtMoney(tot.expense,base))+"</b> / "+esc(fmtMoney(budget.amount,base))+
-      "（"+(tot.expense>budget.amount?"超支 "+esc(fmtMoney(tot.expense-budget.amount,base))
-        :"還剩 "+esc(fmtMoney(budget.amount-tot.expense,base)))+"）</span></div>"+
-      '<div class="progress'+(tot.expense>budget.amount?" over":pct>=80?" warn":"")+'"><i style="width:'+pct+'%"></i></div></div>';
+    /* 預算看統計期別：取顯示月份中旬所在的那一期 */
+    var budgetPk=periodKeyOfDate(ym+"-15");
+    var budgetSpent=monthTotals(ledger.id,budgetPk).expense;
+    var pct=Math.min(100,budgetSpent/budget.amount*100);
+    budgetHtml='<div class="budget-strip"><div class="row"><span class="small" style="font-weight:900">'+icon("target")+
+      (isCalendarMonthPeriod()?" 本月預算":" 本期預算 "+esc(periodRangeLabel(budgetPk)))+'</span>'+
+      '<span class="small num" style="margin-left:auto"><b>'+esc(fmtMoney(budgetSpent,base))+"</b> / "+esc(fmtMoney(budget.amount,base))+
+      "（"+(budgetSpent>budget.amount?"超支 "+esc(fmtMoney(budgetSpent-budget.amount,base))
+        :"還剩 "+esc(fmtMoney(budget.amount-budgetSpent,base)))+"）</span></div>"+
+      '<div class="progress'+(budgetSpent>budget.amount?" over":pct>=80?" warn":"")+'"><i style="width:'+pct+'%"></i></div></div>';
   }
+  var slideCls=ui.calSlideDir>0?" cal-slide-next":ui.calSlideDir<0?" cal-slide-prev":"";
+  ui.calSlideDir=0;
   return '<div class="cal-page">'+
+  inboxEntryHtml(pendingInbox())+
   '<div class="summary cal-summary">'+
-    '<div class="sumcard hero"><div class="lab">'+icon("fish")+' '+mon+' 月結餘'+(isCalendarMonthPeriod()?"":" "+periodRangeLabel(ym))+'（'+esc(base)+'）</div><div class="val num">'+esc(fmtMoney(tot.balance,base))+"</div></div>"+
+    '<div class="sumcard hero"><div class="lab">'+icon("fish")+' '+mon+' 月結餘（'+esc(base)+'）</div><div class="val num">'+esc(fmtMoney(tot.balance,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">收入</div><div class="val num pos">+'+esc(fmtNum(tot.income,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">支出</div><div class="val num neg">-'+esc(fmtNum(tot.expense,base))+"</div></div>"+
     '<div class="sumcard"><div class="lab">總資產</div><div class="val num">'+esc(fmtMoney(assets,base))+"</div></div>"+
   "</div>"+
-  '<section class="card cal-card" aria-label="行事曆">'+
+  '<section class="card cal-card" aria-label="行事曆，左右滑動切換上下個月">'+
     '<div class="monthbar"><button class="iconbtn" data-action="month-move" data-n="-1" aria-label="上個月">'+icon("chevronLeft")+'</button>'+
-    '<div class="mtitle num">'+esc(periodLabel(ym))+"</div>"+
+    '<div class="mtitle num">'+year+" 年 "+mon+" 月</div>"+
     '<button class="chip" data-action="month-today">今天</button>'+
     '<button class="iconbtn" data-action="month-move" data-n="1" aria-label="下個月">'+icon("chevronRight")+'</button></div>'+
-    '<div class="cal">'+cells+"</div>"+
+    '<div class="cal'+slideCls+'">'+cells+"</div>"+
     '<div class="cal-legend" aria-hidden="true"><span><i style="background:#2ea87c"></i>收入</span>'+
     '<span><i style="background:#ef6a8a"></i>支出</span><span><i style="background:#9aa3ad"></i>轉帳</span></div>'+
     budgetHtml+
@@ -323,6 +479,66 @@ function parentRankingCard(ledger,base,title,filterFn){
     rows+"</section>";
 }
 
+/* ---------------- 月結小報告 ----------------
+   圖表月頁最上面一張卡：本期收支與結餘、跟上期差多少、最大支出
+   大類別、信用還欠／被欠多少，月底一眼看完不用翻圖表。
+   期別跟圖表一樣依月開始日（統計期別），行事曆才是自然月。 */
+function monthReportCard(ledger,base,ym){
+  var tot=monthTotals(ledger.id,ym);
+  var prev=monthTotals(ledger.id,addMonths(ym,-1));
+  var range=periodRange(ym);
+  var agg=categorySlices(ledger.id,"expense",function(t){
+    return t.date>=range.start&&t.date<=range.end},"parent");
+  var top=agg.slices[0]||null;
+  var rec=0,pay=0,loanAcc=null;
+  ledgerAccounts(ledger.id).filter(function(a){return a.type==="loan"})
+    .forEach(function(acc){
+      var ls=loanSummary(acc);
+      rec+=convert(ls.receivable,acc.currency,base);
+      pay+=convert(ls.payable,acc.currency,base);
+      if(!loanAcc)loanAcc=acc;
+    });
+  rec=round2(rec);pay=round2(pay);
+  function diffHtml(cur,old,goodWhenUp){
+    var d=round2(cur-old);
+    if(!d)return '<span class="mr-diff muted">與上期相同</span>';
+    var good=goodWhenUp?d>0:d<0;
+    return '<span class="mr-diff '+(good?"pos":"neg")+'">比上期'+
+      (d>0?"多 ":"少 ")+esc(fmtNum(Math.abs(d),base))+"</span>";
+  }
+  return '<section class="card month-report" aria-label="月結小報告">'+
+    '<div class="row" style="margin-bottom:8px"><h2 class="grow">'+
+      icon("receipt")+" 月結小報告</h2>"+
+      '<span class="small muted num">'+esc(periodLabel(ym))+"</span></div>"+
+    '<div class="mr-grid">'+
+      '<div class="mr-cell hero"><span class="lab">本期結餘</span>'+
+        '<b class="num">'+esc(fmtMoney(tot.balance,base))+"</b>"+
+        diffHtml(tot.balance,prev.balance,true)+"</div>"+
+      '<div class="mr-cell"><span class="lab">最大支出</span>'+
+        (top?'<b>'+esc(top.icon)+" "+esc(top.name)+"</b>"+
+          '<span class="mr-diff num neg">'+esc(fmtMoney(top.amount,base))+
+          (agg.total>0?" · "+Math.round(top.amount/agg.total*100)+"%":"")+"</span>"
+          :'<b class="muted">尚無支出</b>')+"</div>"+
+      '<div class="mr-cell"><span class="lab">收入</span>'+
+        '<b class="num pos">+'+esc(fmtNum(tot.income,base))+"</b>"+
+        diffHtml(tot.income,prev.income,true)+"</div>"+
+      '<div class="mr-cell"><span class="lab">支出</span>'+
+        '<b class="num neg">-'+esc(fmtNum(tot.expense,base))+"</b>"+
+        diffHtml(tot.expense,prev.expense,false)+"</div>"+
+    "</div>"+
+    (loanAcc
+      ?'<button class="mr-credit" data-action="report-credit" data-id="'+
+        esc(loanAcc.id)+'" aria-label="查看信用帳戶，別人欠我與我欠別人">'+
+        '<span>'+statusDot("green")+" 別人欠我 <b class=\"num pos\">"+
+          esc(fmtMoney(rec,base))+"</b></span>"+
+        '<span>'+statusDot("red")+" 我欠別人 <b class=\"num neg\">"+
+          esc(fmtMoney(pay,base))+"</b></span>"+
+        '<span aria-hidden="true" style="color:var(--muted)">'+
+          icon("chevronRight")+"</span></button>"
+      :"")+
+    "</section>";
+}
+
 /* ---------------- charts view ---------------- */
 function viewCharts(){
   var ledger=activeLedger(),base=ledger.baseCurrency,ym=ui.chartMonth;
@@ -466,6 +682,7 @@ function viewCharts(){
   '<div class="monthbar card" style="padding:10px 14px"><button class="iconbtn" data-action="chart-month" data-n="-1" aria-label="上個月">'+icon("chevronLeft")+'</button>'+
     '<div class="mtitle num">'+esc(periodLabel(ym))+"</div>"+
     '<button class="iconbtn" data-action="chart-month" data-n="1" aria-label="下個月">'+icon("chevronRight")+'</button></div>'+
+  monthReportCard(ledger,base,ym)+
   '<section class="card"><div class="row" style="margin-bottom:10px"><h2 class="grow">分類佔比'+
     hintBtn("圓環內圈是大類別、外圈是小類別（同色系深淺），佔比超過 10% 的大類別直接標在內圈。點大類別展開小類別，點小類別（圖例或外圈）看明細。","分類佔比")+'</h2>'+
     '<button class="chip'+(kind==="expense"?" on":"")+'" data-action="chart-kind" data-kind="expense">支出</button>'+
@@ -645,7 +862,7 @@ function viewAccountDetail(acc){
   var title='<h1 class="viewtitle">'+
     (selMonth
       ?'<button class="btn ghost sm" data-action="account-month-back" style="margin-left:0" aria-label="回到每月結餘">'+icon("chevronLeft")+' 每月</button>'
-      :'<button class="btn ghost sm" data-action="account-back" style="margin-left:0" aria-label="回到帳戶列表">'+icon("chevronLeft")+' 帳戶</button>')+
+      :'<button class="btn ghost sm" data-action="account-back" style="margin-left:0" aria-label="回到'+esc(navBackLabel("帳戶列表"))+'">'+icon("chevronLeft")+" "+esc(navBackLabel("帳戶"))+"</button>")+
     '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
     esc(accountIcon(acc))+" "+esc(acc.name)+"</span></h1>";
   if(selMonth){
@@ -810,8 +1027,8 @@ function viewTravelDetail(acc){
     '<span class="bal num">餘額 '+esc(fmtMoney(opening,acc.currency))+"</span></span></div>":"";
   var hasCard=creditAccountsOf(acc.ledgerId).length>0;
   return '<h1 class="viewtitle">'+
-    '<button class="btn ghost sm" data-action="account-back" style="margin-left:0" aria-label="回到帳戶列表">'+
-    icon("chevronLeft")+' 帳戶</button>'+
+    '<button class="btn ghost sm" data-action="account-back" style="margin-left:0" aria-label="回到'+esc(navBackLabel("帳戶列表"))+'">'+
+    icon("chevronLeft")+" "+esc(navBackLabel("帳戶"))+"</button>"+
     '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
     icon("plane")+" "+esc(acc.name)+"</span></h1>"+
   '<div class="sumcard hero acc-net"><div class="lab">外幣餘額 · 旅遊 · '+esc(acc.currency)+
@@ -1031,7 +1248,7 @@ function viewLoanDetail(acc){
   var plans=loanPlansOf(acc.id);
   var title='<h1 class="viewtitle">'+
     '<button class="btn ghost sm" data-action="account-back" style="margin-left:0" '+
-      'aria-label="回到帳戶列表">'+icon("chevronLeft")+' 帳戶</button>'+
+      'aria-label="回到'+esc(navBackLabel("帳戶列表"))+'">'+icon("chevronLeft")+" "+esc(navBackLabel("帳戶"))+"</button>"+
     '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
       esc(accountIcon(acc))+" "+esc(acc.name)+"</span>"+
     '<span class="title-actions"><button class="btn ghost sm" data-action="edit-account" '+
@@ -1143,7 +1360,7 @@ function viewLoanPerson(acc,person){
     :esc(fmtMoney(Math.abs(bal),acc.currency));
   return '<h1 class="viewtitle">'+
     '<button class="btn ghost sm" data-action="loan-person-back" style="margin-left:0" '+
-      'aria-label="回到信用分人名單">'+icon("chevronLeft")+' 信用</button>'+
+      'aria-label="回到'+esc(navBackLabel("信用分人名單"))+'">'+icon("chevronLeft")+" "+esc(navBackLabel("信用"))+"</button>"+
     '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+
       esc(person)+"</span>"+
     '<span class="title-actions"><button class="btn ghost sm" data-action="loan-person-rename">改名</button></span></h1>'+
@@ -2044,7 +2261,7 @@ function viewRecurring(){
         '<button class="iconbtn" data-action="edit-recurring" data-id="'+esc(r.id)+'" aria-label="編輯週期收支「'+esc(title)+'」">'+icon("edit")+'</button>'+
       "</div></div>";
   }).join("");
-  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到設定">'+icon("chevronLeft")+' 設定</button>週期收支'+
+  return '<h1 class="viewtitle"><button class="btn ghost sm" data-action="setting-back" style="margin-left:0" aria-label="回到'+esc(navBackLabel("設定"))+'">'+icon("chevronLeft")+" "+esc(navBackLabel("設定"))+"</button>週期收支"+
   hintBtn("薪水、房租、訂閱費這類固定收支設好後，到期打開程式就會自動記帳（離線幾天也會補齊，紀錄日期是原本到期那天）；可以設定按期數結束、假日提前／順延、提前幾天自動記。列表右邊開關可以先暫停某個週期，不用刪除。","週期收支")+
   '<button class="btn sm" data-action="edit-recurring">'+icon("plus")+' 新增</button></h1>'+
   '<section class="card">'+
@@ -2261,7 +2478,7 @@ function viewMore(){
 
     '<section class="card theme-card" style="margin-top:14px;" aria-label="日期設定"><h2>'+icon("calendar")+' 日期設定</h2>'+
     '<div class="date-setting-row"><span class="dsl"><b>月開始日</b>'+
-      hintBtn("每月的期別從這天開始，影響行事曆、明細、圖表、預算與帳戶每月結餘。選 1–28 日，每個月都有這一天。例如發薪日是 5 號，可以設每月 5 日為一期。","月開始日")+"</span>"+
+      hintBtn("每月的統計期別從這天開始，影響帳戶每月結餘、圖表、預算與明細月份；行事曆固定自然月 1–31 日，不跟著變。選 1–28 日，每個月都有這一天。例如發薪日是 5 號，可以設每月 5 日為一期。","月開始日")+"</span>"+
       '<select data-change="date-setting" data-key="monthStartDay" aria-label="月開始日">'+monthStartOpts+"</select></div>"+
     '<div class="date-setting-row"><span class="dsl"><b>週開始日</b>'+
       hintBtn("行事曆每週第一欄是星期幾。","週開始日")+"</span>"+

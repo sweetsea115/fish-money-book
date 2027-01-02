@@ -1120,3 +1120,49 @@ h1 .ic-svg,h2 .ic-svg,h3 .ic-svg{color:var(--teal-dark);vertical-align:-.16em}
 .travel-row .grow{min-width:150px}
 .travel-row-btns{display:flex;gap:6px;align-items:center;margin-left:auto}
 .travel-row-btns .iconbtn{width:38px;height:38px}
+
+/* 待處理收件匣：行事曆上方入口列＋數字徽章（下方記帳／側欄） */
+.inbox-entry{display:flex;align-items:center;gap:11px;width:100%;text-align:left;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:var(--shadow-sm);padding:10px 13px;margin-bottom:12px;min-height:56px}
+.inbox-entry .ic{width:40px;height:40px;flex:none;border-radius:13px;display:flex;
+  align-items:center;justify-content:center;background:var(--amber-soft);color:var(--amber)}
+.inbox-entry .ic .ic-svg{width:22px;height:22px}
+.inbox-entry .grow{flex:1;min-width:0}
+.countbadge{position:absolute;top:3px;right:calc(50% - 24px);min-width:19px;height:19px;
+  padding:0 5px;border-radius:999px;background:var(--coral);color:#fff;
+  font-size:.7rem;font-weight:900;line-height:19px;text-align:center;
+  border:2px solid var(--surface);font-variant-numeric:tabular-nums}
+.countbadge.static{position:static;border:0;flex:none}
+.viewtitle .countbadge.static{margin-left:2px}
+.navitem .navcount{margin-left:auto;min-width:21px;height:21px;padding:0 6px;
+  border-radius:999px;background:var(--coral);color:#fff;font-size:.72rem;
+  font-weight:900;line-height:21px;text-align:center;font-variant-numeric:tabular-nums}
+
+/* 月結小報告（圖表月頁） */
+.month-report .mr-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.mr-cell{background:var(--surface2);border:1px solid var(--line);border-radius:14px;
+  padding:10px 12px;min-width:0;display:flex;flex-direction:column;gap:1px}
+.mr-cell .lab{font-size:.72rem;font-weight:700;color:var(--muted)}
+.mr-cell b{font-size:1.02rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mr-cell.hero{background:linear-gradient(135deg,var(--grad1),var(--grad2));border:0;color:#fff}
+.mr-cell.hero .lab{color:rgba(255,255,255,.82)}
+.mr-diff{font-size:.74rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mr-cell.hero .mr-diff{color:rgba(255,255,255,.9)}
+.mr-credit{display:flex;align-items:center;gap:16px;flex-wrap:wrap;width:100%;
+  text-align:left;margin-top:9px;padding:10px 12px;border-radius:14px;
+  background:var(--surface2);border:1px solid var(--line);font-size:.88rem}
+.mr-credit>span:last-child{margin-left:auto;display:flex}
+@media(max-width:640px){.mr-cell b{font-size:.94rem}.mr-credit{gap:10px;font-size:.82rem}}
+
+/* 行事曆左右滑換月：新月份從滑動方向滑入 */
+@keyframes calSlideNext{from{transform:translateX(26px);opacity:.35}to{transform:none;opacity:1}}
+@keyframes calSlidePrev{from{transform:translateX(-26px);opacity:.35}to{transform:none;opacity:1}}
+.cal.cal-slide-next{animation:calSlideNext .22s ease-out}
+.cal.cal-slide-prev{animation:calSlidePrev .22s ease-out}
+@media(prefers-reduced-motion:reduce){
+  .cal.cal-slide-next,.cal.cal-slide-prev{animation:none}
+}
+
+/* 常用分類置頂（記一筆分類選擇頁） */
+.freq-cats .catgroup-head .ic-svg{width:17px;height:17px;color:var(--amber)}
