@@ -26,7 +26,9 @@
   }
 }
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
+/* html 也鋪底色：捲動露底、底部安全區、導覽列下方露出來的區域都跟畫面同色，
+   不會在三星手機底下露出一條不同顏色的邊 */
+html{-webkit-text-size-adjust:100%;background:var(--bg)}
 body{
   margin:0; font-family:"Noto Sans TC",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
   background:linear-gradient(180deg,var(--bg2),var(--bg) 260px); color:var(--ink);
@@ -232,7 +234,7 @@ h1 .hint-btn,h2 .hint-btn,h3 .hint-btn{margin-left:2px}
 .daygroup .dg-head .sums{font-size:.8rem;font-weight:700}
 
 /* ---------- bottom bar / fab ---------- */
-.bottombar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--line);
+.bottombar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--line);
   display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px calc(6px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 .bnav{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:12px;color:var(--muted);font-size:.7rem;font-weight:700;min-height:52px}
 .bnav svg{width:23px;height:23px}
@@ -241,7 +243,7 @@ h1 .hint-btn,h2 .hint-btn,h3 .hint-btn{margin-left:2px}
 .bnav .dotbadge{position:absolute;top:5px;right:calc(50% - 17px);width:9px;height:9px;border-radius:50%;background:var(--coral);border:2px solid var(--surface)}
 .subbar{position:fixed;left:0;right:0;z-index:39;height:var(--subbar);
   bottom:calc(var(--bottombar) + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
-  background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(14px);
+  background:var(--surface);background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(14px);
   border-top:1px solid var(--line);display:grid;gap:6px;padding:6px 12px}
 .subbar button{border-radius:999px;font-weight:900;color:var(--muted);background:var(--surface2);
   border:1px solid var(--line);min-height:30px;margin-bottom:2px;font-size:.92rem;position:relative}

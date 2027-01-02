@@ -243,10 +243,12 @@ function applyAppTheme(){
     root.style.setProperty(THEME_CSS_VARS[k],info.palette[k]);
   });
   root.style.colorScheme=info.dark?"dark":"light";
-  /* 手機瀏覽器/主畫面 App 的狀態列顏色跟著主題走 */
+  /* 手機瀏覽器/主畫面 App 的外框顏色跟著主題底色走（淺色/深色都用 bg）。
+     不要用主色 teal：三星瀏覽器會拿 theme-color 染下方工具列/系統導覽列，
+     淺色模式用招牌紫就會在畫面底下多出一條紫色（空間版沒有瀏覽器外框所以看不到）。 */
   var metas=document.querySelectorAll('meta[name="theme-color"]');
   metas.forEach(function(m){
-    m.setAttribute("content",info.dark?info.palette.bg:info.palette.teal);
+    m.setAttribute("content",info.palette.bg);
   });
   return info;
 }
